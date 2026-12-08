@@ -1,0 +1,477 @@
+extends Node3D
+## 2.5D side-view fighter. Moves along X only. Used by player, AI troops and cutscenes.
+
+signal hit_landed(attacker, target, dmg: float, heavy: bool, blocked: bool)
+signal knocked_out(f)
+signal attack_started(f, move: String)
+signal dazed(f)
+
+enum S { IDLE, WALK, ATTACK, BLOCK, HIT, DOWN, DODGE, KO, KNEEL, WIN, STUN, DAZED }
+
+const MOVES := {
+	"punch":  {"startup": 0.09, "active": 0.08, "recover": 0.15, "dmg": 6.0,  "range": 1.75, "push": 0.6, "heavy": false, "limb": "armR"},
+	"punch2": {"startup": 0.08, "active": 0.08, "recover": 0.17, "dmg": 7.0,  "range": 1.75, "push": 0.7, "heavy": false, "limb": "armL"},
+	"upper":  {"startup": 0.15, "active": 0.10, "recover": 0.32, "dmg": 12.0, "range": 1.7,  "push": 2.2, "heavy": true,  "limb": "upper"},
+	"kick":   {"startup": 0.19, "active": 0.10, "recover": 0.28, "dmg": 10.0, "range": 2.25, "push": 1.5, "heavy": false, "limb": "leg"},
+	"roar":   {"startup": 0.35, "active": 0.15, "recover": 0.45, "dmg": 24.0, "range": 4.2,  "push": 3.5, "heavy": true,  "limb": "roar"},
+}
+
+var display_name := "SHERU"
+var kind := "lion"
+var max_hp := 100.0
+var hp := 100.0
+var dmg_mult := 1.0
+var speed := 3.6
+var rage := 0.0
+var rage_gain := 1.0
+var facing := 1
+var opponent
+var arena_half := 8.5
+var cinematic := false
+var can_be_finished := false   # match-deciding KO turns into DAZED (finisher window)
+
+var state := S.IDLE
+var state_t := 0.0
+var move_name := ""
+var _move_hit := false
+var _combo_step := 0
+var _combo_window := 0.0
+var _queued := ""
+var vel_x := 0.0
+var invuln := 0.0
+var flash := 0.0
+
+var input_move := 0.0
+var input_block := false
+
+var face_pivot: Node3D
+var model: Node3D
+var _phase := 0.0
+
+# AI
+var is_ai := false
+var ai := {"aggr": 0.3, "block": 0.1, "react": 0.3, "combo": 0.1, "kick": 0.2, "dodge": 0.0}
+var _ai_t := 0.0
+var _reacted := false
+var _block_hold := 0.0
+
+
+func setup(p_kind: String, fur: Color, suit: Color, accent: Color, model_kind := "") -> void:
+	kind = p_kind
+	face_pivot = Node3D.new()
+	add_child(face_pivot)
+	model = Beast.build(model_kind if model_kind != "" else p_kind, fur, suit, accent)
+	face_pivot.add_child(model)
+	_apply_facing(true)
+
+
+func set_stats(p_hp: float, p_dmg: float, p_speed: float, p_rage_gain := 1.0) -> void:
+	max_hp = p_hp
+	hp = p_hp
+	dmg_mult = p_dmg
+	speed = p_speed
+	rage_gain = p_rage_gain
+
+
+func reset_round(x: float, face: int) -> void:
+	hp = max_hp
+	rage = minf(rage, 0.66)
+	position.x = x
+	facing = face
+	vel_x = 0.0
+	invuln = 0.0
+	input_move = 0.0
+	input_block = false
+	_queued = ""
+	_combo_step = 0
+	model.rotation = Vector3.ZERO
+	_set_state(S.IDLE)
+	_apply_facing(true)
+
+
+func is_busy() -> bool:
+	return state in [S.ATTACK, S.HIT, S.DOWN, S.DODGE, S.KO, S.STUN, S.WIN]
+
+
+func can_act() -> bool:
+	return state in [S.IDLE, S.WALK, S.BLOCK]
+
+
+# ---------------------------------------------------------------- commands
+
+func punch() -> void:
+	if not can_act():
+		if state == S.ATTACK:
+			_queued = "punch"
+		return
+	if _combo_window <= 0.0:
+		_combo_step = 0
+	var m: String = ["punch", "punch2", "upper"][_combo_step % 3]
+	_start_attack(m)
+	_combo_step = (_combo_step + 1) % 3 if m != "upper" else 0
+
+
+func kick() -> void:
+	if not can_act():
+		if state == S.ATTACK:
+			_queued = "kick"
+		return
+	_combo_step = 0
+	_start_attack("kick")
+
+
+func special() -> bool:
+	if rage < 1.0 or not can_act():
+		return false
+	rage = 0.0
+	_start_attack("roar")
+	return true
+
+
+func dodge() -> void:
+	if not can_act():
+		return
+	_set_state(S.DODGE)
+	invuln = 0.3
+	vel_x = -facing * 9.0
+
+
+## Ends a DAZED (or live) fighter: KO state, knocked away from the facing side.
+func finish_ko(push := 6.0, emit := true) -> void:
+	can_be_finished = false
+	hp = 0.0
+	_set_state(S.KO)
+	vel_x = -facing * push
+	if emit:
+		knocked_out.emit(self)
+
+
+func force_attack(m: String) -> void:
+	_start_attack(m)
+
+
+func _start_attack(m: String) -> void:
+	move_name = m
+	_move_hit = false
+	_set_state(S.ATTACK)
+	attack_started.emit(self, m)
+
+
+func _set_state(s: int) -> void:
+	state = s
+	state_t = 0.0
+
+
+# ---------------------------------------------------------------- damage
+
+func receive_hit(attacker, mv_name: String) -> void:
+	var mv: Dictionary = MOVES[mv_name]
+	if state == S.KO or state == S.DOWN or state == S.DAZED or invuln > 0.0:
+		return
+	var dmg: float = mv["dmg"] * attacker.dmg_mult
+	var heavy: bool = mv["heavy"]
+	var push: float = mv["push"]
+	var from_dir := signf(position.x - attacker.position.x)
+	if from_dir == 0:
+		from_dir = -facing
+	if state == S.BLOCK and mv_name != "roar":
+		hp = maxf(1.0, hp - dmg * 0.12)
+		vel_x = from_dir * push * 2.5
+		rage = minf(1.0, rage + dmg / 120.0 * rage_gain)
+		hit_landed.emit(attacker, self, dmg * 0.12, false, true)
+		return
+	hp -= dmg
+	flash = 0.12
+	rage = minf(1.0, rage + dmg / 70.0 * rage_gain)
+	attacker.rage = minf(1.0, attacker.rage + dmg / 110.0 * attacker.rage_gain)
+	_queued = ""
+	if hp <= 0.0 and can_be_finished:
+		hp = 0.0
+		_set_state(S.DAZED)
+		vel_x = from_dir * 3.0
+		hit_landed.emit(attacker, self, dmg, true, false)
+		dazed.emit(self)
+		return
+	if hp <= 0.0:
+		hp = 0.0
+		_set_state(S.KO)
+		vel_x = from_dir * 6.0
+		hit_landed.emit(attacker, self, dmg, true, false)
+		knocked_out.emit(self)
+		return
+	if heavy:
+		_set_state(S.DOWN)
+		vel_x = from_dir * push * 3.0
+	else:
+		_set_state(S.HIT)
+		vel_x = from_dir * push * 3.0
+	hit_landed.emit(attacker, self, dmg, heavy, false)
+
+
+# ---------------------------------------------------------------- loop
+
+func _physics_process(delta: float) -> void:
+	state_t += delta
+	invuln = maxf(0.0, invuln - delta)
+	flash = maxf(0.0, flash - delta)
+	_combo_window = maxf(0.0, _combo_window - delta)
+
+	if is_ai and not cinematic and opponent:
+		_ai_think(delta)
+
+	match state:
+		S.IDLE, S.WALK:
+			if input_block:
+				_set_state(S.BLOCK)
+			else:
+				vel_x = input_move * speed
+				var want := S.WALK if absf(input_move) > 0.1 else S.IDLE
+				if want != state:
+					state = want
+		S.BLOCK:
+			vel_x = move_toward(vel_x, 0.0, 30.0 * delta)
+			if not input_block:
+				_set_state(S.IDLE)
+		S.ATTACK:
+			var mv: Dictionary = MOVES[move_name]
+			var t_start: float = mv["startup"]
+			var t_end: float = t_start + mv["active"]
+			var total: float = t_end + mv["recover"]
+			if state_t < t_end:
+				vel_x = facing * (2.2 if move_name != "roar" else 0.0)
+			else:
+				vel_x = move_toward(vel_x, 0.0, 30.0 * delta)
+			if not _move_hit and state_t >= t_start and state_t <= t_end and not cinematic:
+				_try_hit(mv)
+			if state_t >= total:
+				_combo_window = 0.35
+				_set_state(S.IDLE)
+				if _queued != "":
+					var q := _queued
+					_queued = ""
+					if q == "punch":
+						punch()
+					else:
+						kick()
+		S.HIT:
+			vel_x = move_toward(vel_x, 0.0, 25.0 * delta)
+			if state_t > 0.3:
+				_set_state(S.IDLE)
+		S.STUN:
+			vel_x = move_toward(vel_x, 0.0, 25.0 * delta)
+			if state_t > 1.0:
+				_set_state(S.IDLE)
+		S.DOWN:
+			vel_x = move_toward(vel_x, 0.0, 14.0 * delta)
+			if state_t > 1.05:
+				invuln = 0.45
+				_set_state(S.IDLE)
+		S.DODGE:
+			vel_x = move_toward(vel_x, 0.0, 40.0 * delta)
+			if state_t > 0.3:
+				_set_state(S.IDLE)
+		S.KO, S.KNEEL, S.WIN, S.DAZED:
+			vel_x = move_toward(vel_x, 0.0, 12.0 * delta)
+
+	position.x += vel_x * delta
+	if not cinematic:
+		position.x = clampf(position.x, -arena_half, arena_half)
+		if opponent and opponent.state != S.KO:
+			var gap: float = opponent.position.x - position.x
+			if absf(gap) < 1.3:
+				position.x -= signf(gap if gap != 0 else -facing) * (1.3 - absf(gap)) * 0.5
+			if state in [S.IDLE, S.WALK, S.BLOCK]:
+				var f := 1 if gap >= 0 else -1
+				if f != facing:
+					facing = f
+	_apply_facing(false, delta)
+	_pose(delta)
+
+
+func _try_hit(mv: Dictionary) -> void:
+	if opponent == null:
+		return
+	var gap: float = opponent.position.x - position.x
+	if signf(gap) != facing and absf(gap) > 0.3:
+		return
+	if absf(gap) <= mv["range"]:
+		_move_hit = true
+		opponent.receive_hit(self, move_name)
+
+
+func _apply_facing(instant: bool, delta := 0.0) -> void:
+	var target := -PI / 2 if facing > 0 else PI / 2
+	if instant:
+		face_pivot.rotation.y = target
+	else:
+		face_pivot.rotation.y = lerp_angle(face_pivot.rotation.y, target, minf(1.0, delta * 18.0))
+
+
+# ---------------------------------------------------------------- animation
+
+func _pose(delta: float) -> void:
+	_phase += delta * (9.0 if state == S.WALK else 3.0)
+	var arm_l := 1.1
+	var arm_r := 0.85
+	var arm_lz := 0.0
+	var arm_rz := 0.0
+	var leg_l := 0.28
+	var leg_r := -0.28
+	var tilt := 0.0
+	var lift := sin(_phase) * 0.025
+	var k := 14.0
+
+	match state:
+		S.WALK:
+			var s := sin(_phase) * 0.55 * signf(vel_x) * facing
+			leg_l = s
+			leg_r = -s
+		S.BLOCK:
+			arm_l = 2.05
+			arm_r = 2.05
+			arm_lz = 0.35
+			arm_rz = -0.35
+			lift = -0.08
+			tilt = 0.08
+		S.ATTACK:
+			var mv: Dictionary = MOVES[move_name]
+			var t_hit: float = mv["startup"] + mv["active"] * 0.5
+			var total: float = mv["startup"] + mv["active"] + mv["recover"]
+			var p: float
+			if state_t < t_hit:
+				p = state_t / t_hit
+			else:
+				p = 1.0 - clampf((state_t - t_hit) / (total - t_hit), 0.0, 1.0)
+			p = clampf(p, 0.0, 1.0)
+			k = 40.0
+			match mv["limb"]:
+				"armR":
+					arm_r = lerpf(0.4, 1.62, p)
+					tilt = 0.12 * p
+				"armL":
+					arm_l = lerpf(0.4, 1.62, p)
+					tilt = 0.12 * p
+				"upper":
+					arm_r = lerpf(-0.6, 2.9, p)
+					tilt = lerpf(0.15, -0.15, p)
+					lift = 0.15 * p
+				"leg":
+					leg_r = lerpf(-0.4, 1.55, p)
+					leg_l = -0.15
+					tilt = -0.25 * p
+				"roar":
+					arm_l = lerpf(1.1, 0.4, p)
+					arm_r = arm_l
+					arm_lz = -1.3 * p
+					arm_rz = 1.3 * p
+					tilt = -0.3 * p
+					lift = 0.1 * p
+		S.DAZED:
+			tilt = sin(_phase * 1.3) * 0.18 - 0.1
+			arm_l = 0.15
+			arm_r = 0.25
+			arm_lz = 0.3
+			arm_rz = -0.3
+			leg_l = 0.1
+			leg_r = -0.1
+			lift = -0.06
+			k = 6.0
+			model.rotation.z = sin(_phase * 0.9) * 0.12
+		S.HIT, S.STUN:
+			tilt = -0.35
+			arm_l = 0.3
+			arm_r = 0.3
+			k = 30.0
+		S.DODGE:
+			tilt = -0.25
+			lift = -0.05
+		S.DOWN, S.KO:
+			tilt = -1.45
+			arm_l = 2.6
+			arm_r = 2.4
+			arm_lz = 0.5
+			arm_rz = -0.5
+			leg_l = 0.2
+			leg_r = 0.05
+			lift = 0.0
+			k = 10.0
+		S.KNEEL:
+			leg_l = 1.45
+			leg_r = -0.2
+			lift = -0.42
+			tilt = 0.25
+			arm_l = 1.2
+			arm_r = 1.0
+		S.WIN:
+			arm_l = 2.9
+			arm_r = 2.9
+			arm_lz = -0.4
+			arm_rz = 0.4
+			lift = 0.05 + absf(sin(_phase * 2.0)) * 0.08
+
+	var w := minf(1.0, delta * k)
+	var al: Node3D = model.get_node("ArmL")
+	var ar: Node3D = model.get_node("ArmR")
+	var ll: Node3D = model.get_node("LegL")
+	var lr: Node3D = model.get_node("LegR")
+	al.rotation.x = lerpf(al.rotation.x, arm_l, w)
+	ar.rotation.x = lerpf(ar.rotation.x, arm_r, w)
+	al.rotation.z = lerpf(al.rotation.z, arm_lz, w)
+	ar.rotation.z = lerpf(ar.rotation.z, arm_rz, w)
+	ll.rotation.x = lerpf(ll.rotation.x, leg_l, w)
+	lr.rotation.x = lerpf(lr.rotation.x, leg_r, w)
+	model.rotation.x = lerpf(model.rotation.x, tilt, w)
+	model.position.y = lerpf(model.position.y, lift, w)
+	model.get_node("Tail").rotation.z = sin(_phase * 0.7) * 0.4
+
+
+# ---------------------------------------------------------------- AI
+
+func _ai_think(delta: float) -> void:
+	if state in [S.KO, S.WIN, S.DAZED] or opponent.state in [S.KO, S.DAZED]:
+		input_move = 0.0
+		input_block = false
+		return
+	var d: float = absf(opponent.position.x - position.x)
+	# React to incoming attack
+	if opponent.state == S.ATTACK and d < 2.8:
+		if not _reacted:
+			_reacted = true
+			var r := randf()
+			if r < ai["block"]:
+				input_block = true
+				_block_hold = randf_range(0.35, 0.6)
+			elif r < ai["block"] + ai["dodge"]:
+				dodge()
+	else:
+		_reacted = false
+	if _block_hold > 0.0:
+		_block_hold -= delta
+		if _block_hold <= 0.0:
+			input_block = false
+		return
+	_ai_t -= delta
+	if _ai_t > 0.0:
+		return
+	_ai_t = lerpf(0.7, 0.18, ai["react"]) * randf_range(0.7, 1.3)
+	if rage >= 1.0 and d < 3.5 and randf() < 0.6:
+		special()
+		return
+	if d > 1.9:
+		input_move = float(facing) if randf() < 0.45 + ai["aggr"] * 0.55 else 0.0
+		if d < 2.4 and randf() < ai["kick"] * ai["aggr"]:
+			kick()
+	else:
+		input_move = 0.0
+		if randf() < ai["aggr"]:
+			if randf() < ai["kick"]:
+				kick()
+			else:
+				punch()
+				if randf() < ai["combo"]:
+					_queued = "punch"
+		elif randf() < 0.35:
+			input_move = -float(facing)
+		elif randf() < ai["block"] * 0.5:
+			input_block = true
+			_block_hold = 0.4
