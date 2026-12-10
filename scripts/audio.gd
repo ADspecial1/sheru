@@ -26,6 +26,41 @@ func _ready() -> void:
 	_ann = _player(1.0)
 	_music = _player(music_volume_db)
 	_engine = _player(-80.0)
+	# music + engine share a "Bed" bus that ducks under any voice (dialogue stays clear)
+	AudioServer.add_bus()
+	_bed = AudioServer.bus_count - 1
+	AudioServer.set_bus_name(_bed, "Bed")
+	_music.bus = "Bed"
+	_engine.bus = "Bed"
+	if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		for lang in ["en_IN", "en_US", "en_GB", "en"]:   # English voices only (a Hindi voice reading English sounds wrong)
+			var v := DisplayServer.tts_get_voices_for_language(lang)
+			if v.size() > 0:
+				_tts_voice = v[0]
+				break
+		if OS.is_debug_build():
+			print("[Audio] TTS voices: ", DisplayServer.tts_get_voices().map(func(x): return "%s/%s" % [x.get("language", "?"), x.get("id", "?")]).slice(0, 12), " picked ", _tts_voice)
+
+
+var _bed := 0
+var _tts_voice := ""
+
+
+func _process(delta: float) -> void:
+	var talking := _dialog.playing or _ann.playing or (_tts_voice != "" and DisplayServer.tts_is_speaking())
+	var cur := AudioServer.get_bus_volume_db(_bed)
+	AudioServer.set_bus_volume_db(_bed, move_toward(cur, -18.0 if talking else 0.0, delta * (60.0 if talking else 20.0)))
+
+
+## Read any text aloud with the phone's TTS (story lines from the Control Panel have no recorded clip).
+func speak(text: String) -> void:
+	if _tts_voice == "":
+		return
+	_dialog.stop()
+	DisplayServer.tts_stop()
+	DisplayServer.tts_speak(text, _tts_voice, 80, 1.0, 1.05)
+	if OS.is_debug_build():
+		print("[Audio] tts %s: %s" % [_tts_voice, text.left(40)])
 
 
 func _player(db: float) -> AudioStreamPlayer:
@@ -67,11 +102,14 @@ func sfx(sfx_name: String, db := 0.0, pitch_var := 0.08) -> void:
 
 ## Character dialogue. Returns clip length (0 if skipped/missing).
 func voice(id: String, interrupt := true) -> float:
+	if interrupt:
+		_ann.stop()   # one voice at a time: dialogue and announcer used to talk over each other
 	return _play_on(_dialog, id, interrupt)
 
 
-## Announcer channel (doesn't cut dialogue).
+## Announcer channel (cuts dialogue: one voice at a time).
 func announce(id: String) -> float:
+	_dialog.stop()
 	return _play_on(_ann, id, true)
 
 
@@ -83,6 +121,8 @@ func _play_on(p: AudioStreamPlayer, id: String, interrupt: bool) -> float:
 		return 0.0
 	p.stream = s
 	p.play()
+	if OS.is_debug_build():
+		print("[Audio] voice %s %.1fs" % [id, s.get_length()])
 	return s.get_length()
 
 
@@ -114,13 +154,19 @@ func stop_music(fade := 0.8) -> void:
 
 
 ## Car engine: on/off + 0..1 throttle/speed ratio.
-func engine(on: bool, ratio := 0.0) -> void:
+var _engine_id := ""
+
+
+func engine(on: bool, ratio := 0.0, id := "engine_loop") -> void:
 	if not on:
 		if _engine.playing:
 			_engine.stop()
 		return
+	if id != _engine_id:   # car <-> helicopter
+		_engine.stop()
+		_engine_id = id
 	if not _engine.playing:
-		var s := _stream(SFX_DIR % "engine_loop")
+		var s := _stream(SFX_DIR % id)
 		if s == null:
 			return
 		if s is AudioStreamOggVorbis:

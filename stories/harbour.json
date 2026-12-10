@@ -1,0 +1,80 @@
+{
+  "title": "Smugglers At The Harbour",
+  "missions": [
+    {
+      "title": "The Tip-Off",
+      "hint": "Taaj Tower",
+      "reward": 500000,
+      "steps": [
+        {
+          "do": "npc",
+          "kind": "jackal",
+          "name": "INFORMANT",
+          "place": "taaj"
+        },
+        {
+          "do": "goto",
+          "place": "taaj",
+          "text": "Meet the informant at Crown Tower"
+        },
+        {
+          "do": "say",
+          "who": "INFORMANT",
+          "text": "Sheru, Karan's old crew never left. They smuggle through Harbour City at night.",
+          "voice": "sp_harbour_0_2"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Karan is gone. His crew is next.",
+          "voice": "sp_harbour_0_3"
+        }
+      ]
+    },
+    {
+      "title": "Night At The Quay",
+      "hint": "Cross the south bridge to Harbour City",
+      "reward": 5000000,
+      "steps": [
+        {
+          "do": "night"
+        },
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "place": "harbour",
+          "text": "Drive south over the bridge to Harbour City"
+        },
+        {
+          "do": "goto",
+          "place": "quay",
+          "text": "Find the smugglers at the quay by the cargo ship"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Unloading Karan's goods? Not on my island.",
+          "voice": "sp_harbour_1_4"
+        },
+        {
+          "do": "brawl",
+          "place": "quay",
+          "count": 6,
+          "kind": "hyena"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Tell anyone who's left: this island belongs to the lion.",
+          "voice": "sp_harbour_1_6"
+        },
+        {
+          "do": "day"
+        }
+      ]
+    }
+  ]
+}

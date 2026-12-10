@@ -9,13 +9,15 @@ const KINDS := {
 	"karan":   {"fur": Color(0.5, 0.45, 0.35), "suit": Color(0.08, 0.08, 0.08), "accent": Color(0.85, 0.1, 0.1)},
 	"leopard": {"fur": Color(0.95, 0.78, 0.35), "suit": Color(0.1, 0.1, 0.12), "accent": Color(1.0, 0.78, 0.25)},
 	"tiger":   {"fur": Color(0.95, 0.5, 0.12), "suit": Color(0.92, 0.92, 0.95), "accent": Color(0.1, 0.1, 0.1)},
+	"panther": {"fur": Color(0.05, 0.05, 0.06), "suit": Color(0.2, 0.05, 0.3), "accent": Color(1.0, 0.78, 0.25)},
+	"meera":   {"fur": Color(0.05, 0.05, 0.06), "suit": Color(0.5, 0.02, 0.05), "accent": Color(1.0, 0.78, 0.25)},
 }
 
 const STAGES := [
 	{
 		"title": "GALI KE KUTTE",
 		"arena": "street_night",
-		"pre": "Bade Sarkar ki chita abhi thandi bhi nahi hui... aur Karan ke hyenas Old Rudrapur ki galiyon mein hafta vasool rahe hain. Sheru akela nikla hai. Pehle in chhote kutton ko sabak sikhao.",
+		"pre": "Rana Singh's ashes are barely cold... and Karan's hyenas are already squeezing protection money out of Old Rudrapur. Sheru walks out alone. First, teach these street dogs a lesson.",
 		"reward": 400,
 		"enemies": [
 			{"kind": "hyena", "name": "HYENA GUNDA", "hp": 55, "dmg": 0.55, "speed": 2.6, "ai": {"aggr": 0.25, "block": 0.05, "react": 0.2, "combo": 0.0, "kick": 0.15, "dodge": 0.0}},
@@ -26,7 +28,7 @@ const STAGES := [
 	{
 		"title": "JACKAL GANG",
 		"arena": "market",
-		"pre": "Hyenas bhaag gaye — par khabar Jackal Gang tak pahunch gayi. Yeh chalaak hain, tez hain, aur peeche se vaar karte hain. Sabzi mandi mein inka adda hai.",
+		"pre": "The hyenas ran, but word reached the Jackal Gang. They are sly, fast, and they strike from behind. Their hideout is in the vegetable market.",
 		"reward": 650,
 		"enemies": [
 			{"kind": "jackal", "name": "JACKAL CHOR", "hp": 70, "dmg": 0.7, "speed": 3.4, "ai": {"aggr": 0.4, "block": 0.15, "react": 0.4, "combo": 0.2, "kick": 0.3, "dodge": 0.15}},
@@ -37,7 +39,7 @@ const STAGES := [
 	{
 		"title": "GODOWN KE HAATHI",
 		"arena": "warehouse",
-		"pre": "Jackal Sardar ne naam ugla: 'Karan ka maal Industrial Zone ke godown mein hai.' Wahan pehra dete hain Rhino bouncers — dheere, par ek ghoonsa haddi tod de.",
+		"pre": "The Jackal Chief talked: 'Karan's goods are in the Industrial Zone warehouse.' Rhino bouncers guard it. Slow, but one punch breaks bones.",
 		"reward": 900,
 		"enemies": [
 			{"kind": "rhino", "name": "RHINO BOUNCER", "hp": 140, "dmg": 1.2, "speed": 2.0, "ai": {"aggr": 0.35, "block": 0.3, "react": 0.35, "combo": 0.1, "kick": 0.4, "dodge": 0.0}},
@@ -45,9 +47,9 @@ const STAGES := [
 		],
 	},
 	{
-		"title": "BOSS: KARAN — HYENA KING",
+		"title": "BOSS: KARAN — HYENA KING", "taunt": "\"Karan! Aaj tera hisaab hoga!\"",
 		"arena": "warehouse",
-		"pre": "Godown ke andar, paison ke dher par baitha hai Karan. Wahi hyena jisne Bade Sarkar par peeche se vaar kiya tha. 'Tera baap bhi aise hi ghoorta tha, Sheru... phir gira.' BADLA.",
+		"pre": "Inside the warehouse, Karan sits on a pile of cash. The same hyena who stabbed Rana Singh in the back. 'Your father stared at me like that too, Sheru... then he fell.' REVENGE.",
 		"reward": 1500,
 		"boss": true,
 		"enemies": [
@@ -57,7 +59,7 @@ const STAGES := [
 	{
 		"title": "CHEETAH SQUAD",
 		"arena": "mansion_gate",
-		"pre": "Karan ne marte marte sach bataya: 'Hukum... Singh Niwas se aaya tha.' Sheru ghar pahuncha. Gate par Vikrant ke private Leopard Elite khade hain. Bhai ne apni fauj bula li hai.",
+		"pre": "With his last breath Karan told the truth: 'The order... came from Singh Mansion.' Sheru goes home. Vikrant's private Leopard Elite guard the gate. His brother has called in his army.",
 		"reward": 1800,
 		"enemies": [
 			{"kind": "leopard", "name": "LEOPARD ELITE", "hp": 150, "dmg": 1.05, "speed": 4.0, "ai": {"aggr": 0.6, "block": 0.45, "react": 0.65, "combo": 0.45, "kick": 0.4, "dodge": 0.35}},
@@ -65,16 +67,89 @@ const STAGES := [
 		],
 	},
 	{
-		"title": "FINAL: VIKRANT — KHOON KA BHAI",
+		"title": "FINAL: VIKRANT — KHOON KA BHAI", "taunt": "\"Aaja Vikrant... tujhe batata hoon!\"",
 		"arena": "mansion_night",
-		"pre": "Singh Niwas ke aangan mein, Papa ki tasveer ke saamne, Vikrant khada hai. 'Tu mera bhai tha, Sheru... par taaj sirf ek ke sar pe hoga.' Ek hi khoon. Ek hi ghar. Aaj faisla hoga.",
+		"pre": "In the courtyard of Singh Mansion, before their father's portrait, stands Vikrant. 'You were my brother, Sheru... but only one of us can wear the crown.' One blood. One house. Tonight it ends.",
 		"reward": 3000,
 		"boss": true,
-		"final": true,
+		"chapter_end": true,
 		"enemies": [
 			{"kind": "tiger", "name": "VIKRANT", "hp": 280, "dmg": 1.0, "speed": 3.9, "ai": {"aggr": 0.65, "block": 0.55, "react": 0.75, "combo": 0.55, "kick": 0.4, "dodge": 0.35}, "rage_phase": true},
 		],
 	},
+	# ---------------- CHAPTER 2: THE REAL ENEMY
+	{
+		"chapter": 2,
+		"title": "PANTHER SHADOWS",
+		"arena": "harbour_night",
+		"pre": "Vikrant, bleeding, finally talks: 'It was never me, Sheru. Meera Devi gave Karan the order. She wanted Papa gone... and both of us fighting each other.' That same night, black panthers slip out of the shadows at Harbour City. Meera's private army has arrived.",
+		"reward": 2200,
+		"enemies": [
+			{"kind": "panther", "name": "PANTHER SCOUT", "hp": 150, "dmg": 1.05, "speed": 4.3, "ai": {"aggr": 0.6, "block": 0.4, "react": 0.7, "combo": 0.45, "kick": 0.45, "dodge": 0.45}},
+			{"kind": "panther", "name": "PANTHER SCOUT", "hp": 160, "dmg": 1.1, "speed": 4.4, "ai": {"aggr": 0.65, "block": 0.45, "react": 0.7, "combo": 0.5, "kick": 0.45, "dodge": 0.45}},
+			{"kind": "panther", "name": "PANTHER BLADE", "hp": 185, "dmg": 1.15, "speed": 4.5, "ai": {"aggr": 0.7, "block": 0.5, "react": 0.75, "combo": 0.55, "kick": 0.5, "dodge": 0.5}},
+		],
+	},
+	{
+		"chapter": 2,
+		"title": "BOSS: THE SMUGGLER KING", "taunt": "\"Bhairav, tera maal aur tu, dono doobenge!\"",
+		"arena": "harbour_night",
+		"pre": "Behind the panthers stands Bhairav, a giant rhino who runs every crate in and out of Harbour City. Meera pays him in gold. 'The lion's son? Meera said you'd come crying for your daddy.'",
+		"reward": 3000,
+		"boss": true,
+		"enemies": [
+			{"kind": "rhino", "name": "BHAIRAV", "hp": 360, "dmg": 1.45, "speed": 2.6, "ai": {"aggr": 0.6, "block": 0.55, "react": 0.6, "combo": 0.35, "kick": 0.55, "dodge": 0.1}, "rage_phase": true, "rage_text": ["BHAIRAV IS FURIOUS", "\"I'll sink you with the cargo!\""]},
+		],
+	},
+	{
+		"chapter": 2,
+		"title": "DESERT RAIDERS",
+		"arena": "fort_desert",
+		"pre": "Bhairav's ledger points west: Meera is stripping the Sand Fort of the Singh family gold. Jackal raiders on the dunes stand between Sheru and his father's treasure.",
+		"reward": 2600,
+		"enemies": [
+			{"kind": "jackal", "name": "DUNE RAIDER", "hp": 170, "dmg": 1.15, "speed": 4.6, "ai": {"aggr": 0.7, "block": 0.45, "react": 0.75, "combo": 0.55, "kick": 0.5, "dodge": 0.55}},
+			{"kind": "jackal", "name": "DUNE RAIDER", "hp": 180, "dmg": 1.2, "speed": 4.7, "ai": {"aggr": 0.72, "block": 0.5, "react": 0.78, "combo": 0.6, "kick": 0.5, "dodge": 0.55}},
+			{"kind": "panther", "name": "PANTHER CAPTAIN", "hp": 210, "dmg": 1.25, "speed": 4.6, "ai": {"aggr": 0.75, "block": 0.55, "react": 0.8, "combo": 0.6, "kick": 0.5, "dodge": 0.5}},
+		],
+	},
+	{
+		"chapter": 2,
+		"title": "BOSS: GUARDIAN OF THE FORT", "taunt": "\"Shamsher, sher se panga mat le!\"",
+		"arena": "fort_desert",
+		"pre": "At the fort gate waits Shamsher, Meera's champion, a golden leopard who never lost a duel. 'Turn back, little lion. Your father's gold already belongs to the Queen.'",
+		"reward": 3600,
+		"boss": true,
+		"enemies": [
+			{"kind": "leopard", "name": "SHAMSHER", "hp": 330, "dmg": 1.3, "speed": 4.8, "ai": {"aggr": 0.75, "block": 0.65, "react": 0.85, "combo": 0.65, "kick": 0.55, "dodge": 0.55}, "rage_phase": true, "rage_text": ["SHAMSHER UNLEASHED", "\"No one has ever beaten me!\""]},
+		],
+	},
+	{
+		"chapter": 2,
+		"title": "PINE HILLS AMBUSH",
+		"arena": "pine_forest",
+		"pre": "With the gold safe, Sheru heads north, but Meera knew he would. Her elite panthers drop from the pine trees. And on the ridge, watching... is Vikrant. Has he come to help, or to finish what Meera started?",
+		"reward": 3200,
+		"enemies": [
+			{"kind": "panther", "name": "PANTHER ELITE", "hp": 210, "dmg": 1.3, "speed": 4.8, "ai": {"aggr": 0.75, "block": 0.6, "react": 0.85, "combo": 0.65, "kick": 0.55, "dodge": 0.6}},
+			{"kind": "panther", "name": "PANTHER ELITE", "hp": 220, "dmg": 1.35, "speed": 4.9, "ai": {"aggr": 0.78, "block": 0.6, "react": 0.85, "combo": 0.7, "kick": 0.55, "dodge": 0.6}},
+			{"kind": "panther", "name": "PANTHER ELITE", "hp": 235, "dmg": 1.4, "speed": 5.0, "ai": {"aggr": 0.8, "block": 0.65, "react": 0.88, "combo": 0.7, "kick": 0.6, "dodge": 0.6}},
+		],
+	},
+	{
+		"chapter": 2,
+		"title": "FINAL: MEERA DEVI — PANTHER QUEEN", "taunt": "\"Meera Devi... Papa ka badla, aaj!\"",
+		"arena": "throne_room",
+		"pre": "Vikrant leaps from the ridge and stands beside his brother. Together they storm Singh Mansion, where Meera Devi sits on Papa's throne. 'You two were always so easy to turn against each other. Tonight the Panther Queen takes the crown for good.'",
+		"reward": 6000,
+		"boss": true,
+		"final": true,
+		"enemies": [
+			{"kind": "meera", "name": "MEERA DEVI", "hp": 420, "dmg": 1.4, "speed": 5.0, "ai": {"aggr": 0.8, "block": 0.7, "react": 0.9, "combo": 0.75, "kick": 0.6, "dodge": 0.65}, "rage_phase": true, "rage_text": ["THE PANTHER QUEEN RISES", "\"This crown was always mine!\""]},
+		],
+	},
 ]
 
-const ENDING := "Vikrant zameen par hai. Sheru ka panja hawa mein ruk jaata hai... Papa ki awaaz: 'Ghar bacha lena, sher.' Sheru haath neeche karta hai. 'Aaj nahi, bhai. Pehle sach.' — Par andhere mein Meera Devi muskura rahi thi... CHAPTER 2 JALD AA RAHA HAI."
+const CHAPTERS := {1: "CHAPTER 1  •  BADLA KI SHURUAAT", 2: "CHAPTER 2  •  THE REAL ENEMY"}
+
+const ENDING := "Meera Devi falls, and her panther army scatters into the night. The brothers stand together under Papa's portrait. Vikrant kneels: 'The crown is yours, Sheru.' Sheru pulls him up. 'It's ours, bhai. Singh Mansion has one family again.' But far across the sea, a ship with black sails turns towards the island... CHAPTER 3 COMING SOON."

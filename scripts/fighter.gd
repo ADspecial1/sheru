@@ -5,8 +5,12 @@ signal hit_landed(attacker, target, dmg: float, heavy: bool, blocked: bool)
 signal knocked_out(f)
 signal attack_started(f, move: String)
 signal dazed(f)
+signal tied(f)   # hit by PAISA BARSAAT: bound in cash, frozen for TIE_TIME
 
-enum S { IDLE, WALK, ATTACK, BLOCK, HIT, DOWN, DODGE, KO, KNEEL, WIN, STUN, DAZED }
+enum S { IDLE, WALK, ATTACK, BLOCK, HIT, DOWN, DODGE, KO, KNEEL, WIN, STUN, DAZED, TIED }
+
+const TIE_TIME := 2.6        # seconds a PAISA BARSAAT victim stays bound (free hits)
+const DAHAAD_COST := 1.0 / 3.0  # player DAHAAD = one rage segment; PAISA = full meter
 
 const MOVES := {
 	"punch":  {"startup": 0.09, "active": 0.08, "recover": 0.15, "dmg": 6.0,  "range": 1.75, "push": 0.6, "heavy": false, "limb": "armR"},
@@ -14,6 +18,8 @@ const MOVES := {
 	"upper":  {"startup": 0.15, "active": 0.10, "recover": 0.32, "dmg": 12.0, "range": 1.7,  "push": 2.2, "heavy": true,  "limb": "upper"},
 	"kick":   {"startup": 0.19, "active": 0.10, "recover": 0.28, "dmg": 10.0, "range": 2.25, "push": 1.5, "heavy": false, "limb": "leg"},
 	"roar":   {"startup": 0.35, "active": 0.15, "recover": 0.45, "dmg": 24.0, "range": 4.2,  "push": 3.5, "heavy": true,  "limb": "roar"},
+	# Sheru's PAISA BARSAAT: money rains on the enemy wherever he stands and binds him (TIED)
+	"paisa":  {"startup": 0.5,  "active": 0.2,  "recover": 0.5,  "dmg": 14.0, "range": 9.0,  "push": 0.0, "heavy": true,  "limb": "roar"},
 }
 
 var display_name := "SHERU"
@@ -21,6 +27,9 @@ var kind := "lion"
 var max_hp := 100.0
 var hp := 100.0
 var dmg_mult := 1.0
+var weapon_dmg := 0.0     # extra punch damage fraction (equipped weapon)
+var weapon_reach := 0.0   # extra punch range (m)
+const PUNCHES := ["punch", "punch2", "upper"]
 var speed := 3.6
 var rage := 0.0
 var rage_gain := 1.0
@@ -28,6 +37,7 @@ var facing := 1
 var opponent
 var arena_half := 8.5
 var cinematic := false
+var talking := false            # cutscene: speaking its subtitle line (talk clip)
 var can_be_finished := false   # match-deciding KO turns into DAZED (finisher window)
 
 var state := S.IDLE
@@ -46,6 +56,13 @@ var input_block := false
 
 var face_pivot: Node3D
 var model: Node3D
+var anim: AnimationPlayer   # set when the kind has a baked GLB (Mixamo clips) instead of a Beast box model
+var _clip := ""
+var _last_t := 0.0
+
+const ATTACK_CLIP := {"punch": "punch1", "punch2": "punch2", "upper": "uppercut", "kick": "kick", "roar": "roar", "paisa": "paisa"}
+const CLIP_FALLBACK := {"paisa": "roar", "tied": "dazed"}   # GLBs built before tools/add_money_clips.py
+const CONTACT := 0.45            # fraction of an attack clip where the blow lands
 var _phase := 0.0
 
 # AI
@@ -60,7 +77,12 @@ func setup(p_kind: String, fur: Color, suit: Color, accent: Color, model_kind :=
 	kind = p_kind
 	face_pivot = Node3D.new()
 	add_child(face_pivot)
-	model = Beast.build(model_kind if model_kind != "" else p_kind, fur, suit, accent)
+	var mk := model_kind if model_kind != "" else p_kind
+	model = Beast.glb(p_kind, mk)
+	if model:
+		anim = Beast.anim(model)
+	else:
+		model = Beast.build(mk, fur, suit, accent)
 	face_pivot.add_child(model)
 	_apply_facing(true)
 
@@ -85,12 +107,14 @@ func reset_round(x: float, face: int) -> void:
 	_queued = ""
 	_combo_step = 0
 	model.rotation = Vector3.ZERO
+	_clip = ""
 	_set_state(S.IDLE)
 	_apply_facing(true)
+	reset_physics_interpolation()   # round reset is a teleport
 
 
 func is_busy() -> bool:
-	return state in [S.ATTACK, S.HIT, S.DOWN, S.DODGE, S.KO, S.STUN, S.WIN]
+	return state in [S.ATTACK, S.HIT, S.DOWN, S.DODGE, S.KO, S.STUN, S.WIN, S.TIED]
 
 
 func can_act() -> bool:
@@ -120,10 +144,11 @@ func kick() -> void:
 	_start_attack("kick")
 
 
-func special() -> bool:
-	if rage < 1.0 or not can_act():
+## DAHAAD (roar). Enemies pay the full meter; the player passes DAHAAD_COST.
+func special(cost := 1.0) -> bool:
+	if rage < cost - 0.001 or not can_act():
 		return false
-	rage = 0.0
+	rage = maxf(0.0, rage - cost)
 	_start_attack("roar")
 	return true
 
@@ -134,6 +159,15 @@ func dodge() -> void:
 	_set_state(S.DODGE)
 	invuln = 0.3
 	vel_x = -facing * 9.0
+
+
+## PAISA BARSAAT (Sheru): full meter.
+func paisa() -> bool:
+	if rage < 0.999 or not can_act():
+		return false
+	rage = 0.0
+	_start_attack("paisa")
+	return true
 
 
 ## Ends a DAZED (or live) fighter: KO state, knocked away from the facing side.
@@ -166,15 +200,18 @@ func _set_state(s: int) -> void:
 
 func receive_hit(attacker, mv_name: String) -> void:
 	var mv: Dictionary = MOVES[mv_name]
-	if state == S.KO or state == S.DOWN or state == S.DAZED or invuln > 0.0:
+	var is_paisa: bool = mv_name == "paisa"   # PAISA BARSAAT always lands (unblockable, ignores invuln)
+	if state == S.KO or state == S.DAZED or ((state == S.DOWN or invuln > 0.0) and not is_paisa):  # PAISA also binds a downed enemy
 		return
 	var dmg: float = mv["dmg"] * attacker.dmg_mult
+	if mv_name in PUNCHES:
+		dmg *= 1.0 + attacker.weapon_dmg
 	var heavy: bool = mv["heavy"]
 	var push: float = mv["push"]
 	var from_dir := signf(position.x - attacker.position.x)
 	if from_dir == 0:
 		from_dir = -facing
-	if state == S.BLOCK and mv_name != "roar":
+	if state == S.BLOCK and mv_name != "roar" and not is_paisa:
 		hp = maxf(1.0, hp - dmg * 0.12)
 		vel_x = from_dir * push * 2.5
 		rage = minf(1.0, rage + dmg / 120.0 * rage_gain)
@@ -198,6 +235,16 @@ func receive_hit(attacker, mv_name: String) -> void:
 		vel_x = from_dir * 6.0
 		hit_landed.emit(attacker, self, dmg, true, false)
 		knocked_out.emit(self)
+		return
+	if is_paisa:
+		_set_state(S.TIED)
+		vel_x = 0.0
+		hit_landed.emit(attacker, self, dmg, true, false)
+		tied.emit(self)
+		return
+	if state == S.TIED:   # bound: takes the hit, no knockback, stays tied
+		flash = 0.12
+		hit_landed.emit(attacker, self, dmg, heavy, false)
 		return
 	if heavy:
 		_set_state(S.DOWN)
@@ -266,6 +313,11 @@ func _physics_process(delta: float) -> void:
 			if state_t > 1.05:
 				invuln = 0.45
 				_set_state(S.IDLE)
+		S.TIED:
+			vel_x = 0.0
+			if state_t > TIE_TIME:
+				invuln = 0.3
+				_set_state(S.IDLE)
 		S.DODGE:
 			vel_x = move_toward(vel_x, 0.0, 40.0 * delta)
 			if state_t > 0.3:
@@ -294,7 +346,7 @@ func _try_hit(mv: Dictionary) -> void:
 	var gap: float = opponent.position.x - position.x
 	if signf(gap) != facing and absf(gap) > 0.3:
 		return
-	if absf(gap) <= mv["range"]:
+	if absf(gap) <= mv["range"] + (weapon_reach if move_name in PUNCHES else 0.0):
 		_move_hit = true
 		opponent.receive_hit(self, move_name)
 
@@ -309,7 +361,59 @@ func _apply_facing(instant: bool, delta := 0.0) -> void:
 
 # ---------------------------------------------------------------- animation
 
+func _anim_pose() -> void:
+	var c := ("talk" if talking else "stand") if cinematic else "idle"   # cutscenes: no boxing guard
+	var secs := 0.0   # >0: squeeze/stretch the clip (or its CONTACT part) into this many seconds
+	var part := 1.0
+	match state:
+		S.WALK:
+			c = "walk_fwd" if signf(vel_x) == facing else "walk_back"
+		S.BLOCK:
+			c = "block"
+		S.ATTACK:
+			var mv: Dictionary = MOVES[move_name]
+			c = ATTACK_CLIP[move_name]
+			secs = mv["startup"] + mv["active"] * 0.5
+			part = CONTACT
+		S.HIT, S.STUN:
+			c = "hit_light"
+			secs = 0.45
+		S.DOWN:
+			c = "knockdown" if state_t < 0.55 else "getup"
+			secs = 0.75 if c == "knockdown" else 0.5
+		S.DODGE:
+			c = "dodge"
+			secs = 0.5
+		S.KO:
+			c = "ko"
+		S.DAZED:
+			c = "dazed"
+		S.TIED:
+			c = "tied"
+		S.KNEEL:
+			c = "getup"
+		S.WIN:
+			c = "win"
+	if not anim.has_animation(c):
+		c = CLIP_FALLBACK.get(c, "idle")
+	var restart := state_t < _last_t   # same state re-entered (e.g. hit while hit)
+	_last_t = state_t
+	if c != _clip or restart:
+		_clip = c
+		var len := anim.get_animation(c).length
+		anim.speed_scale = clampf(len * part / secs, 0.5, 4.0) if secs > 0.0 else 1.0
+		anim.play(c, 0.08 if state == S.ATTACK else 0.15)
+		if state == S.KNEEL:
+			anim.seek(len * 0.3, true)
+			anim.speed_scale = 0.0
+	if state == S.BLOCK and anim.current_animation_position >= anim.current_animation_length * CONTACT:
+		anim.speed_scale = 0.0   # hold the guard up
+
+
 func _pose(delta: float) -> void:
+	if anim:
+		_anim_pose()
+		return
 	_phase += delta * (9.0 if state == S.WALK else 3.0)
 	var arm_l := 1.1
 	var arm_r := 0.85
@@ -455,7 +559,10 @@ func _ai_think(delta: float) -> void:
 		return
 	_ai_t = lerpf(0.7, 0.18, ai["react"]) * randf_range(0.7, 1.3)
 	if rage >= 1.0 and d < 3.5 and randf() < 0.6:
-		special()
+		if kind == "lion":
+			paisa()
+		else:
+			special()
 		return
 	if d > 1.9:
 		input_move = float(facing) if randf() < 0.45 + ai["aggr"] * 0.55 else 0.0

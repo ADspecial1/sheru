@@ -1,0 +1,86 @@
+{
+  "title": "Pine Hills Road Trip",
+  "missions": [
+    {
+      "title": "Road Trip With Zara",
+      "hint": "Pick up Zara",
+      "reward": 1500000,
+      "steps": [
+        {
+          "do": "goto",
+          "place": "zara",
+          "text": "Pick up Zara at the Crown Tower plaza"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "A road trip? To the mountains? Yes, yes, yes!",
+          "voice": "sp_hills_0_1"
+        },
+        {
+          "do": "zara",
+          "act": "follow"
+        },
+        {
+          "do": "drive",
+          "text": "Get in a car with Zara"
+        },
+        {
+          "do": "goto",
+          "place": "hills",
+          "text": "Drive north over the bridge to Pine Hills"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Look at all these pine trees! It smells so fresh up here.",
+          "voice": "sp_hills_0_5"
+        },
+        {
+          "do": "goto",
+          "place": "lake",
+          "text": "Drive to Pine Lake"
+        },
+        {
+          "do": "sunset"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "The lake looks like gold at sunset. This is perfect.",
+          "voice": "sp_hills_0_8"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Not as perfect as you, Zara.",
+          "voice": "sp_hills_0_9"
+        },
+        {
+          "do": "dance",
+          "secs": 6
+        },
+        {
+          "do": "fireworks",
+          "place": "lake"
+        },
+        {
+          "do": "zara",
+          "act": "dil",
+          "amount": 20,
+          "why": "ROAD TRIP"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Promise me more trips like this, Sheru.",
+          "voice": "sp_hills_0_13"
+        },
+        {
+          "do": "zara",
+          "act": "home"
+        }
+      ]
+    }
+  ]
+}

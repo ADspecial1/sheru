@@ -25,11 +25,13 @@ var finisher_bonus := 0
 var finishers := 0
 var _orbit := 0.0
 var _launched := false
+var _bands: Node3D   # MoneyStorm bands on a TIED enemy
 const ROUND_TIME := 60.0
 var _cam_target := Vector3(0, 1.9, 9)
 
 
 func _ready() -> void:
+	Cloud.track("fights")
 	stage_idx = clampi(Game.stage, 0, Campaign.STAGES.size() - 1)
 	stage = Campaign.STAGES[stage_idx]
 	Arena.build(self, stage["arena"])
@@ -45,7 +47,13 @@ func _ready() -> void:
 	player = _make_fighter("lion", Color(0.82, 0.58, 0.28), Color(0.08, 0.08, 0.1), Color(0.85, 0.1, 0.1), "")
 	player.display_name = "SHERU"
 	player.set_stats(st["hp"], st["dmg"], st["speed"], st["rage_gain"])
+	if Game.weapon != "":
+		var w: Dictionary = Game.WEAPONS[Game.weapon]
+		player.weapon_dmg = w["dmg"]
+		player.weapon_reach = w["reach"]
+		Beast.arm(player.model, Game.weapon)
 	player.position.x = -3.0
+	player.reset_physics_interpolation()
 	player.knocked_out.connect(_on_ko)
 	player.hit_landed.connect(_on_hit)
 	player.attack_started.connect(_on_attack)
@@ -83,11 +91,12 @@ func _spawn_enemy(i: int) -> void:
 	var kd: String = e["kind"]
 	var colors: Dictionary = Campaign.KINDS[kd]
 	var model_kind: String = e.get("base", kd)
-	enemy = _make_fighter(model_kind, colors["fur"], colors["suit"], colors["accent"], model_kind)
+	enemy = _make_fighter(kd, colors["fur"], colors["suit"], colors["accent"], model_kind)
 	enemy.display_name = e["name"]
 	enemy.set_stats(e["hp"], e["dmg"], e["speed"], 0.8)
 	enemy.ai = e["ai"].duplicate()
 	enemy.position.x = player.position.x + 8.0
+	enemy.reset_physics_interpolation()
 	enemy.facing = -1
 	enemy.opponent = player
 	player.opponent = enemy
@@ -95,13 +104,14 @@ func _spawn_enemy(i: int) -> void:
 	enemy.hit_landed.connect(_on_hit)
 	enemy.attack_started.connect(_on_attack)
 	enemy.dazed.connect(_on_dazed)
+	enemy.tied.connect(_on_tied)
 	rounds_needed = 2 if stage.get("boss", false) else 1
 	round_no = 0
 	p_wins = 0
 	e_wins = 0
 	rage_phase_done = false
 	hud.e_name = e["name"]
-	hud.e_kind = model_kind
+	hud.e_kind = kd
 	hud.troop_i = i + 1
 	hud.rounds_needed = rounds_needed
 	_intro_len = 1.7
@@ -166,6 +176,17 @@ func _on_attack(f, mv: String) -> void:
 			Audio.sfx("roar" if f == player else "roar_small", 0.0, 0.03)
 			if f == player:
 				Audio.voice("sheru_roar")
+				if phase == "fight":
+					hud.announce("DAHAAD!", "", 0.8, Color(1, 0.5, 0.1))
+					shake = 0.5
+		"paisa":  # Sheru's PAISA BARSAAT: money storm, the enemy gets bound in cash (fighter TIED)
+			Audio.sfx("roar", -4.0, 0.03)
+			Audio.voice("sheru_paisa")
+			hud.announce("PAISA BARSAAT!", "Noton ki baarish dekh! Dab ja... crore crore ke neeche!", 2.6, UIKit.GOLD, false)  # no band: keep the storm visible
+			MoneyStorm.spawn(self, Vector3(enemy.position.x, 0.0, enemy.position.z))
+			shake = 0.5
+			if Game.debug_auto:
+				print("[fight] paisa frame=%d" % Engine.get_frames_drawn())
 		"kick", "upper":
 			Audio.sfx("whoosh_big", -3.0)
 		_:
@@ -195,9 +216,11 @@ func _on_pressed(id: String) -> void:
 		"roar":
 			if phase == "finish":
 				_do_finisher()
-			elif phase == "fight" and player.special():
-				hud.announce("DAHAAD!", "", 0.8, Color(1, 0.5, 0.1))
-				shake = 0.5
+			elif phase == "fight":
+				player.special(FighterScript.DAHAAD_COST)
+		"paisa":
+			if phase == "fight":
+				player.paisa()
 		"pause":
 			if phase == "fight" or phase == "intro":
 				get_tree().paused = true
@@ -208,9 +231,18 @@ func _on_pressed(id: String) -> void:
 		"menu":
 			Game.goto("menu")
 		"retry":
+			Ads.fight_break()
 			Game.goto("fight")
 		"next":
+			Ads.fight_break()
 			Game.goto("interlude")
+		"double":   # opt-in rewarded ad: double this win's money
+			Ads.show_rewarded(func() -> void:
+				Game.coins += hud.reward
+				hud.reward *= 2
+				hud.doubled = true
+				Game.save_game()
+				Audio.sfx("coin"))
 
 
 func _on_released(_id: String) -> void:
@@ -225,6 +257,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_K: _on_pressed("kick")
 		KEY_SPACE: _on_pressed("dodge")
 		KEY_U: _on_pressed("roar")
+		KEY_I: _on_pressed("paisa")
 		KEY_ESCAPE: _on_pressed("pause")
 
 
@@ -293,7 +326,7 @@ func _on_dazed(_f) -> void:
 	player.is_ai = false
 	hud.combo_break()
 	hud.finisher_ready = true
-	hud.announce("KHATAM KARO!", "DAHAAD dabao!", 2.0, UIKit.RED)
+	hud.announce("KHATAM KARO!", "Press ROAR!", 2.0, UIKit.RED)
 	Audio.announce("ann_khatam")
 	Audio.sfx("roar_small", -4.0)
 	shake = 0.3
@@ -340,7 +373,7 @@ func _time_up() -> void:
 	var pf: float = player.hp / player.max_hp
 	var ef: float = enemy.hp / enemy.max_hp
 	var loser = enemy if pf >= ef else player
-	hud.announce("SAMAY KHATAM", ("SHERU" if loser == enemy else enemy.display_name) + " AAGE THA", 1.8, UIKit.RED)
+	hud.announce("SAMAY KHATAM", ("SHERU" if loser == enemy else enemy.display_name) + " WAS AHEAD", 1.8, UIKit.RED)
 	loser.finish_ko(3.0, false)
 	shake = 0.3
 	_round_over(loser)
@@ -386,7 +419,18 @@ func _spark(pos: Vector3, col: Color, size: float) -> void:
 
 # ---------------------------------------------------------------- loop
 
+func _on_tied(f) -> void:
+	_bands = MoneyStorm.bind(f)
+	if Game.debug_auto:
+		print("[fight] tied frame=%d" % Engine.get_frames_drawn())
+	Audio.sfx("hit_heavy", 2.0, 0.0)
+	_hitstop(0.12)
+
+
 func _process(delta: float) -> void:
+	if _bands and (not is_instance_valid(_bands) or enemy.state != FighterScript.S.TIED):
+		MoneyStorm.burst(_bands)   # freed (or KO'd): the bands fly off
+		_bands = null
 	var real_dt := delta / maxf(Engine.time_scale, 0.05)
 	phase_t += real_dt
 
@@ -462,13 +506,14 @@ func _check_rage_phase() -> void:
 	var e: Dictionary = stage["enemies"][enemy_i]
 	if e.get("rage_phase", false) and not rage_phase_done and enemy.hp < enemy.max_hp * 0.5:
 		rage_phase_done = true
-		hud.announce("VIKRANT KA GUSSA", "\"Taaj sirf mere sar pe hoga, Sheru!\"", 2.2, UIKit.RED)
+		var rt: Array = e.get("rage_text", ["VIKRANT KA GUSSA", "\"The crown is mine alone, Sheru!\""])
+		hud.announce(rt[0], rt[1], 2.2, UIKit.RED)
 		enemy.speed *= 1.25
 		enemy.dmg_mult *= 1.15
 		enemy.ai["aggr"] = minf(0.95, enemy.ai["aggr"] + 0.2)
 		enemy.rage = 1.0
 		shake = 0.4
-		Audio.voice("vikrant_rage")
+		Audio.voice("vikrant_rage" if e["kind"] == "tiger" else "turf_boss")
 		Audio.sfx("roar_small")
 
 
@@ -496,7 +541,7 @@ func _win() -> void:
 	else:
 		Audio.announce("ann_sheru_jeeta")
 	get_tree().create_timer(2.2).timeout.connect(func(): Audio.voice("sheru_win"))
-	hud.set_mode("final" if stage.get("final", false) else "victory")
+	hud.set_mode("final" if stage.get("final", false) else ("chapter_end" if stage.get("chapter_end", false) else "victory"))
 
 
 func _update_camera(dt: float) -> void:

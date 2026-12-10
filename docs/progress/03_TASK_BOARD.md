@@ -26,9 +26,16 @@ Priority: **P0** looks broken / must fix · **P1** core quality · **P2** polish
 | M1 | P0 | ⬜ | Make simple bodies move better: no arms through body, breathing, opposite arm/leg walk, head snaps back on hit, real fall + get up, tail sways | **yes, now** |
 | M2 | P0 | ⬜ | "Adapter" file so the game can swap simple body ↔ real 3D model | **yes, now** |
 | M3 | P1 | ⬜ | Fixed list of animation names every model must have | yes |
-| M4 | P1 | ⛔ | Choose how to get models (buy / AI / Blender) | after Q1 |
+| M4 | P1 | ✅ | Choose how to get models → free Blender base-fighter pipeline (Q1) | done |
+| MB1 | P0 | ✅ | Base fighter body in a suit, blockout in Blender | done |
+| MB2 | P1 | 🟡 | Refine body → export GLB → test Mixamo rig | refine done; export next |
+| MB3 | P1 | ⬜ | Rigged body into Godot via adapter, 30+ FPS on phone | after MB2, M2 |
+| MB4 | P1 | ⬜ | Toon shader + outline in Godot | after MB3 |
+| MB5 | P1 | 🟡 | Animal heads: Sheru (first pass done), Vikrant, Karan, then gangs | in progress |
+| MB6 | P1 | ⬜ | ~25 Mixamo fight animations, then boss moves | after MB2 |
+| MB7 | P2 | ⬜ | Blender portraits for VS screen / UI | after MB5 |
 | M5 | P1 | ⬜ | Import guide + folder layout for models | after M3 |
-| M6 | P1 | ⛔ | First real model: Sheru, then Vikrant, then gangs | after M2, M4, M5 |
+| M6 | P1 | ⬜ | First real model: Sheru, then Vikrant, then gangs | after M2, M4, M5 |
 | M7 | P2 | ⬜ | Better hit effects: sparks, shockwave, dust, camera zoom | yes |
 | M8 | P2 | ⬜ | Unique finisher per boss | after M6 |
 | M9 | P2 | ⬜ | Better arena buildings and lighting | yes |

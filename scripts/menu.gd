@@ -21,15 +21,15 @@ func _ready() -> void:
 	cam.look_at(Vector3(2.6, 1.5, 0))
 	cam.current = true
 
-	sheru = Beast.build("lion", Color(0.82, 0.58, 0.28), Color(0.08, 0.08, 0.1), Color(0.85, 0.1, 0.1))
+	sheru = _model("lion", Color(0.82, 0.58, 0.28), Color(0.08, 0.08, 0.1), Color(0.85, 0.1, 0.1), "stand")
 	sheru.position = Vector3(0.9, 0, 0.5)
 	sheru.rotation.y = PI + 0.35
 	add_child(sheru)
-	# arms crossed
-	sheru.get_node("ArmL").rotation = Vector3(1.3, 0, 0.8)
-	sheru.get_node("ArmR").rotation = Vector3(1.2, 0, -0.8)
+	if not Beast.anim(sheru):  # arms crossed (box model)
+		sheru.get_node("ArmL").rotation = Vector3(1.3, 0, 0.8)
+		sheru.get_node("ArmR").rotation = Vector3(1.2, 0, -0.8)
 
-	vikrant = Beast.build("tiger", Color(0.95, 0.5, 0.12), Color(0.92, 0.92, 0.95), Color(0.1, 0.1, 0.1))
+	vikrant = _model("tiger", Color(0.95, 0.5, 0.12), Color(0.92, 0.92, 0.95), Color(0.1, 0.1, 0.1), "idle")
 	vikrant.position = Vector3(-0.9, 0, -2.2)
 	vikrant.rotation.y = PI - 0.4
 	add_child(vikrant)
@@ -75,7 +75,17 @@ func _on_chosen(id: String) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	sheru.get_node("Head").rotation.y = sin(_t * 0.6) * 0.15
-	sheru.position.y = sin(_t * 1.6) * 0.015
-	sheru.get_node("Tail").rotation.z = sin(_t * 1.2) * 0.5
-	vikrant.get_node("Head").rotation.y = sin(_t * 0.4 + 1.0) * 0.2
+	if not Beast.anim(sheru):
+		sheru.get_node("Head").rotation.y = sin(_t * 0.6) * 0.15
+		sheru.position.y = sin(_t * 1.6) * 0.015
+		sheru.get_node("Tail").rotation.z = sin(_t * 1.2) * 0.5
+		vikrant.get_node("Head").rotation.y = sin(_t * 0.4 + 1.0) * 0.2
+
+
+## Baked GLB playing `clip` (looping), or the old box model if the GLB is missing.
+func _model(kind: String, fur: Color, suit: Color, accent: Color, clip: String) -> Node3D:
+	var m := Beast.glb(kind)
+	if not m:
+		return Beast.build(kind, fur, suit, accent)
+	Beast.anim(m).play(clip)
+	return m

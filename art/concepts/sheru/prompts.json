@@ -1,0 +1,83 @@
+[
+ {
+  "name": "A1_notch",
+  "p": "anthropomorphic white lion crime boss hero, heroic muscular build, broad shoulders, narrow waist, thick neck, big flowing white mane, white fur, aviator sunglasses with thin gold frames and dark lenses, open tailored white suit jacket over white chest fur, white trousers, brown leather shoes, thick gold cuban link chains, gold lapel pin with a fine chain to the pocket square, gold buttons, single-breasted notch lapel jacket. stylized semi-realistic 3D animated film character, premium mobile fighting game hero, highly detailed fur and fabric, elegant and powerful, confident pose, clean light grey studio background, soft key light, warm golden rim light, centered, full body visible from head to shoes",
+  "n": 2,
+  "W": 832,
+  "H": 1216,
+  "seed": 101,
+  "o": "art/concepts/sheru"
+ },
+ {
+  "name": "A2_peak",
+  "p": "anthropomorphic white lion crime boss hero, heroic muscular build, broad shoulders, narrow waist, thick neck, big flowing white mane, white fur, aviator sunglasses with thin gold frames and dark lenses, open tailored white suit jacket over white chest fur, white trousers, brown leather shoes, thick gold cuban link chains, gold lapel pin with a fine chain to the pocket square, gold buttons, double-breasted peak lapel jacket worn open. stylized semi-realistic 3D animated film character, premium mobile fighting game hero, highly detailed fur and fabric, elegant and powerful, confident pose, clean light grey studio background, soft key light, warm golden rim light, centered, full body visible from head to shoes",
+  "n": 2,
+  "W": 832,
+  "H": 1216,
+  "seed": 201,
+  "o": "art/concepts/sheru"
+ },
+ {
+  "name": "A3_bandh",
+  "p": "anthropomorphic white lion crime boss hero, heroic muscular build, broad shoulders, narrow waist, thick neck, big flowing white mane, white fur, aviator sunglasses with thin gold frames and dark lenses, open tailored white suit jacket over white chest fur, white trousers, brown leather shoes, thick gold cuban link chains, gold lapel pin with a fine chain to the pocket square, gold buttons, but the jacket is a white Indian bandhgala Jodhpuri jacket with a gold embroidered collar, worn open. stylized semi-realistic 3D animated film character, premium mobile fighting game hero, highly detailed fur and fabric, elegant and powerful, confident pose, clean light grey studio background, soft key light, warm golden rim light, centered, full body visible from head to shoes",
+  "n": 2,
+  "W": 832,
+  "H": 1216,
+  "seed": 301,
+  "o": "art/concepts/sheru"
+ },
+ {
+  "name": "B1_wild",
+  "p": "anthropomorphic white lion crime boss hero, heroic muscular build, broad shoulders, narrow waist, thick neck, big flowing white mane, white fur, aviator sunglasses with thin gold frames and dark lenses, open tailored white suit jacket over white chest fur, white trousers, brown leather shoes, thick gold cuban link chains, gold lapel pin with a fine chain to the pocket square, gold buttons, very wild voluminous windswept mane. stylized semi-realistic 3D animated film character, premium mobile fighting game hero, highly detailed fur and fabric, elegant and powerful, confident pose, clean light grey studio background, soft key light, warm golden rim light, centered, full body visible from head to shoes",
+  "n": 2,
+  "W": 832,
+  "H": 1216,
+  "seed": 401,
+  "o": "art/concepts/sheru"
+ },
+ {
+  "name": "B2_groomed",
+  "p": "anthropomorphic white lion crime boss hero, heroic muscular build, broad shoulders, narrow waist, thick neck, big flowing white mane, white fur, aviator sunglasses with thin gold frames and dark lenses, open tailored white suit jacket over white chest fur, white trousers, brown leather shoes, thick gold cuban link chains, gold lapel pin with a fine chain to the pocket square, gold buttons, groomed swept-back mane with a few braids and gold beads. stylized semi-realistic 3D animated film character, premium mobile fighting game hero, highly detailed fur and fabric, elegant and powerful, confident pose, clean light grey studio background, soft key light, warm golden rim light, centered, full body visible from head to shoes",
+  "n": 2,
+  "W": 832,
+  "H": 1216,
+  "seed": 501,
+  "o": "art/concepts/sheru"
+ },
+ {
+  "name": "B3_battle",
+  "p": "anthropomorphic white lion crime boss hero, heroic muscular build, broad shoulders, narrow waist, thick neck, big flowing white mane, white fur, aviator sunglasses with thin gold frames and dark lenses, open tailored white suit jacket over white chest fur, white trousers, brown leather shoes, thick gold cuban link chains, gold lapel pin with a fine chain to the pocket square, gold buttons, battle-worn: scar across one brow, torn sleeve, fists raised in a fighting stance. stylized semi-realistic 3D animated film character, premium mobile fighting game hero, highly detailed fur and fabric, elegant and powerful, confident pose, clean light grey studio background, soft key light, warm golden rim light, centered, full body visible from head to shoes",
+  "n": 2,
+  "W": 832,
+  "H": 1216,
+  "seed": 601,
+  "o": "art/concepts/sheru"
+ },
+ {
+  "name": "C_turn",
+  "p": "character turnaround reference sheet, the same character shown three times side by side: front view, side view, back view, T-pose-like neutral standing pose, anthropomorphic white lion crime boss hero, heroic muscular build, broad shoulders, narrow waist, thick neck, big flowing white mane, white fur, aviator sunglasses with thin gold frames and dark lenses, open tailored white suit jacket over white chest fur, white trousers, brown leather shoes, thick gold cuban link chains, gold lapel pin with a fine chain to the pocket square, gold buttons, stylized semi-realistic 3D animated film character, flat even lighting, plain white background",
+  "n": 4,
+  "W": 1344,
+  "H": 768,
+  "seed": 701,
+  "o": "art/concepts/sheru"
+ },
+ {
+  "name": "D1_face",
+  "p": "close-up portrait of an anthropomorphic white lion crime boss, big flowing white mane, aviator sunglasses with thin gold frames, slight confident smirk showing a fang, white suit collar and gold chains visible, stylized semi-realistic 3D animated film character, highly detailed fur, warm golden rim light, grey studio background",
+  "n": 2,
+  "W": 1024,
+  "H": 1024,
+  "seed": 801,
+  "o": "art/concepts/sheru"
+ },
+ {
+  "name": "D2_eyes",
+  "p": "close-up portrait of an anthropomorphic white lion crime boss, big flowing white mane, gold aviator sunglasses pushed down his nose, intense amber eyes looking over the glasses, white suit collar and gold chains visible, stylized semi-realistic 3D animated film character, highly detailed fur, warm golden rim light, grey studio background",
+  "n": 2,
+  "W": 1024,
+  "H": 1024,
+  "seed": 901,
+  "o": "art/concepts/sheru"
+ }
+]

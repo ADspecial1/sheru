@@ -1,0 +1,61 @@
+rules_version = '2';
+// Sheru Control Panel: the game reads (public), only the admin Google account writes.
+// ponytail: drafts (published=false) are readable too; filter in a Cloud Function if that matters.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function admin() {
+      return request.auth != null && request.auth.token.email_verified
+        && request.auth.token.email in ['aswanidubey496@gmail.com'];
+    }
+    match /stories/{id} { allow read: if true; allow write: if admin(); }
+    match /ads/{id} { allow read: if true; allow write: if admin(); }
+    // config/ads: {enabled, first_sec, every_min, max_per_session}: ad cadence, edited in the panel
+    match /config/{id} { allow read: if true; allow write: if admin(); }
+    // game metrics per UTC day: headline counters only grow, by at most 50 per write
+    // ponytail: only 6 grows() checks — 26 hit the rules evaluation limit (every write was denied); shard the doc if all must be guarded
+    function grows(f) {
+      return request.resource.data.get(f, 0) is int
+        && request.resource.data.get(f, 0) >= (resource == null ? 0 : resource.data.get(f, 0))
+        && request.resource.data.get(f, 0) <= (resource == null ? 0 : resource.data.get(f, 0)) + 50;
+    }
+    match /metrics/{day} {
+      allow read: if true;
+      allow delete: if admin();
+      allow create, update: if request.resource.data.keys().hasOnly(['date', 'sessions', 'dau', 'new_players', 'playtime_min', 'story_starts', 'story_done', 'missions', 'gang_fights', 'gangs_beaten', 'arrests', 'cars_bought', 'rewarded', 'interstitial', 'fights', 'zara_level', 'zara_gifts', 'zara_dates', 'test_drives', 'hidden_found', 'turfs_won', 'turfs_lost', 'paint_unlocks', 'jobs_started', 'jobs_done', 'biz_bought', 'rich_rank_up'])
+        && request.resource.data.date == day
+        && grows('sessions') && grows('dau') && grows('new_players') && grows('playtime_min') && grows('rewarded') && grows('interstitial');
+    }
+    // Google AdMob impressions / clicks per UTC day (own doc: the metrics rule is at the evaluation limit)
+    match /ad_metrics/{day} {
+      allow read: if true;
+      allow delete: if admin();
+      allow create, update: if request.resource.data.keys().hasOnly(['date', 'rw_imp', 'rw_click', 'in_imp', 'in_click'])
+        && request.resource.data.date == day
+        && grows('rw_imp') && grows('rw_click') && grows('in_imp') && grows('in_click');
+    }
+    // realtime "online now": one doc per device, server timestamp only
+    match /live/{dev} {
+      allow read: if true;
+      allow delete: if admin();
+      allow write: if dev.size() <= 24 && request.resource.data.keys().hasOnly(['t', 'screen', 'ver'])
+        && request.resource.data.t == request.time
+        && request.resource.data.screen is string && request.resource.data.screen.size() <= 20
+        && request.resource.data.ver is string && request.resource.data.ver.size() <= 12;
+    }
+    // sponsor impressions: {ad, date, views}; the game may only add 1..50 views per write
+    match /ad_stats/{id} {
+      allow read: if true;
+      allow delete: if admin();
+      // {ad, date, views?, clicks?}: counters only grow, by at most 50 per write
+      allow create: if request.resource.data.keys().hasOnly(['ad', 'date', 'views', 'clicks'])
+        && id == request.resource.data.ad + '_' + request.resource.data.date
+        && request.resource.data.get('views', 0) is int && request.resource.data.get('views', 0) <= 50
+        && request.resource.data.get('clicks', 0) is int && request.resource.data.get('clicks', 0) <= 50;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'clicks'])
+        && request.resource.data.get('views', 0) >= resource.data.get('views', 0)
+        && request.resource.data.get('views', 0) <= resource.data.get('views', 0) + 50
+        && request.resource.data.get('clicks', 0) >= resource.data.get('clicks', 0)
+        && request.resource.data.get('clicks', 0) <= resource.data.get('clicks', 0) + 50;
+    }
+  }
+}

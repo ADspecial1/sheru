@@ -11,6 +11,7 @@ const BAR_FILL_TOP := Color(1.0, 0.86, 0.3)
 const BAR_FILL_BOT := Color(0.85, 0.55, 0.05)
 
 # ---- display state (set by fight.gd)
+var doubled := false   # rewarded ad already used on this win screen
 var p_name := "SHERU"
 var p_kind := "lion"
 var p_hp := 1.0
@@ -110,17 +111,18 @@ func _fight_buttons() -> Dictionary:
 	var b := {
 		"left":  {"p": Vector2(120, s.y - 135), "r": 70.0, "ic": K.IC_LEFT, "lbl": "", "st": "dark"},
 		"right": {"p": Vector2(290, s.y - 135), "r": 70.0, "ic": K.IC_RIGHT, "lbl": "", "st": "dark"},
-		"punch": {"p": Vector2(s.x - 150, s.y - 140), "r": 86.0, "ic": K.IC_FIST, "lbl": "MAAR", "st": "dark"},
-		"kick":  {"p": Vector2(s.x - 340, s.y - 105), "r": 64.0, "ic": K.IC_KICK, "lbl": "LAAT", "st": "dark"},
-		"block": {"p": Vector2(s.x - 150, s.y - 345), "r": 60.0, "ic": K.IC_SHIELD, "lbl": "BACHAO", "st": "dark"},
-		"dodge": {"p": Vector2(s.x - 490, s.y - 85), "r": 48.0, "ic": K.IC_DODGE, "lbl": "PEECHE", "st": "dark"},
-		"roar":  {"p": Vector2(s.x - 320, s.y - 290), "r": 64.0, "ic": K.IC_ROAR, "lbl": "DAHAAD", "st": "red"},
+		"punch": {"p": Vector2(s.x - 150, s.y - 140), "r": 86.0, "ic": K.IC_FIST, "lbl": "PUNCH", "st": "dark"},
+		"kick":  {"p": Vector2(s.x - 340, s.y - 105), "r": 64.0, "ic": K.IC_KICK, "lbl": "KICK", "st": "dark"},
+		"block": {"p": Vector2(s.x - 150, s.y - 345), "r": 60.0, "ic": K.IC_SHIELD, "lbl": "BLOCK", "st": "dark"},
+		"dodge": {"p": Vector2(s.x - 490, s.y - 85), "r": 48.0, "ic": K.IC_DODGE, "lbl": "DODGE", "st": "dark"},
+		"roar":  {"p": Vector2(s.x - 320, s.y - 290), "r": 64.0, "ic": K.IC_ROAR, "lbl": "ROAR", "st": "red"},
+		"paisa": {"p": Vector2(s.x - 490, s.y - 250), "r": 60.0, "ic": K.IC_MONEY, "lbl": "CASH", "st": "gold"},
 		"pause": {"p": Vector2(s.x - 70, 150), "r": 24.0, "ic": K.IC_PAUSE, "lbl": "", "st": "dark"},
 	}
 	if finisher_ready:
 		b["roar"]["p"] = Vector2(s.x / 2.0, s.y - 150)
 		b["roar"]["r"] = 96.0
-		b["roar"]["lbl"] = "FAISLA!"
+		b["roar"]["lbl"] = "FINISH!"
 	return b
 
 
@@ -133,8 +135,10 @@ func _result_buttons() -> Dictionary:
 	var r := _panel_rect()
 	var y := r.end.y - 98
 	match mode:
-		"victory", "final":
-			return {"next": Rect2(r.position.x + 140, y, 400, 76)}
+		"victory", "final", "chapter_end":
+			if doubled or not Ads.rewarded_ready():
+				return {"next": Rect2(r.position.x + 140, y, 400, 76)}
+			return {"double": Rect2(r.position.x + 55, y, 270, 76), "next": Rect2(r.position.x + 355, y, 270, 76)}
 		"defeat":
 			return {"retry": Rect2(r.position.x + 55, y, 270, 76), "menu": Rect2(r.position.x + 355, y, 270, 76)}
 		"paused":
@@ -346,8 +350,9 @@ func _draw_controls() -> void:
 		var disabled := false
 		var p: Vector2 = d["p"]
 		var r: float = d["r"]
-		if id == "roar":
-			disabled = p_rage < 1.0 and not finisher_ready
+		var need := 1.0 if id == "paisa" else 1.0 / 3.0   # DAHAAD: one segment, PAISA BARSAAT: full meter
+		if id == "roar" or id == "paisa":
+			disabled = p_rage < need - 0.001 and not finisher_ready
 			if not disabled:
 				r *= 1.0 + sin(_time * 8.0) * 0.07
 				draw_circle(p, r + 16, Color(1, 0.4, 0.05, 0.25 + sin(_time * 8.0) * 0.1))
@@ -355,7 +360,8 @@ func _draw_controls() -> void:
 				st = "gold"
 		if id == "block" and block_held:
 			st = "gold"
-		K.round_button(self, p, r, d["ic"], d["lbl"], st, _down.has(id), disabled, (1.0 - p_rage) if id == "roar" and disabled else 0.0)
+		var empty := clampf(1.0 - p_rage / need, 0.0, 1.0) if (id == "roar" or id == "paisa") and disabled else 0.0
+		K.round_button(self, p, r, d["ic"], d["lbl"], st, _down.has(id), disabled, empty)
 
 
 func _draw_combo() -> void:
@@ -417,8 +423,8 @@ func _draw_result() -> void:
 	var cx := r.position.x
 	var w := r.size.x
 	match mode:
-		"victory", "final":
-			K.text(self, K.bold(), Vector2(cx, r.position.y + 106), "CHAPTER 1 COMPLETE" if mode == "final" else "SHERU JEETA", 80, K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, w, 8)
+		"victory", "final", "chapter_end":
+			K.text(self, K.bold(), Vector2(cx, r.position.y + 106), ("CHAPTER 2 COMPLETE" if mode == "final" else ("CHAPTER 1 COMPLETE" if mode == "chapter_end" else "SHERU JEETA")), 80, K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, w, 8)
 			K.text(self, K.ui(), Vector2(cx, r.position.y + 176), stage_title, 30, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, w)
 			var y := r.position.y + 224
 			for line in bonus_lines:
@@ -428,13 +434,13 @@ func _draw_result() -> void:
 		"defeat":
 			K.text(self, K.bold(), Vector2(cx, r.position.y + 106), "HAAR GAYE", 92, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, w, 8)
 			K.text(self, K.ui(), Vector2(cx, r.position.y + 196), "Sher girta hai... par phir uthta hai.", 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, w)
-			K.text(self, K.ui(), Vector2(cx, r.position.y + 244), "TIP: BACHAO hold karo jab dushman vaar kare, phir combo maaro.", 26, K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, w)
-			K.text(self, K.ui(), Vector2(cx, r.position.y + 282), "Upgrade shop mein TAAQAT aur BADAN badhao.", 26, K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, w)
+			K.text(self, K.ui(), Vector2(cx, r.position.y + 244), "TIP: hold BLOCK when the enemy attacks, then hit back with a combo.", 26, K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, w)
+			K.text(self, K.ui(), Vector2(cx, r.position.y + 282), "Raise POWER and BODY in the upgrade shop.", 26, K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, w)
 		"paused":
-			K.text(self, K.bold(), Vector2(cx, r.position.y + 106), "RUKO ZARA", 90, K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, w, 8)
+			K.text(self, K.bold(), Vector2(cx, r.position.y + 106), "HOLD ON", 90, K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, w, 8)
 			K.text(self, K.ui(), Vector2(cx, r.position.y + 196), stage_title, 32, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, w)
 	var rb := _result_buttons()
 	for id in rb:
-		var label: String = {"next": "AAGE BADHO", "retry": "PHIR SE", "menu": "MENU", "resume": "CHALO"}[id]
-		var ic: String = {"next": K.IC_PLAY, "retry": K.IC_REPLAY, "menu": K.IC_HOME, "resume": K.IC_PLAY}[id]
+		var label: String = {"next": "NEXT", "retry": "RETRY", "menu": "MENU", "resume": "LET'S GO", "double": "2× CASH"}[id]
+		var ic: String = {"next": K.IC_PLAY, "retry": K.IC_REPLAY, "menu": K.IC_HOME, "resume": K.IC_PLAY, "double": K.IC_MONEY}[id]
 		K.rect_button(self, rb[id], label, id != "menu", _down.has(id), "", ic)

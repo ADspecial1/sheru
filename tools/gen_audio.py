@@ -188,6 +188,61 @@ def sfx_engine_loop(sec=2.0):
     return lp(x * am, 900, 1)
 
 
+def sfx_heli_loop(sec=2.0):
+    # rotor: noise thump at the blade-pass rate (18 Hz = 36 cycles in 2 s, seamless) + low turbine whine
+    t = t_(sec)
+    ph = (t * 18.0) % 1.0
+    thump = lp(noise(len(t)), 260, 2) * np.exp(-ph * 9.0) * 1.6
+    body = np.sin(2 * np.pi * 36.0 * t) * (0.5 + 0.5 * np.exp(-ph * 6.0)) * 0.5
+    whine = np.sin(2 * np.pi * 1200.0 * t) * 0.04 + np.sin(2 * np.pi * 2400.0 * t) * 0.015
+    return lp(thump + body, 1400, 1) + whine
+
+
+def sfx_engine_rattle(sec=2.0):
+    # cheap junk car: rough low firing (24 Hz, uneven) + loose metal clanks (short ringing bursts)
+    t = t_(sec)
+    x = np.zeros(len(t))
+    for h, a in [(1, 1.0), (2, 0.7), (3, 0.5), (5, 0.3)]:
+        x += a * np.sign(np.sin(2 * np.pi * 24.0 * h * t + 0.3 * np.sin(2 * np.pi * 3.0 * t)))
+    x = lp(x, 700, 2) * 0.5 + lp(noise(len(t)), 300, 2) * 0.4
+    for k in range(int(sec * 9)):   # clank: 2-3 kHz ringing metal, 9 per second, random level
+        st = int((k / 9.0 + rng.uniform(0, 0.05)) * SR)
+        n = int(0.05 * SR)
+        if st + n >= len(t):
+            break
+        f = rng.uniform(1800, 3200)
+        x[st:st + n] += np.sin(2 * np.pi * f * np.arange(n) / SR) * np.exp(-np.arange(n) / SR * 90) * rng.uniform(0.2, 0.6)
+    return x
+
+
+def sfx_engine_v8(sec=2.0):
+    # deep muscle rumble: 20 Hz firing, strong lows, burbly loping AM (loops: whole cycles)
+    t = t_(sec)
+    x = np.zeros(len(t))
+    for h, a in [(1, 1.0), (2, 0.8), (3, 0.4), (4, 0.35), (8, 0.15)]:
+        x += a * np.sin(2 * np.pi * 20.0 * h * t)
+    am = 0.75 + 0.25 * np.sign(np.sin(2 * np.pi * 5.0 * t))
+    return lp(np.tanh(x * 1.5) * am, 600, 2) + lp(noise(len(t)), 200, 2) * 0.15
+
+
+def sfx_engine_super(sec=2.0):
+    # high-revving supercar scream: 55 Hz base, bright harmonics
+    t = t_(sec)
+    x = np.zeros(len(t))
+    for h, a in [(1, 0.6), (2, 1.0), (3, 0.7), (4, 0.5), (6, 0.35), (8, 0.2)]:
+        x += a * np.sin(2 * np.pi * 55.0 * h * t)
+    x = np.tanh(x * 1.2) * (0.9 + 0.1 * np.sin(2 * np.pi * 30 * t))
+    return lp(x, 2500, 2) + hp(noise(len(t)), 3000) * 0.05
+
+
+def sfx_engine_jet(sec=2.0):
+    # turbine: rising whine tones + roaring filtered noise
+    t = t_(sec)
+    whine = np.sin(2 * np.pi * 900.0 * t) * 0.25 + np.sin(2 * np.pi * 1800.0 * t) * 0.12 + np.sin(2 * np.pi * 2700.0 * t) * 0.06
+    roar = bp(noise(len(t)), 150, 1200) * 1.2
+    return whine + roar
+
+
 def sfx_whoosh_big():
     return sfx_whoosh(0.35, 200, 1500)
 
@@ -342,5 +397,8 @@ if __name__ == "__main__":
     save("click", sfx_click())
     save("hyena_laugh", sfx_hyena_laugh())
     save("engine_loop", sfx_engine_loop())
+    save("heli_loop", sfx_heli_loop())
+    for k in ("rattle", "v8", "super", "jet"):
+        save("engine_" + k, globals()["sfx_engine_" + k]())
     save("music_fight", music_fight())
     save("music_menu", music_menu())

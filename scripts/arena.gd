@@ -156,6 +156,97 @@ static func build(root: Node3D, kind: String) -> void:
 			for x in [-6.0, 0.0, 6.0]:
 				mesh(root, Beast.box(Vector3(0.05, 3, 0.05)), Color(0.1, 0.1, 0.1), Vector3(x, 8.5, -1))
 				lamp(root, Vector3(x, 7.0, -1), Color(1, 0.95, 0.8), 3.5, 12.0)
+		"harbour_night":   # Harbour City quay: containers, crane, ship hull, sodium lamps
+			env(root, Color(0.02, 0.03, 0.08), Color(0.1, 0.18, 0.3), 0.3, Color(0.08, 0.12, 0.2), 0.015)
+			key_light(root, Vector3(-30, 40, 0), Color(0.6, 0.7, 1.0), 0.5)
+			ground(root, Color(0.3, 0.3, 0.32))
+			mesh(root, Beast.box(Vector3(60, 0.02, 0.3)), Color(0.95, 0.8, 0.1), Vector3(0, 0.02, -2.5))
+			var cc := [Color(0.7, 0.15, 0.1), Color(0.1, 0.35, 0.6), Color(0.15, 0.5, 0.25), Color(0.85, 0.55, 0.1)]
+			for i in 7:
+				var x := -18.0 + i * 6.2
+				mesh(root, Beast.box(Vector3(6, 2.6, 2.4)), cc[i % 4], Vector3(x, 1.3, -7))
+				if i % 3 != 1:
+					mesh(root, Beast.box(Vector3(6, 2.6, 2.4)), cc[(i + 2) % 4], Vector3(x + 0.6, 3.9, -7))
+			mesh(root, Beast.box(Vector3(60, 9, 5)), Color(0.12, 0.15, 0.22), Vector3(0, 4.5, -13))   # ship hull
+			mesh(root, Beast.box(Vector3(60, 0.6, 5.2)), Color(0.6, 0.12, 0.1), Vector3(0, 9.2, -13))
+			for x in [-12.0, 10.0]:   # crane legs + boom
+				mesh(root, Beast.box(Vector3(0.6, 16, 0.6)), Color(1, 0.75, 0.15), Vector3(x, 8, -10))
+				mesh(root, Beast.box(Vector3(0.6, 0.6, 14)), Color(1, 0.75, 0.15), Vector3(x, 16, -8))
+			for x in [-8.0, 0.0, 8.0]:
+				mesh(root, Beast.box(Vector3(0.15, 6, 0.15)), Color(0.15, 0.15, 0.15), Vector3(x, 3, -3.6))
+				lamp(root, Vector3(x, 6.0, -3.2), Color(1, 0.65, 0.25), 3.0, 12.0)
+			_moon(root)
+		"fort_desert":   # Sand Fort at sunset: sandstone walls, towers with gold domes, dunes
+			env(root, Color(0.35, 0.3, 0.55), Color(1.0, 0.55, 0.3), 0.7, Color(1.0, 0.6, 0.35), 0.008)
+			key_light(root, Vector3(-12, 50, 0), Color(1, 0.65, 0.4), 1.2)
+			ground(root, Color(0.88, 0.68, 0.42))
+			var stone := Color(0.85, 0.6, 0.38)
+			mesh(root, Beast.box(Vector3(60, 10, 3)), stone, Vector3(0, 5, -11))
+			for i in 15:
+				mesh(root, Beast.box(Vector3(1.6, 1.2, 3)), stone, Vector3(-28 + i * 4.0, 10.6, -11))
+			for x in [-14.0, 0.0, 14.0]:
+				var tw := CylinderMesh.new()
+				tw.top_radius = 2.4
+				tw.bottom_radius = 2.8
+				tw.height = 14.0
+				tw.radial_segments = 12
+				mesh(root, tw, stone, Vector3(x, 7, -9.5))
+				var dm := SphereMesh.new()
+				dm.radius = 2.5
+				dm.height = 2.5
+				dm.is_hemisphere = true
+				dm.radial_segments = 12
+				dm.rings = 4
+				mesh(root, dm, Color(1, 0.78, 0.25), Vector3(x, 14, -9.5))
+			for i in 4:
+				var d := SphereMesh.new()
+				d.radius = 6.0
+				d.height = 12.0
+				d.is_hemisphere = true
+				d.radial_segments = 12
+				d.rings = 4
+				mesh(root, d, Color(0.92, 0.72, 0.45), Vector3(-24 + i * 16.0, 0, -4.5), Vector3(1.6, 0.25, 0.6))
+			lamp(root, Vector3(0, 4, -3), Color(1, 0.6, 0.3), 1.8, 12.0)
+		"pine_forest":   # Pine Hills clearing at dusk: pines, ridge, lake glint
+			env(root, Color(0.12, 0.16, 0.3), Color(0.7, 0.5, 0.45), 0.55, Color(0.4, 0.42, 0.5), 0.014)
+			key_light(root, Vector3(-20, 30, 0), Color(0.9, 0.75, 0.65), 0.9)
+			ground(root, Color(0.22, 0.38, 0.2))
+			mesh(root, Beast.box(Vector3(60, 7, 4)), Color(0.25, 0.32, 0.25), Vector3(0, 3.5, -14), Vector3.ONE, Vector3(0.3, 0, 0))
+			mesh(root, Beast.box(Vector3(30, 0.05, 6)), Color(0.25, 0.45, 0.6), Vector3(10, 0.03, -9))
+			for i in 16:
+				var x := -26.0 + i * 3.5 + sin(i * 2.3) * 1.2
+				var z := -6.0 - fposmod(i * 1.7, 4.0)
+				var sc := 0.8 + fposmod(i * 0.37, 0.6)
+				mesh(root, Beast.box(Vector3(0.4, 2.5, 0.4) * sc), Color(0.35, 0.22, 0.12), Vector3(x, 1.25 * sc, z))
+				var cn := CylinderMesh.new()
+				cn.top_radius = 0.05
+				cn.bottom_radius = 1.6 * sc
+				cn.height = 5.0 * sc
+				cn.radial_segments = 7
+				mesh(root, cn, Color(0.1, 0.32, 0.18), Vector3(x, 2.5 * sc + 2.4 * sc, z))
+			lamp(root, Vector3(0, 3.5, -2.5), Color(1, 0.7, 0.45), 1.6, 12.0)
+			_moon(root)
+		"throne_room":   # Meera's throne room inside Singh Mansion: crimson + gold, pillars, throne, candles
+			env(root, Color(0.05, 0.01, 0.02), Color(0.2, 0.03, 0.05), 0.35, Color(0.15, 0.02, 0.03), 0.012)
+			key_light(root, Vector3(-40, 20, 0), Color(1, 0.6, 0.5), 0.6)
+			ground(root, Color(0.35, 0.08, 0.1))
+			mesh(root, Beast.box(Vector3(6, 0.03, 30)), Color(0.55, 0.05, 0.08), Vector3(0, 0.02, 0), Vector3.ONE, Vector3(0, PI / 2, 0))
+			mesh(root, Beast.box(Vector3(60, 16, 1)), Color(0.18, 0.04, 0.06), Vector3(0, 8, -12))
+			for x in [-16.0, -9.0, 9.0, 16.0]:
+				var pl := CylinderMesh.new()
+				pl.top_radius = 0.7
+				pl.bottom_radius = 0.8
+				pl.height = 14.0
+				pl.radial_segments = 12
+				mesh(root, pl, Color(1, 0.78, 0.25), Vector3(x, 7, -9))
+			mesh(root, Beast.box(Vector3(4, 1, 3)), Color(1, 0.78, 0.25), Vector3(0, 0.5, -9.5))   # throne
+			mesh(root, Beast.box(Vector3(3.2, 6, 0.6)), Color(0.6, 0.05, 0.08), Vector3(0, 4, -10.8))
+			mesh(root, Beast.box(Vector3(3.6, 0.6, 0.7)), Color(1, 0.78, 0.25), Vector3(0, 7.2, -10.8))
+			for i in 12:
+				var cx := -13.0 + i * 2.4
+				mesh(root, Beast.box(Vector3(0.12, 1.2, 0.12)), Color(0.95, 0.9, 0.8), Vector3(cx, 0.6, -6))
+				lit_box(root, Vector3(0.08, 0.16, 0.08), Color(1, 0.6, 0.2), Vector3(cx, 1.3, -6), 5.0)
+			lamp(root, Vector3(0, 6, -6), Color(1, 0.35, 0.25), 2.5, 14.0)
 		"mansion_gate", "mansion_night":
 			var night := kind == "mansion_night"
 			env(root, Color(0.02, 0.03, 0.1), Color(0.2, 0.12, 0.25) if night else Color(0.3, 0.2, 0.3), 0.35, Color(0.12, 0.08, 0.15), 0.01)

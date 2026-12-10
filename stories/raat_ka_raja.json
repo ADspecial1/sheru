@@ -1,0 +1,87 @@
+{
+  "title": "King Of The Night",
+  "missions": [
+    {
+      "title": "A Night At Crown Tower",
+      "hint": "Crown Tower at night",
+      "reward": 1000000,
+      "steps": [
+        {
+          "do": "night"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "The city looks different at night. So do its people.",
+          "voice": "sp_raat_ka_raja_0_1"
+        },
+        {
+          "do": "goto",
+          "place": "taaj",
+          "text": "Reach Crown Tower"
+        },
+        {
+          "do": "npc",
+          "kind": "jackal",
+          "name": "INFORMANT",
+          "place": "taaj"
+        },
+        {
+          "do": "say",
+          "who": "INFORMANT",
+          "text": "Sheru, the Hyena Gang is planning a big hit tonight.",
+          "voice": "sp_raat_ka_raja_0_4"
+        },
+        {
+          "do": "goto",
+          "place": "lakkadbaggha",
+          "text": "Reach the gang's hideout"
+        },
+        {
+          "do": "fight",
+          "gang": "lakkadbaggha",
+          "text": "Defeat the whole gang"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "The king of the night is whoever is still standing at sunrise.",
+          "voice": "sp_raat_ka_raja_0_7"
+        }
+      ]
+    },
+    {
+      "title": "Morning By The Sea",
+      "hint": "Sheru Beach",
+      "reward": 800000,
+      "steps": [
+        {
+          "do": "day"
+        },
+        {
+          "do": "goto",
+          "place": "pool",
+          "text": "Rest a while at Singh Mansion"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Now some sea air. Let's hit the beach.",
+          "voice": "sp_raat_ka_raja_1_2"
+        },
+        {
+          "do": "goto",
+          "x": 0,
+          "z": 500,
+          "text": "Go to Sheru Beach"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Sun, sea and Sheru. Life is good.",
+          "voice": "sp_raat_ka_raja_1_4"
+        }
+      ]
+    }
+  ]
+}

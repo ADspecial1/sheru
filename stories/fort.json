@@ -1,0 +1,96 @@
+{
+  "title": "The Old Fort",
+  "missions": [
+    {
+      "title": "Papa's Diary",
+      "hint": "Singh Mansion",
+      "reward": 500000,
+      "steps": [
+        {
+          "do": "goto",
+          "place": "palace",
+          "text": "Go to Singh Mansion"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Papa's old diary... 'The real Singh treasure sleeps in the Sand Fort, beyond the western bridge.'",
+          "voice": "sp_fort_0_1"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Papa never told anyone. Time to find out what he was hiding.",
+          "voice": "sp_fort_0_2"
+        }
+      ]
+    },
+    {
+      "title": "Raiders Of The Fort",
+      "hint": "Cross the west bridge to Sand Fort",
+      "reward": 2000000,
+      "steps": [
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "place": "fort",
+          "text": "Drive west over the bridge to the Sand Fort gate"
+        },
+        {
+          "do": "npc",
+          "kind": "old_lion",
+          "name": "OLD GUARD",
+          "place": "fort"
+        },
+        {
+          "do": "say",
+          "who": "OLD GUARD",
+          "text": "A Singh! I have guarded this fort for thirty years. But raiders came last night...",
+          "voice": "sp_fort_1_3"
+        },
+        {
+          "do": "say",
+          "who": "OLD GUARD",
+          "text": "Drive them out, and the fort will open its doors to you.",
+          "voice": "sp_fort_1_4"
+        },
+        {
+          "do": "brawl",
+          "place": "fortin",
+          "count": 5,
+          "kind": "jackal"
+        },
+        {
+          "do": "say",
+          "who": "OLD GUARD",
+          "text": "You fight just like your father. Come inside.",
+          "voice": "sp_fort_1_6"
+        },
+        {
+          "do": "goto",
+          "place": "fortin",
+          "text": "Enter the fort"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Gold... crowns... and a letter. 'For my lion, when he is ready.'",
+          "voice": "sp_fort_1_8"
+        },
+        {
+          "do": "money",
+          "amount": 50000000
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Five crore in old gold. Thank you, Papa.",
+          "voice": "sp_fort_1_10"
+        }
+      ]
+    }
+  ]
+}

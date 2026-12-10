@@ -3,6 +3,40 @@ class_name Beast
 ## Model faces -Z. Named pivots (LegL, LegR, ArmL, ArmR, Tail) are animated by owners.
 
 static var _mat_cache := {}
+static var vis_range := 0.0   # open world sets ~90 m for characters; fight scenes keep 0 (no limit)
+
+## Kinds with a baked fighter GLB (assets/characters/<name>/<name>.glb, built by tools/build_fighter.py).
+const GLB_KINDS := {"lion": "sheru", "tiger": "vikrant", "karan": "karan",
+	"hyena": "hyena", "jackal": "jackal", "rhino": "rhino", "leopard": "leopard", "old_lion": "rana", "zara": "zara", "panther": "panther", "meera": "meera"}
+const GLB_SCALE := 1.25                 # GLBs are 1.9 m, Beast models ~2.4 m
+const KIND_SCALE := {"rhino": 1.12}     # bruiser: bigger than the shared base body
+
+
+## Baked, toon-shaded GLB model for a campaign kind (checked first) or its base kind; null if none.
+## Faces -Z like build(). Its AnimationPlayer: Beast.anim(model).
+static func glb(kind: String, base := "") -> Node3D:
+	var gk: String = GLB_KINDS.get(kind, GLB_KINDS.get(base, ""))
+	var path := "res://assets/characters/%s/%s.glb" % [gk, gk]
+	if gk == "" or not ResourceLoader.exists(path):
+		return null
+	var model := Node3D.new()
+	var m: Node3D = load(path).instantiate()
+	m.scale = Vector3.ONE * GLB_SCALE * KIND_SCALE.get(gk, 1.0)
+	m.rotation.y = PI   # GLB faces +Z
+	model.add_child(m)
+	Toon.set_fx(Toon.apply(m, 1.1, Color(1.0, 0.8, 0.5)), "back_glow", 0.1)
+	for gi in m.find_children("*", "GeometryInstance3D", true, false):   # phone budget: 15-30k tris each
+		(gi as GeometryInstance3D).visibility_range_end = vis_range
+	var ap := anim(model)
+	for c in ["idle", "walk_fwd", "walk_back", "dazed", "stand", "talk", "tied", "walk", "run", "idle_casual"]:
+		if ap.has_animation(c):
+			ap.get_animation(c).loop_mode = Animation.LOOP_LINEAR
+	return model
+
+
+static func anim(model: Node3D) -> AnimationPlayer:
+	var a := model.find_children("*", "AnimationPlayer", true, false)
+	return a[0] if a.size() > 0 else null
 
 
 static func mat(c: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
@@ -27,6 +61,22 @@ static func part(parent: Node3D, mesh: Mesh, color: Color, pos: Vector3,
 	mi.rotation = rot
 	parent.add_child(mi)
 	return mi
+
+
+## World-space tiled photo texture (assets/world/tex/<name>.jpg, CC0 Poly Haven): `tile` metres per repeat.
+static func tex_mat(name: String, tile: float, tint := Color.WHITE, rough := 0.85) -> StandardMaterial3D:
+	var key := "tex_%s_%s_%s" % [name, tile, tint.to_html()]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/world/tex/%s.jpg" % name)
+	m.albedo_color = tint
+	m.roughness = rough
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / tile
+	_mat_cache[key] = m
+	return m
 
 
 static func sphere(r: float) -> SphereMesh:
@@ -163,3 +213,63 @@ static func animate_walk(model: Node3D, phase: float, amount: float) -> void:
 	model.get_node("ArmL").rotation.x = -s * 0.8
 	model.get_node("ArmR").rotation.x = s * 0.8
 	model.get_node("Tail").rotation.z = sin(phase * 0.5) * 0.4
+
+
+## Put weapon `id` (Game.WEAPONS) in the model's right hand. Model must be in the tree.
+static func arm(model: Node3D, id: String) -> void:
+	var sks := model.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return
+	var sk: Skeleton3D = sks[0]
+	var bone := -1
+	for i in sk.get_bone_count():
+		if sk.get_bone_name(i).ends_with("RightHand"):
+			bone = i
+	if bone < 0:
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_idx = bone
+	sk.add_child(att)
+	var w := Node3D.new()   # weapon in metres, cancels the armature/GLB scale
+	att.add_child(w)
+	w.scale = Vector3.ONE / att.global_transform.basis.get_scale()
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.76, 0.3)
+	gold.metallic = 0.45   # full metal reads black without an env map
+	gold.roughness = 0.3
+	var part := func(mesh: Mesh, pos: Vector3, rot := Vector3.ZERO, mat: Material = gold) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position = pos
+		mi.rotation = rot
+		w.add_child(mi)
+	match id:
+		"mukke":   # four gold rings across the knuckles
+			for k in 4:
+				var t := TorusMesh.new()
+				t.inner_radius = 0.022
+				t.outer_radius = 0.034
+				part.call(t, Vector3(-0.045 + k * 0.03, 0.09, 0.0), Vector3(0, 0, PI / 2))
+		"chhadi":  # ivory cane with gold knob, held across the fist
+			var ivory := StandardMaterial3D.new()
+			ivory.albedo_color = Color(0.95, 0.92, 0.85)
+			ivory.roughness = 0.35
+			var c := CylinderMesh.new()
+			c.top_radius = 0.02
+			c.bottom_radius = 0.016
+			c.height = 1.1
+			part.call(c, Vector3(0.25, 0.06, 0), Vector3(0, 0, PI / 2), ivory)
+			var knob := SphereMesh.new()
+			knob.radius = 0.045
+			knob.height = 0.09
+			part.call(knob, Vector3(-0.32, 0.06, 0))
+		"hathoda":  # gold hammer: grip through the fist, head on top
+			var g := CylinderMesh.new()
+			g.top_radius = 0.022
+			g.bottom_radius = 0.022
+			g.height = 0.55
+			part.call(g, Vector3(-0.14, 0.06, 0), Vector3(0, 0, PI / 2))
+			var head := BoxMesh.new()
+			head.size = Vector3(0.16, 0.16, 0.32)
+			part.call(head, Vector3(-0.44, 0.06, 0))

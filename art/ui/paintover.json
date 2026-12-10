@@ -1,0 +1,62 @@
+[
+ {
+  "p": "polished stylized 3D animated film character art, a powerful majestic white lion man fighter, flowing white mane, white tailored suit, gold aviator sunglasses, heavy gold chains on chest, clenched fists, confident stance, cinematic rim lighting, warm gold and orange glow, floating embers, dark smoky atmosphere, soft fur detail, rich colour grading, high detail, game key art, full body",
+  "init": "art/ui/sheru_ui_vs.png",
+  "W": 832,
+  "H": 1216,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/paint",
+  "name": "sheru_vs_d45"
+ },
+ {
+  "p": "polished stylized 3D animated film character art, a powerful majestic white lion man fighter, flowing white mane, white tailored suit, gold aviator sunglasses, heavy gold chains on chest, clenched fists, confident stance, cinematic rim lighting, warm gold and orange glow, floating embers, dark smoky atmosphere, soft fur detail, rich colour grading, high detail, game key art, full body",
+  "init": "art/ui/sheru_ui_vs.png",
+  "W": 832,
+  "H": 1216,
+  "denoise": 0.6,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/paint",
+  "name": "sheru_vs_d60"
+ },
+ {
+  "p": "polished stylized 3D animated film character art, a powerful majestic white lion man fighter, flowing white mane, white tailored suit, gold aviator sunglasses, heavy gold chains on chest, clenched fists, confident stance, cinematic rim lighting, warm gold and orange glow, floating embers, dark smoky atmosphere, soft fur detail, rich colour grading, high detail, game key art, head and shoulders portrait",
+  "init": "art/ui/sheru_ui_portrait.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/paint",
+  "name": "sheru_portrait_d45"
+ },
+ {
+  "p": "polished stylized 3D animated film character art, a powerful majestic white lion man fighter, flowing white mane, white tailored suit, gold aviator sunglasses, heavy gold chains on chest, clenched fists, confident stance, cinematic rim lighting, warm gold and orange glow, floating embers, dark smoky atmosphere, soft fur detail, rich colour grading, high detail, game key art, head and shoulders portrait",
+  "init": "art/ui/sheru_ui_portrait.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.6,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/paint",
+  "name": "sheru_portrait_d60"
+ },
+ {
+  "p": "polished stylized 3D animated film character art, a powerful majestic white lion man fighter, flowing white mane, white tailored suit, gold aviator sunglasses, heavy gold chains on chest, clenched fists, confident stance, cinematic rim lighting, warm gold and orange glow, floating embers, dark smoky atmosphere, soft fur detail, rich colour grading, high detail, game key art, full body",
+  "init": "art/ui/sheru_ui_key.png",
+  "W": 1216,
+  "H": 832,
+  "denoise": 0.5,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/paint",
+  "name": "sheru_key_d50"
+ }
+]

@@ -24,6 +24,9 @@ func _on_chosen(id: String) -> void:
 		"freeroam":
 			Game.goto("freeroam")
 		_:
-			if id.begins_with("buy_"):
+			if id.begins_with("wpn_"):
+				if Game.weapon_action(id.substr(4)):
+					Audio.sfx("coin", 0.0, 0.0)
+			elif id.begins_with("buy_"):
 				if Game.buy(id.substr(4)):
 					Audio.sfx("coin", 0.0, 0.0)

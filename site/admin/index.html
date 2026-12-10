@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.ico">
+<title>Sheru Control Panel</title>
+<style>
+  :root { --gold:#f5c542; --gold2:#b8860b; --bg:#14110d; --panel:#211c15; --line:#3a3125; --text:#f4ecd8; --muted:#a89a7e; --red:#d9302b; --green:#3fbf6a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:14px 24px; border-bottom:2px solid var(--gold2); background:#0d0b08; }
+  header h1 { margin:0; font-size:22px; color:var(--gold); letter-spacing:1px; }
+  header .who { margin-left:auto; color:var(--muted); font-size:14px; }
+  button { background:var(--gold); color:#1a1205; border:0; border-radius:8px; padding:9px 16px; font-weight:700; cursor:pointer; font-size:14px; }
+  button.ghost { background:transparent; color:var(--gold); border:1px solid var(--gold2); }
+  button.danger { background:var(--red); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  main { max-width:1100px; margin:0 auto; padding:24px; }
+  .tabs { display:flex; gap:8px; margin-bottom:20px; }
+  .tabs button { background:var(--panel); color:var(--muted); border:1px solid var(--line); }
+  .tabs button.on { background:var(--gold); color:#1a1205; }
+  .grid { display:grid; grid-template-columns: 320px 1fr; gap:20px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .list .item { display:flex; align-items:center; gap:10px; padding:10px; border-radius:8px; cursor:pointer; border:1px solid transparent; }
+  .list .item:hover, .list .item.sel { border-color:var(--gold2); background:#2a2319; }
+  .list .item img { width:64px; height:32px; object-fit:cover; border-radius:4px; }
+  .pill { font-size:11px; padding:2px 8px; border-radius:99px; background:#333; color:var(--muted); margin-left:auto; white-space:nowrap; }
+  .pill.on { background:var(--green); color:#062; color:#fff; }
+  label { display:block; font-size:13px; color:var(--muted); margin:12px 0 4px; }
+  input[type=text], input[type=number], input[type=date], textarea { width:100%; background:#0f0d0a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px; font-size:14px; }
+  textarea { font-family: ui-monospace, Menlo, monospace; font-size:13px; min-height:380px; resize:vertical; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .row > * { flex:1; }
+  .actions { display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+  .msg { margin-top:12px; font-size:14px; white-space:pre-wrap; }
+  .msg.err { color:#ff7b6b; } .msg.ok { color:var(--green); }
+  .preview { width:100%; aspect-ratio:2/1; background:#000 center/cover no-repeat; border-radius:8px; border:1px solid var(--line); margin-top:8px; }
+  .center { text-align:center; padding:80px 20px; }
+  .help { font-size:13px; color:var(--muted); line-height:1.6; }
+  .help code { color:var(--gold); }
+  .hidden { display:none !important; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:14px 0; }
+  .kpi { background:#0f0d0a; border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .kpi b { display:block; font-size:26px; color:var(--gold); } .kpi span { font-size:12px; color:var(--muted); }
+  .chart { display:flex; align-items:flex-end; gap:4px; height:140px; border-bottom:1px solid var(--line); padding-top:10px; }
+  .chart div { flex:1; background:var(--gold); border-radius:3px 3px 0 0; min-height:2px; position:relative; }
+  .chart div:hover::after { content:attr(data-t); position:absolute; bottom:100%; left:50%; transform:translateX(-50%); background:#000; padding:3px 6px; font-size:11px; white-space:nowrap; border-radius:4px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; } th, td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; } th { color:var(--gold); font-weight:600; }
+  a { color:var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <h1>SHERU CONTROL PANEL</h1>
+  <span class="who" id="who"></span>
+  <button class="ghost hidden" id="signout">Sign out</button>
+</header>
+
+<main>
+  <div class="center" id="signin-box">
+    <p class="help">Admin only. Sign in with the Google account set in <code>firestore.rules</code>.</p>
+    <button id="signin">Sign in with Google</button>
+    <div class="msg err" id="signin-msg"></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="tabs">
+      <button id="tab-stories" class="on">KAHANIYAN (Stories)</button>
+      <button id="tab-ads">SPONSOR ADS</button>
+      <button id="tab-stats">ANALYTICS</button>
+    </div>
+
+    <!-- STORIES -->
+    <section id="stories" class="grid">
+      <div class="card list">
+        <div class="row"><strong>Stories</strong><button id="story-new" style="flex:0">+ New</button></div>
+        <div id="story-list"></div>
+      </div>
+      <div class="card">
+        <label>Title (shown in the game's KAHANIYAN list)</label>
+        <input type="text" id="s-title">
+        <div class="row">
+          <div><label>Order (lower = higher in the list)</label><input type="number" id="s-order" value="10"></div>
+          <div><label><input type="checkbox" id="s-pub"> Published (live in the game)</label></div>
+        </div>
+        <label>Story JSON</label>
+        <textarea id="s-json" spellcheck="false"></textarea>
+        <div class="actions">
+          <button id="s-check" class="ghost">Check</button>
+          <button id="s-save">Save</button>
+          <button id="s-del" class="danger">Delete</button>
+        </div>
+        <div class="msg" id="s-msg"></div>
+        <details class="help" style="margin-top:16px"><summary>Step types &amp; places</summary>
+          <p><code>say</code> who, text, secs · <code>goto</code> place or x,z + text · <code>npc</code> kind, name, place ·
+          <code>fight</code> gang + text · <code>drive</code> text · <code>wait</code> secs · <code>money</code> amount · <code>night</code> / <code>day</code> / <code>sunset</code> ·
+          <code>zara</code> act: meet / follow / home / dil (+amount)</p>
+          <p>Write every line in English. Published stories become the next chapters of the main storyline (after the built-in ones).</p>
+          <p>Places: palace, pool, taaj, dealer, thana, docks, lakkadbaggha, geedad, gainda.<br>
+          Kinds: lion, tiger, old_lion, leopard, jackal, hyena, rhino, karan.<br>
+          Gangs: lakkadbaggha, geedad, gainda. The game picks up changes the next time it starts.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- ADS -->
+    <section id="ads" class="grid hidden">
+      <div>
+      <div class="card" style="margin-bottom:20px">
+        <strong>Google ad breaks (AdMob interstitial)</strong>
+        <label><input type="checkbox" id="c-on"> Ad breaks ON</label>
+        <div class="row">
+          <div><label>First ad after (seconds, min 30)</label><input type="number" id="c-first" min="30" max="3600"></div>
+          <div><label>Then every (minutes, min 2)</label><input type="number" id="c-every" min="2" max="120"></div>
+          <div><label>Max per session (0 = no limit)</label><input type="number" id="c-max" min="0" max="100"></div>
+        </div>
+        <div class="actions"><button id="c-save">Save</button></div>
+        <div class="msg" id="c-msg"></div>
+        <p class="help">Only at idle moments (open world: no mission, not driving fast; Fight Mode: between fights). Phones pick it up within 5 minutes. Rewarded ads are opt-in and always on.</p>
+      </div>
+      <div class="card list">
+        <div class="row"><strong>Sponsor creatives</strong><button id="ad-new" style="flex:0">+ New</button></div>
+        <div id="ad-list"></div>
+      </div>
+      </div>
+      <div class="card">
+        <label>Sponsor name</label>
+        <input type="text" id="a-sponsor">
+        <label>Link (opens when a player taps the billboard; optional)</label>
+        <input type="text" id="a-link" placeholder="https://...">
+        <label>Billboard image (any size; cropped to 2:1, 1024×512 JPEG)</label>
+        <input type="file" id="a-file" accept="image/*">
+        <div class="preview" id="a-preview"></div>
+        <div class="row">
+          <div><label>Start date</label><input type="date" id="a-start"></div>
+          <div><label>End date</label><input type="date" id="a-end"></div>
+          <div><label><input type="checkbox" id="a-active"> Active</label></div>
+        </div>
+        <div class="actions">
+          <button id="a-save">Save</button>
+          <button id="a-del" class="danger">Delete</button>
+        </div>
+        <div class="msg" id="a-msg"></div>
+        <label>Views (billboard on a player's screen within 120 m; once per 10 s per billboard; UTC days)</label>
+        <div class="msg" id="a-stats" style="font-family:ui-monospace,Menlo,monospace"></div>
+        <p class="help">Active ads show on every second rooftop billboard in the open world, between the start and end dates.</p>
+      </div>
+    </section>
+    <!-- ANALYTICS -->
+    <section id="stats" class="hidden">
+      <div class="card" style="margin-bottom:20px">
+        <div class="row" style="flex:0"><strong>🟢 Live now</strong><span class="help" style="flex:0;margin:0">updates every 15 s</span></div>
+        <div id="live" class="kpis"></div>
+      </div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="row" style="flex:0"><strong>Last 30 days (UTC)</strong><button id="stats-reload" class="ghost" style="flex:0">Reload</button></div>
+        <div id="kpis" class="kpis"></div>
+        <div id="dau-chart" class="chart"></div>
+      </div>
+      <div class="card" style="overflow:auto"><table id="stats-table"></table></div>
+      <p class="help">Counted by the game (sent once a minute while playing). Google Analytics (GA4) and Crashlytics:
+        <a href="https://console.firebase.google.com/project/sheru-d1f30/analytics" target="_blank">Analytics</a> ·
+        <a href="https://console.firebase.google.com/project/sheru-d1f30/crashlytics" target="_blank">Crashlytics</a> ·
+        <a href="https://apps.admob.com" target="_blank">AdMob earnings</a></p>
+    </section>
+  </div>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getFirestore, collection, getDocs, getDoc, doc, setDoc, addDoc, deleteDoc, query, where, Timestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+// Web app config (public identifiers, not secrets): filled by `firebase apps:sdkconfig WEB`.
+const firebaseConfig = /*CONFIG*/{"projectId": "sheru-d1f30", "appId": "1:900280725358:web:df67fbae93798628c19b7f", "storageBucket": "sheru-d1f30.firebasestorage.app", "apiKey": "AIzaSyBZCKjoJ4hV-Bgu4ToDXTzDyRvNe8KJ-nQ", "authDomain": "sheru-d1f30.firebaseapp.com", "messagingSenderId": "900280725358", "measurementId": "G-YMH6SR38HP", "projectNumber": "900280725358", "version": "2"}/*END*/;
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = (id) => document.getElementById(id);
+
+const TEMPLATE = {
+  title: "Nayi Kahani",
+  missions: [{
+    title: "Pehla Mission", hint: "Taaj Tower jao", reward: 100000,
+    steps: [
+      { do: "say", who: "SHERU", text: "Aaj sheher mein kuch hone wala hai." },
+      { do: "goto", place: "taaj", text: "Taaj Tower pahuncho" },
+      { do: "say", who: "SHERU", text: "Yahan se poora sheher dikhta hai." }
+    ]
+  }]
+};
+const STEPS = { say: ["text"], goto: ["text"], npc: ["kind"], fight: ["gang"], drive: [], wait: ["secs"], money: ["amount"], night: [], day: [], sunset: [], zara: ["act"] };
+const PLACES = ["palace", "pool", "taaj", "dealer", "thana", "docks", "lakkadbaggha", "geedad", "gainda", "zara", "beach", "pier"];
+const KINDS = ["lion", "tiger", "old_lion", "leopard", "jackal", "hyena", "rhino", "karan", "zara"];
+const GANGS = ["lakkadbaggha", "geedad", "gainda"];
+
+// ---------------------------------------------------------------- auth
+$("signin").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => $("signin-msg").textContent = e.message);
+$("signout").onclick = () => signOut(auth);
+onAuthStateChanged(auth, (u) => {
+  $("signin-box").classList.toggle("hidden", !!u);
+  $("app").classList.toggle("hidden", !u);
+  $("signout").classList.toggle("hidden", !u);
+  $("who").textContent = u ? u.email : "";
+  if (u) { loadStories(); loadAds(); loadAdConfig(); }
+});
+
+// ---------------------------------------------------------------- tabs
+for (const t of ["stories", "ads", "stats"]) {
+  $("tab-" + t).onclick = () => {
+    if (t === "stats") loadStats();
+    for (const o of ["stories", "ads", "stats"]) {
+      $(o).classList.toggle("hidden", o !== t);
+      $("tab-" + o).classList.toggle("on", o === t);
+    }
+  };
+}
+function msg(id, text, ok) { const m = $(id); m.textContent = text; m.className = "msg " + (ok ? "ok" : "err"); }
+
+// ---------------------------------------------------------------- stories
+let stories = [], storyId = null;
+async function loadStories() {
+  const snap = await getDocs(collection(db, "stories"));
+  stories = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  $("story-list").innerHTML = "";
+  for (const s of stories) {
+    const el = document.createElement("div");
+    el.className = "item" + (s.id === storyId ? " sel" : "");
+    el.innerHTML = `<span></span><span class="pill ${s.published ? "on" : ""}">${s.published ? "LIVE" : "draft"}</span>`;
+    el.firstChild.textContent = s.title;
+    el.onclick = () => editStory(s);
+    $("story-list").appendChild(el);
+  }
+  if (!storyId) newStory();
+}
+function newStory() {
+  storyId = null;
+  $("s-title").value = TEMPLATE.title; $("s-order").value = 10; $("s-pub").checked = false;
+  $("s-json").value = JSON.stringify(TEMPLATE, null, 2); $("s-msg").textContent = "";
+}
+function editStory(s) {
+  storyId = s.id;
+  $("s-title").value = s.title || ""; $("s-order").value = s.order ?? 10; $("s-pub").checked = !!s.published;
+  try { $("s-json").value = JSON.stringify(JSON.parse(s.json), null, 2); } catch { $("s-json").value = s.json || ""; }
+  $("s-msg").textContent = "";
+  loadStories();
+}
+function checkStory() {
+  let p;
+  try { p = JSON.parse($("s-json").value); } catch (e) { return "JSON error: " + e.message; }
+  if (!Array.isArray(p.missions) || !p.missions.length) return "Needs a \"missions\" list with at least one mission.";
+  const errs = [];
+  p.missions.forEach((m, mi) => {
+    if (!m.title) errs.push(`Mission ${mi + 1}: needs a title`);
+    if (!Array.isArray(m.steps) || !m.steps.length) errs.push(`Mission ${mi + 1}: needs steps`);
+    (m.steps || []).forEach((s, si) => {
+      const at = `Mission ${mi + 1}, step ${si + 1}`;
+      if (!(s.do in STEPS)) return errs.push(`${at}: unknown "do": ${s.do}`);
+      for (const f of STEPS[s.do]) if (s[f] === undefined) errs.push(`${at}: "${s.do}" needs "${f}"`);
+      if (s.place && !PLACES.includes(s.place)) errs.push(`${at}: unknown place "${s.place}"`);
+      if (s.do === "goto" && !s.place && s.x === undefined) errs.push(`${at}: goto needs "place" or "x","z"`);
+      if (s.kind && !KINDS.includes(s.kind)) errs.push(`${at}: unknown kind "${s.kind}"`);
+      if (s.do === "fight" && !GANGS.includes(s.gang)) errs.push(`${at}: unknown gang "${s.gang}"`);
+    });
+  });
+  return errs.length ? errs.join("\n") : null;
+}
+$("story-new").onclick = () => { newStory(); loadStories(); };
+$("s-check").onclick = () => { const e = checkStory(); msg("s-msg", e || "Looks good ✓", !e); };
+$("s-save").onclick = async () => {
+  const e = checkStory();
+  if (e) return msg("s-msg", e, false);
+  const data = { title: $("s-title").value.trim() || "Kahani", order: Number($("s-order").value) || 0,
+    published: $("s-pub").checked, json: JSON.stringify(JSON.parse($("s-json").value)), updated: new Date().toISOString() };
+  try {
+    if (storyId) await setDoc(doc(db, "stories", storyId), data);
+    else storyId = (await addDoc(collection(db, "stories"), data)).id;
+    msg("s-msg", data.published ? "Saved. LIVE in the game on next start ✓" : "Saved as draft ✓", true);
+    loadStories();
+  } catch (err) { msg("s-msg", err.message, false); }
+};
+$("s-del").onclick = async () => {
+  if (!storyId || !confirm("Delete this story for good?")) return;
+  await deleteDoc(doc(db, "stories", storyId)); newStory(); loadStories();
+};
+
+// ---------------------------------------------------------------- analytics
+const COLS = [["dau", "Players"], ["new_players", "New"], ["sessions", "Sessions"], ["playtime_min", "Play min"],
+  ["story_starts", "Story starts"], ["story_done", "Stories done"], ["missions", "Missions"], ["fights", "Fight mode"],
+  ["gang_fights", "Gang fights"], ["arrests", "Arrests"], ["cars_bought", "Cars bought"], ["rewarded", "Rewarded ads"], ["interstitial", "Interstitials"],
+  ["rw_imp", "Rewarded impr."], ["rw_click", "Rewarded clicks"], ["in_imp", "Interstitial impr."], ["in_click", "Interstitial clicks"]];
+const ctr = (c, i) => i ? (100 * c / i).toFixed(2) + " %" : "–";
+async function loadLive() {
+  if ($("stats").classList.contains("hidden")) return;
+  const snap = await getDocs(query(collection(db, "live"), where("t", ">", Timestamp.fromMillis(Date.now() - 180e3))));
+  const by = {};
+  snap.docs.forEach(d => { const s = d.data().screen || "?"; by[s] = (by[s] || 0) + 1; });
+  $("live").innerHTML = `<div class="kpi"><b>${snap.size}</b><span>Playing now</span></div>` +
+    Object.entries(by).sort((a, b) => b[1] - a[1]).map(([s, c]) => `<div class="kpi"><b>${c}</b><span>${s}</span></div>`).join("");
+}
+setInterval(() => loadLive().catch(() => {}), 15e3);
+async function loadStats() {
+  loadLive();
+  const since = new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10);
+  const am = {};
+  (await getDocs(collection(db, "ad_metrics"))).docs.forEach(d => { am[d.id] = d.data(); });
+  const days = (await getDocs(collection(db, "metrics"))).docs.map(d => ({ ...(am[d.id] || {}), ...d.data() })).filter(d => d.date >= since).sort((a, b) => a.date < b.date ? 1 : -1);
+  let views = 0, clicks = 0;
+  for (const d of (await getDocs(collection(db, "ad_stats"))).docs) { const v = d.data(); if (v.date >= since) { views += v.views || 0; clicks += v.clicks || 0; } }
+  const sum = (k) => days.reduce((t, d) => t + (d[k] || 0), 0);
+  const n = (x) => x.toLocaleString("en-IN");
+  const kp = [["Players (sum of daily)", sum("dau")], ["New players", sum("new_players")], ["Sessions", sum("sessions")],
+    ["Avg min / session", sum("sessions") ? (sum("playtime_min") / sum("sessions")).toFixed(1) : 0], ["Rewarded ads", sum("rewarded")],
+    ["Interstitials", sum("interstitial")],
+    ["Google ad impressions", sum("rw_imp") + sum("in_imp")], ["Google ad clicks", sum("rw_click") + sum("in_click")],
+    ["Google ad CTR", ctr(sum("rw_click") + sum("in_click"), sum("rw_imp") + sum("in_imp"))],
+    ["Rewarded CTR", ctr(sum("rw_click"), sum("rw_imp"))], ["Interstitial CTR", ctr(sum("in_click"), sum("in_imp"))],
+    ["Sponsor views", views], ["Sponsor clicks", clicks], ["Sponsor CTR", ctr(clicks, views)]];
+  $("kpis").innerHTML = kp.map(([l, v]) => `<div class="kpi"><b>${typeof v === "number" ? n(v) : v}</b><span>${l}</span></div>`).join("");
+  const asc = [...days].reverse(), max = Math.max(1, ...asc.map(d => d.dau || 0));
+  $("dau-chart").innerHTML = asc.map(d => `<div style="height:${100 * (d.dau || 0) / max}%" data-t="${d.date}: ${d.dau || 0} players"></div>`).join("") || "<p class='help'>No data yet. Play the game for a minute.</p>";
+  $("stats-table").innerHTML = `<tr><th>Date</th>${COLS.map(c => `<th>${c[1]}</th>`).join("")}</tr>` +
+    days.map(d => `<tr><td>${d.date}</td>${COLS.map(c => `<td>${n(d[c[0]] || 0)}</td>`).join("")}</tr>`).join("");
+}
+$("stats-reload").onclick = loadStats;
+
+// ---------------------------------------------------------------- ad breaks (config/ads; game: scripts/ads.gd)
+async function loadAdConfig() {
+  const c = (await getDoc(doc(db, "config", "ads"))).data() || {};
+  $("c-on").checked = c.enabled ?? true; $("c-first").value = c.first_sec ?? 60;
+  $("c-every").value = c.every_min ?? 10; $("c-max").value = c.max_per_session ?? 0;
+}
+$("c-save").onclick = async () => {
+  const n = (id, lo, hi) => Math.min(hi, Math.max(lo, Math.round(+$(id).value || 0)));
+  const data = { enabled: $("c-on").checked, first_sec: n("c-first", 30, 3600), every_min: n("c-every", 2, 120),
+    max_per_session: n("c-max", 0, 100), updated: new Date().toISOString() };
+  try { await setDoc(doc(db, "config", "ads"), data); loadAdConfig(); msg("c-msg", "Saved ✓ (live on phones within 5 min)", true); }
+  catch (err) { msg("c-msg", err.message, false); }
+};
+
+// ---------------------------------------------------------------- ads
+let ads = [], adId = null, adImage = "", stats = {};
+async function loadAds() {
+  const snap = await getDocs(collection(db, "ads"));
+  ads = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  stats = {};   // ad id -> {total, days: {date: views}} (impressions counted by the game)
+  for (const d of (await getDocs(collection(db, "ad_stats"))).docs) {
+    const v = d.data(), st = (stats[v.ad] ??= { total: 0, clicks: 0, days: {} });
+    st.total += v.views || 0; st.clicks += v.clicks || 0; st.days[v.date] = [v.views || 0, v.clicks || 0];
+  }
+  $("ad-list").innerHTML = "";
+  for (const a of ads) {
+    const el = document.createElement("div");
+    el.className = "item" + (a.id === adId ? " sel" : "");
+    el.innerHTML = `<img><span></span><span class="pill">${(stats[a.id]?.total ?? 0).toLocaleString("en-IN")} views</span><span class="pill ${a.active ? "on" : ""}">${a.active ? "ACTIVE" : "off"}</span>`;
+    el.querySelector("img").src = "data:image/jpeg;base64," + a.image;
+    el.querySelector("span").textContent = a.sponsor;
+    el.onclick = () => editAd(a);
+    $("ad-list").appendChild(el);
+  }
+  if (!adId) newAd();
+}
+function newAd() {
+  adId = null; adImage = "";
+  $("a-sponsor").value = ""; $("a-start").value = ""; $("a-end").value = ""; $("a-link").value = ""; $("a-active").checked = true;
+  $("a-file").value = ""; $("a-preview").style.backgroundImage = ""; $("a-msg").textContent = ""; $("a-stats").textContent = "";
+}
+function editAd(a) {
+  adId = a.id; adImage = a.image;
+  $("a-sponsor").value = a.sponsor || ""; $("a-start").value = a.start || ""; $("a-end").value = a.end || ""; $("a-link").value = a.link || "";
+  $("a-active").checked = !!a.active; $("a-file").value = "";
+  const st = stats[a.id], days = st ? Object.entries(st.days).sort().reverse() : [];
+  $("a-stats").textContent = st ? `Total: ${st.total.toLocaleString("en-IN")} views, ${st.clicks.toLocaleString("en-IN")} clicks (CTR ${st.total ? (100 * st.clicks / st.total).toFixed(2) : 0}%)\n` + days.map(([d, v]) => `${d}: ${v[0].toLocaleString("en-IN")} views, ${v[1]} clicks`).join("\n") : "No views yet.";
+  $("a-preview").style.backgroundImage = `url(data:image/jpeg;base64,${a.image})`; $("a-msg").textContent = "";
+  loadAds();
+}
+$("a-file").onchange = () => {
+  const f = $("a-file").files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => {   // cover-crop to 2:1, 1024x512 JPEG (keeps the Firestore doc well under 1 MB)
+    const c = document.createElement("canvas"); c.width = 1024; c.height = 512;
+    const s = Math.max(1024 / img.width, 512 / img.height);
+    c.getContext("2d").drawImage(img, (1024 - img.width * s) / 2, (512 - img.height * s) / 2, img.width * s, img.height * s);
+    const url = c.toDataURL("image/jpeg", 0.82);
+    adImage = url.split(",")[1];
+    $("a-preview").style.backgroundImage = `url(${url})`;
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(f);
+};
+$("ad-new").onclick = () => { newAd(); loadAds(); };
+$("a-save").onclick = async () => {
+  if (!$("a-sponsor").value.trim()) return msg("a-msg", "Sponsor name needed", false);
+  if (!adImage) return msg("a-msg", "Choose an image", false);
+  const data = { sponsor: $("a-sponsor").value.trim(), image: adImage, active: $("a-active").checked,
+    start: $("a-start").value, end: $("a-end").value, link: $("a-link").value.trim(), updated: new Date().toISOString() };
+  try {
+    if (adId) await setDoc(doc(db, "ads", adId), data);
+    else adId = (await addDoc(collection(db, "ads"), data)).id;
+    msg("a-msg", "Saved ✓ (shows in the game on next start)", true);
+    loadAds();
+  } catch (err) { msg("a-msg", err.message, false); }
+};
+$("a-del").onclick = async () => {
+  if (!adId || !confirm("Delete this sponsor creative?")) return;
+  await deleteDoc(doc(db, "ads", adId)); newAd(); loadAds();
+};
+</script>
+</body>
+</html>

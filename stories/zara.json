@@ -1,0 +1,150 @@
+{
+  "title": "Love On The Beach",
+  "missions": [
+    {
+      "title": "Someone Special",
+      "hint": "Someone is waiting at the Crown Tower plaza",
+      "reward": 300000,
+      "steps": [
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Mr. Dubey said someone at Crown Tower has been asking about me...",
+          "voice": "sp_zara_0_0"
+        },
+        {
+          "do": "goto",
+          "place": "zara",
+          "text": "Go to the Crown Tower plaza"
+        },
+        {
+          "do": "zara",
+          "act": "meet"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Hi! So you're the famous Sheru? They say the whole city is scared of you... I'm not.",
+          "voice": "zara_hi"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Scared? Of me? I only bite the bad guys.",
+          "voice": "sp_zara_0_4"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Oh really? You do know how to talk sweet.",
+          "voice": "zara_t1"
+        },
+        {
+          "do": "zara",
+          "act": "dil",
+          "amount": 10,
+          "why": "FIRST MEETING"
+        }
+      ]
+    },
+    {
+      "title": "A Date By The Sea",
+      "hint": "Take Zara to Sheru Beach",
+      "reward": 1000000,
+      "steps": [
+        {
+          "do": "goto",
+          "place": "zara",
+          "text": "Pick up Zara at the Crown Tower plaza"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Hey Sheru! It's such a pretty day... take me to the beach?",
+          "voice": "zb_call"
+        },
+        {
+          "do": "zara",
+          "act": "follow"
+        },
+        {
+          "do": "drive",
+          "text": "Get in a car with Zara"
+        },
+        {
+          "do": "goto",
+          "place": "beach",
+          "text": "Drive Zara to the Sheru Beach cafe (south)"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Coconut water at the beach cafe! This is my favourite place.",
+          "voice": "zb_cafe"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Let's walk to the end of the pier. The sunset is so beautiful from there.",
+          "voice": "zb_pier"
+        },
+        {
+          "do": "goto",
+          "place": "pier",
+          "text": "Walk with Zara to the end of the pier"
+        },
+        {
+          "do": "sunset"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Look at that sky... I'm really glad I met you, Sheru.",
+          "voice": "zb_sunset"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Anything for you, Zara. The whole city can wait.",
+          "voice": "zb_sheru"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Music! Come on, dance with me on the sand!",
+          "voice": "sp_zara_1_11"
+        },
+        {
+          "do": "dance",
+          "secs": 6
+        },
+        {
+          "do": "fireworks",
+          "place": "pier"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Fireworks over the sea, just for you.",
+          "voice": "sp_zara_1_14"
+        },
+        {
+          "do": "zara",
+          "act": "dil",
+          "amount": 20,
+          "why": "BEACH DATE"
+        },
+        {
+          "do": "say",
+          "who": "ZARA",
+          "text": "Best date ever. Promise we'll do this again?",
+          "voice": "zb_end"
+        },
+        {
+          "do": "zara",
+          "act": "home"
+        }
+      ]
+    }
+  ]
+}

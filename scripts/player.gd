@@ -6,6 +6,8 @@ const RUN := 9.0
 const JUMP := 7.0
 const GRAVITY := 20.0
 
+signal punched(hit_pos: Vector3, fwd: Vector3)   # street.gd: gangs / cops in reach get hit
+
 var controls
 var rig
 var model: Node3D
@@ -15,6 +17,10 @@ var stamina := 1.0
 var health := 1.0
 var _punch_t := 0.0
 var _punch_side := 1
+var emote := ""   # looping clip that overrides walk/idle (dance with Zara)
+
+
+var anim: AnimationPlayer   # GLB model clips (null for the box fallback)
 
 
 func _ready() -> void:
@@ -26,8 +32,22 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 1.15
 	add_child(col)
-	model = Beast.build("lion", Color(0.82, 0.58, 0.28), Color(0.08, 0.08, 0.1), Color(0.85, 0.1, 0.1))
+	model = Beast.glb("lion")
+	if model:
+		anim = Beast.anim(model)
+	else:
+		model = Beast.build("lion", Color(0.82, 0.58, 0.28), Color(0.08, 0.08, 0.1), Color(0.85, 0.1, 0.1))
 	add_child(model)
+
+
+## Swap the character (story: play as Vikrant). kind = Beast.GLB_KINDS key.
+func set_model(kind: String) -> void:
+	var yaw := model.rotation.y
+	model.queue_free()
+	model = Beast.glb(kind)
+	anim = Beast.anim(model)
+	add_child(model)
+	model.rotation.y = yaw
 
 
 func jump() -> void:
@@ -43,6 +63,7 @@ func punch() -> void:
 	get_tree().create_timer(0.1).timeout.connect(func():
 		var fwd := Vector3(-sin(model.rotation.y), 0, -cos(model.rotation.y))
 		var hit_pos := global_position + fwd * 1.3 + Vector3.UP * 1.2
+		punched.emit(hit_pos, fwd)
 		for p in get_tree().get_nodes_in_group("props"):
 			var rb := p as RigidBody3D
 			if rb.global_position.distance_to(hit_pos) < 1.8:
@@ -114,8 +135,32 @@ func _physics_process(delta: float) -> void:
 		model.rotation.y = lerp_angle(model.rotation.y, ang, delta * 12.0)
 	var speed_ratio := flat.length() / RUN
 	_phase += delta * (4.0 + flat.length() * 1.2)
-	Beast.animate_walk(model, _phase, clampf(speed_ratio * 1.6, 0.0, 1.0) if is_on_floor() else 0.3)
-	if _punch_t > 0.0:
+	if anim:
+		_punch_t = maxf(0.0, _punch_t - delta)
+		# Mixamo street clips (walk / run / casual idle) when the GLB has them, else fight stand-ins.
+		var c := "stand"
+		var ref := 1.0   # clip's natural ground speed (m/s), for foot-sync
+		if emote != "" and flat.length() < 0.3:
+			c = emote
+		elif _punch_t > 0.0:
+			c = "punch1" if _punch_side > 0 else "punch2"
+		elif flat.length() > WALK + 0.5 and anim.has_animation("run"):
+			c = "run"
+			ref = 6.5
+		elif flat.length() > 0.3:
+			c = "walk" if anim.has_animation("walk") else "walk_fwd"
+			ref = 1.6 if c == "walk" else 2.2
+		elif anim.has_animation("idle_casual"):
+			c = "idle_casual"
+		if anim.current_animation != c:
+			anim.play(c, 0.15)
+		if c == "walk" or c == "walk_fwd" or c == "run":
+			anim.speed_scale = clampf(flat.length() / ref, 0.7, 2.6)
+		else:
+			anim.speed_scale = 2.0 if _punch_t > 0.0 else 1.0
+	else:
+		Beast.animate_walk(model, _phase, clampf(speed_ratio * 1.6, 0.0, 1.0) if is_on_floor() else 0.3)
+	if _punch_t > 0.0 and not anim:
 		_punch_t -= delta
 		var arm: Node3D = model.get_node("ArmR" if _punch_side > 0 else "ArmL")
 		var swing := sin(clampf(1.0 - _punch_t / 0.35, 0.0, 1.0) * PI)
@@ -124,4 +169,5 @@ func _physics_process(delta: float) -> void:
 	# Respawn if fell off world
 	if global_position.y < -20:
 		global_position = Vector3(0, 2, 22)
+		reset_physics_interpolation()
 		velocity = Vector3.ZERO

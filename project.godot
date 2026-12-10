@@ -1,35 +1,63 @@
 ; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
+
+[admob]
+
+general/android/app_id="ca-app-pub-1488207695894612~5838536958"
 
 [application]
 
 config/name="Sheru: Khoon Ka Taaj"
-config/version="0.1"
+config/version="0.28.4"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
+config/icon="res://icon.png"
+
+[audio]
+
+general/text_to_speech=true
 
 [autoload]
 
 Game="*res://scripts/game.gd"
 Audio="*res://scripts/audio.gd"
+Ads="*res://scripts/ads.gd"
+Cloud="*res://scripts/cloud.gd"
+Shop="*res://scripts/shop.gd"
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
-window/handheld/orientation=4
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/admob/plugin.cfg")
 
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true
 pointing/emulate_mouse_from_touch=false
 
+[physics]
+
+common/physics_interpolation=true
+
 [rendering]
 
 renderer/rendering_method="mobile"
-renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
-scaling_3d/scale=0.7
+scaling_3d/mode=1
+scaling_3d/scale=0.8
+scaling_3d/sharpness=0.3

@@ -31,9 +31,13 @@ func _ready() -> void:
 	var rh: Dictionary = Campaign.KINDS["rhino"]
 	cast["rhino"] = _fighter("rhino", rh["fur"], rh["suit"], rh["accent"], 15.0, -1)
 	var ka: Dictionary = Campaign.KINDS["karan"]
-	cast["karan"] = _fighter("hyena", ka["fur"], ka["suit"], ka["accent"], -15.0, 1)
+	cast["karan"] = _fighter("karan", ka["fur"], ka["suit"], ka["accent"], -15.0, 1)
 
-	vikrant = Beast.build("tiger", Color(0.95, 0.5, 0.12), Color(0.92, 0.92, 0.95), Color(0.1, 0.1, 0.1))
+	vikrant = Beast.glb("tiger")
+	if vikrant:
+		Beast.anim(vikrant).play("stand")
+	else:
+		vikrant = Beast.build("tiger", Color(0.95, 0.5, 0.12), Color(0.92, 0.92, 0.95), Color(0.1, 0.1, 0.1))
 	vikrant.position = Vector3(0.8, 5.4, -7.6)
 	vikrant.rotation.y = PI
 	add_child(vikrant)
@@ -54,7 +58,7 @@ func _fighter(kind: String, fur: Color, suit: Color, accent: Color, x: float, fa
 	var f := Node3D.new()
 	f.set_script(FighterScript)
 	add_child(f)
-	f.setup(kind, fur, suit, accent, kind)
+	f.setup(kind, fur, suit, accent, "hyena" if kind == "karan" else kind)
 	f.cinematic = true
 	f.position.x = x
 	f.facing = face
@@ -83,15 +87,15 @@ func _shot(d: float, cam_from: Vector3, cam_to: Vector3, look_from: Vector3, loo
 func _build_shots() -> void:
 	var back := Vector3(0, 4, -8)
 	_shot(3.2, Vector3(0, 9, 24), Vector3(0, 8, 21), back, back, "", "", func():
-		overlay.card("RUDRAPUR", "Raat ke 2 baje", 3.2))
+		overlay.card("RUDRAPUR", "2 AM", 3.2))
 	_shot(4.6, Vector3(-9, 6, 17), Vector3(-3, 4.5, 12), back, Vector3(0, 3, -6), "NARRATOR",
-		"Har bade ghar ki ek kahani hoti hai... kuch paison se bante hain, kuch khoon se.")
+		"Every great house has a story... some are built on money, some on blood.")
 	_shot(4.6, Vector3(0, 1.9, 6.4), Vector3(0.3, 1.8, 5.4), Vector3(0, 1.6, 0), Vector3(0, 1.6, 0), "BADE SARKAR",
-		"Sheru... yeh taaj sirf taaqat se nahi, imaan se pehna jaata hai.")
+		"Sheru... this crown is not worn with strength alone, but with honour.")
 	_shot(3.6, Vector3(3.6, 1.9, 3.9), Vector3(3.2, 1.9, 3.5), Vector3(1.5, 1.9, 0), Vector3(1.5, 1.9, 0), "SHERU",
-		"Aap ho na, Papa. Mujhe kis baat ka darr?")
+		"You're here, Papa. What do I have to fear?")
 	_shot(3.8, Vector3(0, 3.2, 13), Vector3(0, 2.8, 11.5), Vector3(0, 1.4, 0), Vector3(0, 1.4, 0), "KARAN",
-		"Bade Sarkar... aapka waqt khatam hua.", func():
+		"Rana Singh... your time is up.", func():
 			walk_to("h1", -4.4, 1.6, 1)
 			walk_to("karan", -6.8, 2.0, 1)
 			walk_to("h2", 4.4, 1.6, -1)
@@ -99,7 +103,7 @@ func _build_shots() -> void:
 			cast["rana"].facing = -1
 			cast["sheru"].facing = 1)
 	_shot(3.6, Vector3(-1, 2.2, 8.5), Vector3(0, 2.0, 7.5), Vector3(0, 1.4, 0), Vector3(0, 1.4, 0), "BADE SARKAR",
-		"Singh Niwas mein ghuse ho? Himmat toh dekho!", func():
+		"You dare walk into Singh Mansion?", func():
 			walk_to("h1", -2.9, 0.4, 1)
 			walk_to("h2", 2.9, 0.4, -1)
 			get_tree().create_timer(0.5).timeout.connect(func():
@@ -110,7 +114,7 @@ func _build_shots() -> void:
 				_knock("h2", 1, 6.0)
 				shake = 0.35))
 	_shot(3.0, Vector3(3.5, 1.6, 6.8), Vector3(3.8, 1.5, 6.2), Vector3(2.2, 1.3, 0), Vector3(2.5, 1.3, 0), "SHERU",
-		"Papa!! Peeche—", func():
+		"Papa!! Behind you—", func():
 			walk_to("rhino", 3.1, 0.6, -1)
 			get_tree().create_timer(0.55).timeout.connect(func():
 				cast["rhino"].force_attack("roar"))
@@ -118,9 +122,9 @@ func _build_shots() -> void:
 				_knock("sheru", -1, 5.0)
 				shake = 0.5))
 	_shot(3.6, Vector3(0, 5.0, -1.5), Vector3(0, 5.3, -2.5), Vector3(0.6, 6.4, -7.6), Vector3(0.6, 6.4, -7.6), "",
-		"(Balcony se... koi sab dekh raha tha.)")
+		"(From the balcony... someone was watching everything.)")
 	_shot(3.6, Vector3(-3.0, 1.8, 5.6), Vector3(-2.6, 1.7, 4.9), Vector3(-2.2, 1.5, 0), Vector3(-2.0, 1.5, 0), "KARAN",
-		"Peeche dekhna bhool gaye, Bade Sarkar.", func():
+		"You forgot to watch your back, old man.", func():
 			cast["karan"].position.x = -3.1
 			cast["karan"].facing = 1
 			cast["rana"].facing = 1
@@ -133,7 +137,7 @@ func _build_shots() -> void:
 				overlay.flash(Color(0.8, 0, 0), 0.6)
 				shake = 0.6))
 	_shot(5.2, Vector3(-2.4, 1.2, 3.6), Vector3(-2.6, 1.0, 3.0), Vector3(-3.1, 0.5, 0), Vector3(-3.1, 0.5, 0), "BADE SARKAR",
-		"Ghar... bacha lena... mere sher.", func():
+		"Save... our home... my lion.", func():
 			for k in ["h1", "h2", "rhino", "karan"]:
 				walk_to(k, -16.0 if cast[k].position.x < 0 else 16.0, 1.5)
 			cast["sheru"].position.x = -4.3
@@ -141,7 +145,7 @@ func _build_shots() -> void:
 			cast["sheru"]._apply_facing(true)
 			cast["sheru"].state = S.KNEEL)
 	_shot(3.2, Vector3(-3.2, 0.7, 4.4), Vector3(-3.3, 0.6, 4.0), Vector3(-1.5, 4.5, -6), Vector3(0.6, 5.5, -7.6), "",
-		"(Vikrant mud gaya... aur andhere mein kho gaya.)", func():
+		"(Vikrant turned away... and vanished into the dark.)", func():
 			cast["sheru"].state = S.IDLE
 			var tw := create_tween()
 			tw.tween_interval(1.2)
@@ -192,6 +196,9 @@ func _next_shot() -> void:
 		12:
 			Audio.sfx("ko", -6.0, 0.0)
 	overlay.subtitle(s["who"], s["line"])
+	var speaker: String = {"BADE SARKAR": "rana", "SHERU": "sheru", "KARAN": "karan"}.get(s["who"], "")
+	for k in cast:
+		cast[k].talking = k == speaker
 	var act: Callable = s["act"]
 	if act.is_valid():
 		act.call()

@@ -1,0 +1,96 @@
+{
+  "title": "King Of The City",
+  "missions": [
+    {
+      "title": "The Dubey Cars Deal",
+      "hint": "Go to the Dubey Cars showroom",
+      "reward": 200000,
+      "steps": [
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "I need something new today. Something fast. Something gold.",
+          "voice": "st_s1"
+        },
+        {
+          "do": "npc",
+          "kind": "leopard",
+          "name": "DUBEY SETH",
+          "place": "dealer"
+        },
+        {
+          "do": "goto",
+          "place": "dealer",
+          "text": "Reach the Dubey Cars showroom"
+        },
+        {
+          "do": "say",
+          "who": "DUBEY SETH",
+          "text": "Welcome, Sheru! The fastest cars in the city are right here.",
+          "voice": "st_s2"
+        },
+        {
+          "do": "say",
+          "who": "DUBEY SETH",
+          "text": "Test drive first. Show me what you've got — drive to Crown Tower!",
+          "voice": "st_s3"
+        },
+        {
+          "do": "drive",
+          "text": "Get in any car"
+        },
+        {
+          "do": "goto",
+          "place": "taaj",
+          "text": "Drive to Crown Tower"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Nice car. But a lion has a speed of his own.",
+          "voice": "st_s4"
+        }
+      ]
+    },
+    {
+      "title": "Settling Scores With The Jackals",
+      "hint": "Go to the Jackal Gang hideout",
+      "reward": 500000,
+      "steps": [
+        {
+          "do": "say",
+          "who": "DUBEY SETH",
+          "text": "Sheru, the Jackal Gang keeps demanding protection money from my shop!",
+          "voice": "st_s5"
+        },
+        {
+          "do": "goto",
+          "place": "geedad",
+          "text": "Reach the Jackal Gang hideout"
+        },
+        {
+          "do": "fight",
+          "gang": "geedad",
+          "text": "Defeat the whole gang (watch out for the police!)"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "In this city, the only thing anyone pays is respect to the lion.",
+          "voice": "st_s6"
+        },
+        {
+          "do": "goto",
+          "place": "palace",
+          "text": "Head back to Singh Mansion"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "That's today's story done. Tomorrow, a new one.",
+          "voice": "st_s7"
+        }
+      ]
+    }
+  ]
+}

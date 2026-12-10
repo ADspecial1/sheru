@@ -7,7 +7,15 @@ under each question here and in `docs/PLAN.md` §6.
 
 ---
 
-## Q1: Where do the 3D character models come from? ⛔ blocks M4, M6 (most important)
+## Q1: Where do the 3D character models come from? ✅ ANSWERED 2026-12-08
+
+**Answer:** Free pipeline. One shared humanoid "base fighter" body in a suit, built in Blender via MCP.
+Animal heads/hands/tails per character added later (AI generation, then cleanup).
+Rig + animations from Mixamo. Stylised toon look. Export .glb to Godot via the M2 adapter.
+Blender add-on: Poly Haven only (CC0, safe for a paid game). Sketchfab, Poly Pizza and AI generators stay off for now.
+Tasks: MB1–MB7 in `docs/PLAN.md` §5.
+
+Original question, for the record:
 
 | Option | Cost | Quality | Speed | Notes |
 |---|---|---|---|---|

@@ -1,0 +1,50 @@
+class_name Toon
+## Converts a model's imported materials to the toon-PBR character shader + outline,
+## and drives the shared FX uniforms (hit flash, roar glow).
+
+const SHADER := preload("res://assets/shaders/toon_character.gdshader")
+const OUTLINE := preload("res://assets/shaders/outline.gdshader")
+
+
+## Replace every surface material under `root` with a ShaderMaterial copy of it.
+## Returns the created materials so callers can animate them with set_fx().
+static func apply(root: Node, outline_px := 2.0, rim := Color(1.0, 0.85, 0.55)) -> Array:
+	var outline := ShaderMaterial.new()
+	outline.shader = OUTLINE
+	outline.set_shader_parameter("width_px", outline_px)
+	var made: Array = []
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = mi.mesh
+		if mesh == null:
+			continue
+		for s in mesh.get_surface_count():
+			var src = mi.get_active_material(s)
+			var m := ShaderMaterial.new()
+			m.shader = SHADER
+			m.set_shader_parameter("rim_color", rim)
+			if src is BaseMaterial3D:
+				m.set_shader_parameter("albedo", src.albedo_color)
+				if src.albedo_texture:
+					m.set_shader_parameter("albedo_tex", src.albedo_texture)
+				m.set_shader_parameter("roughness", src.roughness)
+				m.set_shader_parameter("metallic", src.metallic)
+				if src.metallic_texture:  # glTF packs roughness (G) + metallic (B) in one image
+					m.set_shader_parameter("orm_tex", src.metallic_texture)
+					m.set_shader_parameter("use_orm", true)
+				if src.normal_enabled and src.normal_texture:
+					m.set_shader_parameter("normal_tex", src.normal_texture)
+					m.set_shader_parameter("use_normal", true)
+				if src.metallic > 0.5:  # gold, chains, frames: tight bright highlight
+					m.set_shader_parameter("spec_size", 0.45)
+					m.set_shader_parameter("spec_strength", 1.6)
+			m.next_pass = outline
+			mi.set_surface_override_material(s, m)
+			made.append(m)
+	return made
+
+
+## Set one FX uniform ("flash" 0..1, "glow" 0..4) on all materials returned by apply().
+static func set_fx(mats: Array, param: String, value: float) -> void:
+	for m in mats:
+		m.set_shader_parameter(param, value)
+

@@ -10,6 +10,7 @@ var e_kind := "hyena"
 var e_count := 1
 var is_boss := false
 var stage_title := ""
+var taunt := ""          # Sheru's Hinglish punchline on boss stages
 var p_level := 1
 var _t := 0.0
 var _sparks: Array = []
@@ -54,6 +55,8 @@ func _draw() -> void:
 		draw_circle(p, 2.0 + sp["s"] * 2.5, Color(1, 0.45 + sp["s"] * 0.3, 0.1, 0.5 * sp["s"]))
 	# top stage banner
 	K.text(self, K.bold(), Vector2(0, 62), stage_title.to_upper(), 46, K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, s.x, 6)
+	if taunt != "":
+		K.text(self, K.bold(), Vector2(0, 112), taunt, 34, Color(1, 1, 1, clampf((_t - 0.6) * 3.0, 0.0, 1.0)), HORIZONTAL_ALIGNMENT_CENTER, s.x, 5)
 
 	# name panels slide in from the sides
 	var k := _ease((_t - 0.15) / 0.45)
@@ -73,7 +76,7 @@ func _draw() -> void:
 	draw_line(rp[0], rp[1], K.GOLD, 4, true)
 	K.portrait(self, Vector2(rx + lw - 90, py + 60), 48, e_kind, K.RED if is_boss else K.GOLD)
 	K.text(self, K.bold(), Vector2(rx, py + 70), e_name, 72 if e_name.length() < 14 else 54, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, lw - 160, 7)
-	var sub := "BOSS" if is_boss else ("GANG x%d" % e_count if e_count > 1 else "DUSHMAN")
+	var sub := "BOSS" if is_boss else ("GANG x%d" % e_count if e_count > 1 else "ENEMIES")
 	K.text(self, K.ui(), Vector2(rx, py + 106), sub, 26, K.RED if is_boss else K.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_RIGHT, lw - 164, 3)
 
 	# VS emblem: flames + shield + letters, slams in
@@ -102,4 +105,4 @@ func _draw() -> void:
 
 	if _t > 1.4:
 		var pa := 0.55 + sin(_t * 5.0) * 0.45
-		K.text(self, K.bold(), Vector2(0, s.y - 196), "TAP KARO  •  LADAI SHURU", 32, Color(1, 1, 1, pa), HORIZONTAL_ALIGNMENT_CENTER, s.x, 4)
+		K.text(self, K.bold(), Vector2(0, s.y - 196), "TAP  •  FIGHT BEGINS", 32, Color(1, 1, 1, pa), HORIZONTAL_ALIGNMENT_CENTER, s.x, 4)

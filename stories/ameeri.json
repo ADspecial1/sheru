@@ -1,0 +1,117 @@
+{
+  "title": "The Road To Riches",
+  "missions": [
+    {
+      "title": "Mr. Dubey's Loan",
+      "hint": "Go to Dubey Cars",
+      "reward": 500000,
+      "steps": [
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Enough family money. Time to make my own name.",
+          "voice": "sp_ameeri_0_0"
+        },
+        {
+          "do": "npc",
+          "kind": "leopard",
+          "name": "DUBEY SETH",
+          "place": "dealer"
+        },
+        {
+          "do": "goto",
+          "place": "dealer",
+          "text": "Meet Mr. Dubey"
+        },
+        {
+          "do": "say",
+          "who": "DUBEY SETH",
+          "text": "In business, money makes money, Sheru. Here's your first loan.",
+          "voice": "sp_ameeri_0_3"
+        },
+        {
+          "do": "money",
+          "amount": 1000000
+        },
+        {
+          "do": "say",
+          "who": "DUBEY SETH",
+          "text": "Open EMPIRE and look at BUSINESS. Start with Singh Tea — it pays every minute!",
+          "voice": "sp_ameeri_0_5"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "And JOBS too: taxi, deliveries, races. Every rupee in this city will be mine.",
+          "voice": "sp_ameeri_0_6"
+        }
+      ]
+    },
+    {
+      "title": "The Golden Bridge",
+      "hint": "Take the coastal highway east",
+      "reward": 1500000,
+      "steps": [
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "They say there's a golden island across the sea.",
+          "voice": "sp_ameeri_1_0"
+        },
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "x": 700,
+          "z": 0,
+          "text": "Drive to the GOLDEN BRIDGE (east)"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Wow! If the bridge is gold, imagine the island.",
+          "voice": "sp_ameeri_1_3"
+        },
+        {
+          "do": "goto",
+          "x": 1100,
+          "z": -40,
+          "text": "Reach the Golden Island Resort"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "One day this resort will be mine. Mark my words.",
+          "voice": "sp_ameeri_1_5"
+        }
+      ]
+    },
+    {
+      "title": "Lion One",
+      "hint": "The island airstrip",
+      "reward": 3000000,
+      "steps": [
+        {
+          "do": "goto",
+          "x": 1300,
+          "z": 110,
+          "text": "See the private jet on the airstrip"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "LION ONE. My own jet. This is what being rich really means.",
+          "voice": "sp_ameeri_2_1"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Now to leave everyone behind on the RICH LIST. One by one.",
+          "voice": "sp_ameeri_2_2"
+        }
+      ]
+    }
+  ]
+}

@@ -17,6 +17,7 @@ const IC_KICK := ""
 const IC_SHIELD := ""
 const IC_DODGE := ""
 const IC_ROAR := ""
+const IC_MONEY := ""   # money (banknote "100")
 const IC_PAUSE := ""
 const IC_PLAY := ""
 const IC_REPLAY := ""
@@ -209,8 +210,25 @@ const PORTRAIT := {
 }
 
 
-## Simple flat animal face for HUD portraits.
+static var _portrait_cache := {}
+
+
+## Painted portrait (assets/ui/portraits/<name>.png, round with alpha, from tools/make_stickers.py) or null.
+static func portrait_tex(kind: String) -> Texture2D:
+	if not _portrait_cache.has(kind):
+		var n: String = Beast.GLB_KINDS.get(kind, kind)
+		var path := "res://assets/ui/portraits/%s.png" % n
+		_portrait_cache[kind] = load(path) if ResourceLoader.exists(path) else null
+	return _portrait_cache[kind]
+
+
+## HUD portrait: painted character face in a ring; flat drawn face as fallback.
 static func portrait(ci: CanvasItem, c: Vector2, r: float, kind: String, ring := GOLD) -> void:
+	var tex := portrait_tex(kind)
+	if tex:
+		ci.draw_circle(c, r + 4, ring)
+		ci.draw_texture_rect(tex, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false)
+		return
 	var data: Array = PORTRAIT.get(kind, PORTRAIT["lion"])
 	var fur: Color = data[0]
 	ci.draw_circle(c, r + 4, ring)

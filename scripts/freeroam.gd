@@ -1,17 +1,49 @@
 extends Node3D
-## v0.1 prototype: Royal Heights test block. Builds the whole world in code.
+## Free roam = Sheru's life sim (Act 1, before the fall): Royal Heights + Singh Niwas, a garage of cars,
+## bodyguards that step out with him, family members who give missions, unlimited money. Built in code.
 
 const PlayerScript := preload("res://scripts/player.gd")
+const PalaceScript := preload("res://scripts/palace.gd")
+const StreetScript := preload("res://scripts/street.gd")
+const StoryScript := preload("res://scripts/story_runner.gd")
+const Batcher := preload("res://scripts/batcher.gd")
+const ZaraScript := preload("res://scripts/zara.gd")
+const TurfScript := preload("res://scripts/turf.gd")
+const CoastScript := preload("res://scripts/coast.gd")
+const GarageScript := preload("res://scripts/garage_ui.gd")
+const LifeScript := preload("res://scripts/life.gd")
+const JobsScript := preload("res://scripts/jobs.gd")
+const LifeUIScript := preload("res://scripts/life_ui.gd")
 const CarScript := preload("res://scripts/car.gd")
+const HeliScript := preload("res://scripts/heli.gd")
 const RigScript := preload("res://scripts/camera_rig.gd")
 const HudScript := preload("res://scripts/hud.gd")
 
 const BLOCK := 40.0
 const ROAR_COOLDOWN := 3.0
 const ROAD_W := 11.0
-const HALF_BLOCKS := 4          # city spans -4..4 blocks
+const HALF_BLOCKS := 7          # city spans -7..7 blocks (~600 m)
 const VIKRANT_POS := Vector3(-4, 0, 3.5)
+const RANA_POS := Vector3(4, 0, 3.5)
+const TALK_DIST := 4.5
+const GUARD_SLOTS := [Vector2(-1.8, 0.5), Vector2(1.8, 0.5), Vector2(0.0, -2.4)]   # (side, behind): flank left/right + one leads (keeps the camera line clear)
+const PAISA_UDAO_COST := 100000
+## Family missions (talk to the NPC to start). car: car kind required; pts: checkpoints; time: limit (0 = none).
+const FAMILY_MISSIONS := {
+	"rana": {"title": "SHEHER KA DAURA", "car": "limo", "time": 0.0, "reward": 10000000,
+		"pts": [Vector3(60, 0, 20), Vector3(100, 0, -60), Vector3(-20, 0, -100), Vector3(0, 0, 24)],
+		"start": "My lion is back! Take the limo, take the guards... today the city sees who the Singh family's lion is.",
+		"win": "Well done, son. This city is yours... just take good care of it.",
+		"need": "Get in the Royal Limo"},
+	"vikrant": {"title": "GARAGE KA RAJA", "car": "supercar", "time": 75.0, "reward": 5000000,
+		"pts": [Vector3(20, 0, 60), Vector3(100, 0, 60), Vector3(100, 0, -20), Vector3(20, 0, -60), Vector3(-60, 0, -20), Vector3(0, 0, 24)],
+		"start": "Want to race, little brother? Grab the Gold Lightning from the garage... let's see who's faster.",
+		"win": "Hmm... you won today, Sheru. We'll see next time.",
+		"fail": "Haha! You're still a kid. Come back later.",
+		"need": "Take the Gold Lightning from the garage"},
+}
 const CASH_GOAL := 10000
+const GOLD_POI := Color(1, 0.8, 0.25)
 const PALETTE := [
 	Color(0.96, 0.62, 0.25),  # saffron
 	Color(0.93, 0.55, 0.62),  # jaipur pink
@@ -23,10 +55,46 @@ const PALETTE := [
 ]
 
 var player
-var car
+var car             # car Sheru is in, or the nearest one
+var cars: Array = []
+var guards: Array = []   # [{node, anim}]
+var _guard_fwd := Vector3(0, 0, -1)
+var npcs := {}           # id -> {pos, speech: Label3D, mark: Label3D}
+var fam := ""            # active family mission id
+var fam_i := 0
+var fam_t := 0.0
+var vik_node: Node3D
+var _env: Environment
+var _sun: DirectionalLight3D
+var _sky: ProceduralSkyMaterial
+var palace: PalaceScript
+var street: StreetScript
+var story: StoryScript
+var zara: ZaraScript
+var turf: TurfScript
+var coast: CoastScript
+var garage: GarageScript
+var life: LifeScript
+var jobs: JobsScript
+var life_ui: LifeUIScript
+var forsale: Array = []     # Dubey Cars display cars not bought yet
+var _drift_m := 0.0
+var _dealer_hi := false
+var _wp_beam: MeshInstance3D
+var _lift_lock := false
+var _night_only: Array = []      # light pools: shown at night
+var _bulb_mat: StandardMaterial3D  # streetlight bulbs: emission up at night
+var _lines: Array = []        # dialogue queue: [npc id, text, secs, voice id]
+var _line_t := 0.0
+var _lines_done := Callable()
+var _story_nodes: Array = []  # temporary mission props (docks gang, party decor)
+var _contest_t := 0.0
+var _contest_me := 0
+var _contest_vik := 0
+var checkpoint: Node3D
 var rig
 var controls
-var money := 50000
+var money := 1000000000   # ₹100 Cr: Sheru is rich, money is for fun
 var driving := false
 var stage := 0
 var cash_collected := 0
@@ -40,23 +108,51 @@ var pickups: Array[Area3D] = []
 
 
 func _ready() -> void:
+	Beast.vis_range = 90.0
 	rng.seed = 1947
 	_build_environment()
 	_build_ground_and_roads()
 	_build_city()
 	_build_mansion()
 	_build_props()
+	coast = CoastScript.new()
+	add_child(coast)
+	coast.build(self)
+	_build_streets()
 
 	player = CharacterBody3D.new()
 	player.set_script(PlayerScript)
 	player.position = Vector3(0, 1, 22)
 	add_child(player)
+	player.collision_mask |= 2   # ramps
 
-	car = CharacterBody3D.new()
-	car.set_script(CarScript)
-	car.position = Vector3(8, 0.5, 22)
-	car.rotation.y = PI / 2
-	add_child(car)
+	# Shahi Limo waits on the road outside the gate; the rest live in the Singh Niwas garage
+	for c in [["limo", Vector3(7, 0.5, 22), PI / 2], ["supercar", Vector3(-11, 0.5, 5.5), PI],
+			["suv", Vector3(-11, 0.5, 11.5), PI], ["redsport", Vector3(11, 0.5, 8), PI]]:
+		var cb := CharacterBody3D.new()
+		cb.set_script(CarScript)
+		cb.kind = c[0]
+		cb.position = c[1]
+		cb.rotation.y = c[2]
+		add_child(cb)
+		cb.crashed.connect(_on_crash)
+		cb.drift_score.connect(_on_drift)
+		cars.append(cb)
+	car = cars[0]
+	_build_dealer()
+	for i in Game.garage.size():
+		_deliver_home(Game.garage[i], i)
+	_build_hidden_cars()
+	# SHERU ONE on the roof helipad (appended last: story code uses cars[0]/cars[1])
+	var heli := CharacterBody3D.new()
+	heli.set_script(HeliScript)
+	heli.coast = coast
+	heli.position = Vector3(-26, PalaceScript.ROOF + 0.3, (PalaceScript.PALACE.position.y + PalaceScript.PALACE.end.y) / 2)
+	heli.rotation.y = PI / 2
+	add_child(heli)
+	heli.crashed.connect(_on_crash)
+	cars.append(heli)
+	_spawn_traffic()
 
 	controls = Control.new()
 	controls.set_script(HudScript)
@@ -64,6 +160,15 @@ func _ready() -> void:
 	add_child(ui)
 	ui.add_child(controls)
 	controls.button_pressed.connect(_on_button)
+	var gl := CanvasLayer.new()   # MERI GAADIYAN screen above the HUD
+	gl.layer = 5
+	add_child(gl)
+	garage = GarageScript.new()
+	gl.add_child(garage)
+	garage.action.connect(_on_garage)
+	life_ui = LifeUIScript.new()
+	gl.add_child(life_ui)
+	life_ui.action.connect(_on_life)
 
 	rig = Node3D.new()
 	rig.set_script(RigScript)
@@ -72,14 +177,61 @@ func _ready() -> void:
 	rig.controls = controls
 	rig.yaw = 0.0
 	rig.exclude(player)
-	rig.exclude(car)
+	for c in cars:
+		rig.exclude(c)
 	rig.global_position = player.global_position
 
 	player.controls = controls
 	player.rig = rig
-	car.controls = controls
+	for c in cars:
+		c.controls = controls
 
 	_build_vikrant()
+	_build_rana()
+	_build_guards()
+	street = StreetScript.new()
+	add_child(street)
+	street.setup(self)
+	turf = TurfScript.new()
+	add_child(turf)
+	turf.setup(self)
+	zara = ZaraScript.new()
+	add_child(zara)
+	zara.setup(self)
+	life = LifeScript.new()
+	add_child(life)
+	life.setup(self)
+	jobs = JobsScript.new()
+	add_child(jobs)
+	jobs.setup(self)
+	life_ui.life = life
+	life_ui.jobs = jobs
+	if life.offline_earned > 0:
+		controls.banner("WELCOME BACK!", "Your businesses earned ₹%s" % LifeScript._fmt(life.offline_earned), 4.0)
+	story = StoryScript.new()
+	add_child(story)
+	story.setup(self)
+	_build_hoardings()
+	controls.world_tap.connect(_on_world_tap)
+	Cloud.updated.connect(_on_cloud)
+	_on_cloud()
+	var pois := [{"pos": Vector3(0, 0, -20), "color": GOLD_POI, "name": "SINGH NIWAS"},
+		{"pos": Vector3(TAAJ_BLOCK.x * BLOCK, 0, TAAJ_BLOCK.y * BLOCK), "color": Color(0.9, 0.9, 1), "name": "TAAJ TOWER"},
+		{"pos": StreetScript.block_pos(StreetScript.DEALER_BLOCK), "color": Color(0.1, 0.9, 0.5), "name": "DUBEY CARS"},
+		{"pos": DOCKS_POS, "color": Color(0.4, 0.4, 0.45), "name": "DOCKS"},
+		{"pos": Vector3(0, 0, 370 + CoastScript.SOUTH), "color": Color(1, 0.85, 0.5), "name": "SHERU BEACH"},
+		{"pos": Vector3(CoastScript.SAND - 25, 0, -CoastScript.SAND + 25), "color": Color(1, 0.3, 0.25), "name": "SHER DEEP"},
+		{"pos": CoastScript.ISLE + Vector3(0, 0, -60), "color": Color(1, 0.8, 0.25), "name": "SONE KA TAPU"},
+		{"pos": CoastScript.ISLE + Vector3(200, 0, 120), "color": Color(0.85, 0.85, 0.9), "name": "AIRSTRIP"},
+		{"pos": CoastScript.HILLS, "color": Color(0.4, 0.8, 0.4), "name": "PINE HILLS"},
+		{"pos": CoastScript.FORT, "color": Color(1, 0.7, 0.35), "name": "SAND FORT"},
+		{"pos": CoastScript.HARBOUR, "color": Color(0.6, 0.75, 1), "name": "HARBOUR CITY"},
+		{"pos": Vector3(20, 0, 120), "color": Color(0.3, 0.85, 0.35), "name": "SHERU GARDEN"}]
+	controls.map_pois = pois + street.markers().filter(func(m): return m.has("name"))
+	controls.map_half = 2550.0   # the whole archipelago
+	controls.map_isles = [[CoastScript.ISLE, 260.0, Color(0.55, 0.75, 0.45)], [CoastScript.HILLS, 700.0, Color(0.35, 0.62, 0.35)],
+		[CoastScript.FORT, 700.0, Color(0.92, 0.75, 0.5)], [CoastScript.HARBOUR, 650.0, Color(0.62, 0.64, 0.68)]]
+	controls.map_bridges = CoastScript.BRIDGES
 	for i in 18:
 		_spawn_pickup()
 	var rc := []
@@ -87,10 +239,19 @@ func _ready() -> void:
 		rc.append(_road_coord(i))
 	controls.road_coords = rc
 	controls.road_w = ROAD_W
-	controls.mansion_rect = Rect2(-15, -15, 30, 30)
-	controls.map_npcs = [{"pos": VIKRANT_POS, "color": Color(1, 0.5, 0.1)}]
-	_set_stage(0)
+	controls.mansion_rect = PalaceScript.ESTATE
+	_update_map_npcs()
+	if Game.roam_done.has("wapsi"):
+		stage = 4
+		controls.show_mission("FREE ROAM", "ROYAL HEIGHTS", _next_hint())
+	else:
+		_set_stage(0)
 	Audio.music("music_menu")
+	# phone budget: merge thousands of static boxes into a few MultiMeshes per 80 m cell
+	for mmi in find_children("*", "MultiMeshInstance3D", true, false):   # static props/boxes: no shadow pass
+		(mmi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var n: int = Batcher.run(self) + Batcher.run(palace.root) + Batcher.run(street) + Batcher.run(coast)
+	print("[perf] batched %d boxes" % n)
 
 
 # ---------------------------------------------------------------- world
@@ -111,9 +272,11 @@ func _build_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.95, 0.8, 0.65)
-	env.fog_density = 0.004
+	env.fog_density = 0.0045   # also hides the 200 m building cut-off
 	var we := WorldEnvironment.new()
 	we.environment = env
+	_env = env
+	_sky = sky_mat
 	add_child(we)
 
 	var sun := DirectionalLight3D.new()
@@ -122,7 +285,9 @@ func _build_environment() -> void:
 	sun.light_energy = 1.3
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # one shadow pass (phone)
 	add_child(sun)
+	_sun = sun
 
 
 func _static_box(pos: Vector3, size: Vector3, color: Color, rot := Vector3.ZERO, rough := 0.85) -> StaticBody3D:
@@ -148,21 +313,74 @@ func _build_ground_and_roads() -> void:
 	var span := BLOCK * (HALF_BLOCKS * 2 + 2)
 	_static_box(Vector3(0, -0.5, 0), Vector3(span, 1, span), Color(0.78, 0.7, 0.55))
 	var road_col := Color(0.22, 0.22, 0.24)
-	var line_col := Color(0.95, 0.9, 0.7)
+	var ends: Array = [-span / 2.0]
+	for k in range(-HALF_BLOCKS - 1, HALF_BLOCKS + 1):
+		ends.append(_road_coord(k))
+	ends.append(span / 2.0)
+	var dashes: Array = []
+	var zebra: Array = []
 	for i in range(-HALF_BLOCKS - 1, HALF_BLOCKS + 1):
 		var c := _road_coord(i)
-		Beast.part(self, Beast.box(Vector3(ROAD_W, 0.04, span)), road_col, Vector3(c, 0.02, 0))
-		Beast.part(self, Beast.box(Vector3(span, 0.04, ROAD_W)), road_col, Vector3(0, 0.025, c))
-		# centre lines
-		Beast.part(self, Beast.box(Vector3(0.25, 0.05, span)), line_col, Vector3(c, 0.04, 0))
-		Beast.part(self, Beast.box(Vector3(span, 0.05, 0.25)), line_col, Vector3(0, 0.045, c))
+		for n in ends.size() - 1:   # road pieces between junctions; none inside the Singh Niwas estate
+			var a: float = ends[n]
+			var b: float = ends[n + 1]
+			var m := (a + b) / 2.0
+			var l := b - a
+			for along_x in [false, true]:
+				var at := Vector3(m, 0, c) if along_x else Vector3(c, 0, m)
+				if _in_estate(at):
+					continue
+				var rm := Beast.part(self, Beast.box(Vector3(l, 0.04, ROAD_W) if along_x else Vector3(ROAD_W, 0.04, l)), road_col, at + Vector3(0, 0.02 if not along_x else 0.025, 0))
+				rm.material_override = Beast.tex_mat("asphalt", 6.0, Color(0.62, 0.62, 0.66))
+				# markings: dashed centre line, zebra crossing + stop line at both junction ends
+				var dir := Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1)
+				var side := Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0)
+				var yaw := PI / 2 if along_x else 0.0
+				var clear := ROAD_W / 2.0 + 4.0
+				var t := a + clear
+				while t + 3.0 < b - clear:
+					dashes.append(Transform3D(Basis(Vector3.UP, yaw), (at - dir * at.dot(dir)) + dir * (t + 1.5) + Vector3.UP * 0.05))
+					t += 7.0
+				for e in [a, b]:
+					if absf(e) >= span / 2.0 - 1.0:
+						continue
+					var inward := 1.0 if e == a else -1.0
+					for k in 6:
+						var off := -ROAD_W / 2.0 + 1.0 + k * (ROAD_W - 2.0) / 5.0
+						zebra.append(Transform3D(Basis(Vector3.UP, yaw), (at - dir * at.dot(dir)) + dir * (e + inward * (ROAD_W / 2.0 + 1.6)) + side * off + Vector3.UP * 0.05))
+	_lines_mm(dashes, Vector3(0.25, 0.02, 3.0), Color(0.95, 0.9, 0.7))
+	_lines_mm(zebra, Vector3(0.8, 0.02, 2.6), Color(0.96, 0.96, 0.94))
+
+
+func _lines_mm(xforms: Array, size: Vector3, col: Color) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Beast.box(size)
+	mm.mesh.surface_set_material(0, Beast.mat(col, 0.6))
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	add_child(mi)
+
+
+func _in_estate(p: Vector3) -> bool:
+	return PalaceScript.ESTATE.has_point(Vector2(p.x, p.z)) and absf(p.x) < 53.0 and p.z > -53.0 and p.z < 13.0
 
 
 func _build_city() -> void:
 	for bx in range(-HALF_BLOCKS, HALF_BLOCKS + 1):
 		for bz in range(-HALF_BLOCKS, HALF_BLOCKS + 1):
-			if bx == 0 and bz == 0:
-				continue  # mansion block
+			if _in_estate(Vector3(bx * BLOCK, 0, bz * BLOCK)):
+				continue  # Singh Niwas estate
+			if Vector2i(bx, bz) in CoastScript.PARK_BLOCKS:
+				continue  # gardens (coast.gd)
+			if Vector2i(bx, bz) in StreetScript.special_blocks():
+				continue  # gang addas, thana, Dubey Cars (street.gd / _build_dealer)
+			if bx == TAAJ_BLOCK.x and bz == TAAJ_BLOCK.y:
+				_taaj_tower(Vector3(bx * BLOCK, 0, bz * BLOCK))
+				continue
 			var center := Vector3(bx * BLOCK, 0, bz * BLOCK)
 			var usable := BLOCK - ROAD_W - 3.0
 			var n := rng.randi_range(1, 3)
@@ -178,30 +396,469 @@ func _build_city() -> void:
 						_chai_stall(center + Vector3((q % 2) * 2 - 1, 0, (q / 2) * 2 - 1) * (w / 2.0))
 
 
+const TAAJ_BLOCK := Vector2i(2, -2)
+
+
+## TAAJ TOWER: the city's supertall (original design): six stacked hexagonal glass tiers that taper,
+## gold bands at each setback, a long spire with a red beacon. Seen from anywhere (no fog, no culling).
+func _taaj_tower(pos: Vector3) -> void:
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.55, 0.68, 0.8)
+	glass.metallic = 0.7
+	glass.roughness = 0.12
+	glass.disable_fog = true
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.78, 0.3)
+	gold.metallic = 0.45
+	gold.roughness = 0.3
+	gold.disable_fog = true
+	var sb := StaticBody3D.new()
+	sb.position = pos
+	add_child(sb)
+	var col := CollisionShape3D.new()
+	var cs := CylinderShape3D.new()
+	cs.radius = 13.0
+	cs.height = 60.0
+	col.shape = cs
+	col.position.y = 30.0
+	sb.add_child(col)
+	var y := 0.0
+	var r := 14.0
+	for tier in 6:
+		var h := 52.0 - tier * 6.0
+		var cyl := CylinderMesh.new()
+		cyl.radial_segments = 6
+		cyl.rings = 1
+		cyl.top_radius = r * 0.86
+		cyl.bottom_radius = r
+		cyl.height = h
+		_tower_piece(sb, cyl, glass, Vector3(0, y + h / 2, 0), tier * 0.3)
+		var band := CylinderMesh.new()
+		band.radial_segments = 6
+		band.top_radius = r * 0.9
+		band.bottom_radius = r * 0.9
+		band.height = 1.6
+		_tower_piece(sb, band, gold, Vector3(0, y + h, 0), tier * 0.3)
+		y += h
+		r *= 0.78
+	var spire := CylinderMesh.new()
+	spire.top_radius = 0.15
+	spire.bottom_radius = r * 0.7
+	spire.height = 70.0
+	_tower_piece(sb, spire, gold, Vector3(0, y + 35.0, 0), 0.0)
+	var beacon := OmniLight3D.new()
+	beacon.light_color = Color(1, 0.1, 0.1)
+	beacon.omni_range = 30.0
+	beacon.position.y = y + 71.0
+	sb.add_child(beacon)
+	var bulb := SphereMesh.new()
+	bulb.radial_segments = 10   # phone budget
+	bulb.rings = 5
+	bulb.radius = 0.8
+	bulb.height = 1.6
+	var red := StandardMaterial3D.new()
+	red.emission_enabled = true
+	red.emission = Color(1, 0.1, 0.1)
+	red.emission_energy_multiplier = 4.0
+	red.disable_fog = true
+	_tower_piece(sb, bulb, red, Vector3(0, y + 71.0, 0), 0.0)
+	var plate := Label3D.new()   # name over the entrance
+	plate.text = "TAAJ TOWER"
+	plate.font_size = 160
+	plate.outline_size = 24
+	plate.modulate = Color(1, 0.85, 0.35)
+	plate.position = Vector3(0, 8, 13.5)
+	sb.add_child(plate)
+	print("[freeroam] Taaj Tower height %.0f m" % (y + 72.0))
+
+
+func _tower_piece(parent: Node3D, mesh: Mesh, mat: Material, at: Vector3, yaw: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = at
+	mi.rotation.y = yaw
+	parent.add_child(mi)
+
+
+const TOWERS := ["skyscraper_XST1j6kYsL", "low_building_9fEKMpTsAi", "low_building_BscTSjaMQ0", "low_building_tuieC1Pj0a", "low_building_zfjlejAxB7"]
+const MIDRISE := ["big_building_AVCS8jUd2l", "building_ZSYgIuHfYb", "small_building_gyjF60t7CG", "small_building_yLvnMqC9ZG"]
+const HOUSES := ["house_7VSVwAg2T3", "house_gAIES4rNfE", "two_story_house_QsF9E0PqyN", "two_story_house_htvFgnVP4d", "two_story_house_sGgL4Nt7I7"]
+var _bld_cache := {}
+
+
+## A CC0 building (assets/world/buildings, see assets/world/LICENSES.md) fitted to the plot, with a box collider.
+## Downtown (near Singh Niwas) = towers, then mid-rise, outskirts = houses.
 func _building(center: Vector3, footprint: Vector2) -> void:
-	var h := rng.randf_range(6.0, 30.0)
-	var color: Color = PALETTE[rng.randi() % PALETTE.size()]
-	var fw := footprint.x * rng.randf_range(0.7, 1.0)
-	var fd := footprint.y * rng.randf_range(0.7, 1.0)
-	var sb := _static_box(center + Vector3(0, h / 2, 0), Vector3(fw, h, fd), color)
-	# Window bands
-	var floors := int(h / 3.2)
-	for f in range(1, floors):
-		Beast.part(sb, Beast.box(Vector3(fw + 0.06, 0.9, fd + 0.06)), Color(0.15, 0.2, 0.28), Vector3(0, -h / 2 + f * 3.2, 0), Vector3.ONE, Vector3.ZERO, 0.15, 0.4)
-	# Roof water tank (very desi)
-	if rng.randf() < 0.6:
-		var tank := CylinderMesh.new()
-		tank.top_radius = 0.8
-		tank.bottom_radius = 0.8
-		tank.height = 1.4
-		Beast.part(sb, tank, Color(0.1, 0.1, 0.1), Vector3(fw * 0.25, h / 2 + 0.7, fd * 0.2))
+	var ring := maxf(absf(center.x), absf(center.z)) / BLOCK
+	var pool: Array = TOWERS if ring <= 1.5 and footprint.x > 10 else (MIDRISE if ring <= 2.5 else HOUSES)
+	var id: String = pool[rng.randi() % pool.size()]
+	if not _bld_cache.has(id):
+		_bld_cache[id] = load("res://assets/world/buildings/%s.glb" % id)
+	var m: Node3D = _bld_cache[id].instantiate()
+	var aabb := AABB()
+	var first := true
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visibility_range_end = 200.0   # big city: fog hides the pop (phone budget)
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var bb: AABB = (mi as MeshInstance3D).get_aabb()
+		var xf := _rel_xform(mi, m)
+		bb = xf * bb
+		aabb = bb if first else aabb.merge(bb)
+		first = false
+	var sc := minf(footprint.x / aabb.size.x, footprint.y / aabb.size.z) * rng.randf_range(0.8, 0.95)
+	sc = minf(sc, 48.0 / aabb.size.y)   # cap skyline height
+	var tall := 1.8 if pool == TOWERS else 1.0   # downtown skyline stretched up
+	var sb := StaticBody3D.new()
+	sb.position = center
+	sb.rotation.y = PI / 2 * rng.randi_range(0, 3)
+	add_child(sb)
+	m.scale = Vector3(sc, sc * tall, sc)
+	m.position = -Vector3(aabb.get_center().x, aabb.position.y * tall, aabb.get_center().z) * sc
+	sb.add_child(m)
+	_tint_building(m, id, pool)
+	var top := aabb.size.y * sc * tall
+	var foot := Vector3(aabb.size.x * sc, 0, aabb.size.z * sc)
+	Beast.part(sb, Beast.box(Vector3(foot.x * 1.04, 0.45, foot.z * 1.04)), Color(1, 0.78, 0.28), Vector3(0, top, 0), Vector3.ONE, Vector3.ZERO, 0.3, 0.45)
+	Beast.part(sb, Beast.box(Vector3(foot.x * 1.03, 0.6, foot.z * 1.03)), Color(0.35, 0.3, 0.27), Vector3(0, 0.3, 0))
+	if pool != HOUSES and footprint.x > 9 and rng.randf() < 0.3:
+		_billboard(sb, Vector3(0, top + 0.2, 0), minf(foot.x, foot.z) * 0.8)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = aabb.size * sc * Vector3(1, tall, 1)
+	col.shape = shape
+	col.position.y = shape.size.y / 2
+	sb.add_child(col)
+
+
+const DISTRICT_TINT := {   # tint per district (multiplies the CC0 model's own colours)
+	"mid": [Color(1.0, 0.86, 0.7), Color(0.98, 0.72, 0.58), Color(0.95, 0.9, 0.8), Color(0.85, 0.78, 0.95), Color(0.75, 0.9, 0.88)],
+	"house": [Color(1.0, 0.8, 0.82), Color(0.8, 0.95, 0.85), Color(1.0, 0.95, 0.75), Color(0.8, 0.88, 1.0), Color(1.0, 0.85, 0.7)],
+	"tower": [Color(0.85, 0.92, 1.0), Color(1.0, 0.95, 0.85), Color(0.9, 0.9, 0.95)],
+}
+var _tint_cache := {}
+
+
+## Recolour a CC0 building with a district palette (materials cached per model+colour, so it stays cheap).
+func _tint_building(m: Node3D, id: String, pool: Array) -> void:
+	var pal: Array = DISTRICT_TINT["tower" if pool == TOWERS else ("mid" if pool == MIDRISE else "house")]
+	var ci := rng.randi() % pal.size()
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		for si in mesh.get_surface_count():
+			var key := "%s/%s/%d/%d" % [id, mi.name, si, ci]
+			if not _tint_cache.has(key):
+				var src := mesh.surface_get_material(si)
+				if not (src is StandardMaterial3D):
+					continue
+				var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				mat.albedo_color = mat.albedo_color * pal[ci]
+				_tint_cache[key] = mat
+			(mi as MeshInstance3D).set_surface_override_material(si, _tint_cache[key])
+
+
+const POSTERS := ["sheru", "vikrant", "taaj", "chai"]
+var _poster_mats := {}
+
+
+var _ad_seen := {}   # billboard -> seconds until it may count again
+var _ad_tick := 0.0
+
+## Sponsor impressions: a sponsor billboard on screen within 120 m counts once per 10 s.
+func _count_ad_views(delta: float) -> void:
+	_ad_tick += delta
+	if _ad_tick < 1.0 or Cloud.ads.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	for bb in _ad_seen.keys():
+		_ad_seen[bb] -= _ad_tick
+	_ad_tick = 0.0
+	for bb in get_tree().get_nodes_in_group("ad_slot"):
+		if not bb.has_meta("ad") or _ad_seen.get(bb, 0.0) > 0.0:
+			continue
+		var p: Vector3 = (bb.get_meta("face") as Node3D).global_position
+		if cam.global_position.distance_to(p) < 120.0 and cam.is_position_in_frustum(p):
+			Cloud.view(bb.get_meta("ad"))
+			_ad_seen[bb] = 10.0
+
+
+## Cloud content changed: story list for the big map; sponsor creatives on every 2nd billboard (L11).
+func _on_cloud() -> void:
+	controls.stories = []
+	if story:
+		for ch in story.chapters():
+			var st: String = "DONE  " if ch[1] >= ch[2] else ("NOW  " if not story.next.is_empty() and story.next["story"] == ch[0] else "LOCKED  ")
+			controls.stories.append(st + str(ch[0]["pack"].get("title", "")).to_upper())
+	var slots := get_tree().get_nodes_in_group("ad_slot")
+	for i in slots.size():
+		var face: MeshInstance3D = slots[i].get_meta("face")
+		if Cloud.ads.size() > 0 and (i % 2 == 0 or slots[i].has_meta("prime")):
+			var ad: Dictionary = Cloud.ads[(i / 2 + i) % Cloud.ads.size()]
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = ad["texture"]
+			m.emission_enabled = true
+			m.emission_texture = ad["texture"]
+			m.emission_energy_multiplier = 0.35
+			face.material_override = m
+			slots[i].set_meta("ad", ad["id"])
+			slots[i].set_meta("sponsor", ad["sponsor"])
+		else:
+			slots[i].remove_meta("ad")
+			face.material_override = _poster_mats[slots[i].get_meta("poster")]
+
+
+## Big street-level hoardings at busy junctions: sponsor creatives always go here first ("prime").
+func _build_hoardings() -> void:
+	for j in [Vector2(20, 20), Vector2(-20, 20), Vector2(100, 20), Vector2(60, -60), Vector2(-100, 60), Vector2(20, 60)]:
+		for corner in [Vector2(1, 1)]:
+			var pos := Vector3(j.x + corner.x * 9.0, 0, j.y + corner.y * 9.0)
+			var bb := Node3D.new()
+			bb.position = pos
+			bb.rotation.y = atan2(j.x - pos.x, j.y - pos.z)   # face the junction
+			add_child(bb)
+			for x in [-5.0, 5.0]:
+				Beast.part(bb, Beast.box(Vector3(0.5, 7.0, 0.5)), Color(0.15, 0.15, 0.17), Vector3(x, 3.5, 0), Vector3.ONE, Vector3.ZERO, 0.5, 0.5)
+			Beast.part(bb, Beast.box(Vector3(16.6, 8.6, 0.4)), Color(0.08, 0.08, 0.1), Vector3(0, 11, -0.1))
+			Beast.part(bb, Beast.box(Vector3(16.8, 0.3, 0.6)), Color(1, 0.78, 0.25), Vector3(0, 6.6, 0), Vector3.ONE, Vector3.ZERO, 0.3, 0.5)
+			var q := QuadMesh.new()
+			q.size = Vector2(16, 8)
+			var face := MeshInstance3D.new()
+			face.mesh = q
+			face.position = Vector3(0, 11, 0.12)
+			bb.add_child(face)
+			var id: String = POSTERS[rng.randi() % POSTERS.size()]
+			if not _poster_mats.has(id):
+				var pm := StandardMaterial3D.new()
+				pm.albedo_texture = load("res://assets/ui/posters/%s.png" % id)
+				pm.emission_enabled = true
+				pm.emission_texture = pm.albedo_texture
+				pm.emission_energy_multiplier = 0.35
+				_poster_mats[id] = pm
+			face.material_override = _poster_mats[id]
+			bb.add_to_group("ad_slot")
+			bb.set_meta("poster", id)
+			bb.set_meta("face", face)
+			bb.set_meta("prime", true)
+
+
+## Tap on a sponsor board: open the sponsor's link (if any) and count a click.
+func _on_world_tap(at: Vector2) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var from := cam.project_ray_origin(at)
+	var dir := cam.project_ray_normal(at)
+	for bb in get_tree().get_nodes_in_group("ad_slot"):
+		if not bb.has_meta("ad"):
+			continue
+		var face: MeshInstance3D = bb.get_meta("face")
+		var inv := face.global_transform.affine_inverse()
+		var o := inv * from
+		var d := inv.basis * dir
+		if absf(d.z) < 1e-4:
+			continue
+		var t := -o.z / d.z
+		if t <= 0.0 or t > 250.0:
+			continue
+		var hit := o + d * t
+		var sz: Vector2 = (face.mesh as QuadMesh).size
+		if absf(hit.x) <= sz.x / 2.0 and absf(hit.y) <= sz.y / 2.0:
+			var ad_id: String = bb.get_meta("ad")
+			Cloud.click(ad_id)
+			for ad in Cloud.ads:
+				if ad["id"] == ad_id and ad["link"] != "":
+					OS.shell_open(ad["link"])
+			controls.notify("SPONSOR: %s" % str(bb.get_meta("sponsor", "")).to_upper(), 1.5)
+			return
+
+
+## Rooftop billboard. Group "ad_slot" = where sponsor creatives go later (L11); for now our own posters.
+func _billboard(parent: Node3D, at: Vector3, width: float) -> void:
+	var w := clampf(width, 7.0, 14.0)
+	var h := w * 0.5
+	var bb := Node3D.new()
+	bb.position = at
+	bb.rotation.y = PI / 2 * rng.randi_range(0, 3)
+	parent.add_child(bb)
+	for x in [-w * 0.35, w * 0.35]:   # legs
+		Beast.part(bb, Beast.box(Vector3(0.3, 2.0, 0.3)), Color(0.15, 0.15, 0.17), Vector3(x, 1.0, 0))
+	Beast.part(bb, Beast.box(Vector3(w + 0.4, h + 0.4, 0.3)), Color(0.12, 0.12, 0.14), Vector3(0, 2.0 + h / 2, -0.05))
+	var id: String = POSTERS[rng.randi() % POSTERS.size()]
+	if not _poster_mats.has(id):
+		var pm := StandardMaterial3D.new()
+		pm.albedo_texture = load("res://assets/ui/posters/%s.png" % id)
+		pm.emission_enabled = true   # lit sign: readable at night too
+		pm.emission_texture = pm.albedo_texture
+		pm.emission_energy_multiplier = 0.35
+		_poster_mats[id] = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(w, h)
+	var face := MeshInstance3D.new()
+	face.mesh = q
+	face.material_override = _poster_mats[id]
+	face.position = Vector3(0, 2.0 + h / 2, 0.12)
+	bb.add_child(face)
+	bb.add_to_group("ad_slot")
+	bb.set_meta("poster", id)
+	bb.set_meta("face", face)
+
+
+## One MultiMesh for many copies of a single-mesh CC0 prop (vis > 0: hide beyond that distance).
+func _mm(prop: String, xforms: Array, vis: float, parent: Node3D = null) -> MultiMeshInstance3D:
+	var src: Node3D = load("res://assets/world/props/%s.glb" % prop).instantiate()
+	var mi: MeshInstance3D = src.find_children("*", "MeshInstance3D", true, false)[0]
+	var base := _rel_xform(mi, src)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mi.mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i] * base)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	if vis > 0.0:
+		mmi.visibility_range_end = vis
+	(parent if parent else self).add_child(mmi)
+	src.free()
+	return mmi
+
+
+## Sidewalks, streetlights (bulbs glow + light pools at night) on every road, palm boulevards downtown.
+## Props are batched per road segment (one block long) so distance culling keeps the phone smooth.
+func _build_streets() -> void:
+	var span := BLOCK * (HALF_BLOCKS * 2 + 2)
+	_bulb_mat = StandardMaterial3D.new()
+	_bulb_mat.albedo_color = Color(1, 0.92, 0.7)
+	_bulb_mat.emission_enabled = true
+	_bulb_mat.emission = Color(1, 0.8, 0.45)
+	_bulb_mat.emission_energy_multiplier = 0.0
+	var bulb := SphereMesh.new()
+	bulb.radial_segments = 10   # phone budget
+	bulb.rings = 5
+	bulb.radius = 0.28
+	bulb.height = 0.4
+	bulb.material = _bulb_mat
+	var pool := QuadMesh.new()   # fake light pool on the road (additive radial glow)
+	pool.size = Vector2(9, 9)
+	pool.orientation = PlaneMesh.FACE_Y
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(1, 0.75, 0.4, 0.55), Color(1, 0.7, 0.35, 0.0)])
+	gt.gradient = g
+	var pm := StandardMaterial3D.new()
+	pm.albedo_texture = gt
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pool.material = pm
+	var walk := Color(0.72, 0.68, 0.62)
+	for i in range(-HALF_BLOCKS - 1, HALF_BLOCKS + 1):
+		var c := _road_coord(i)
+		for along_x in [true, false]:
+			for b in range(-HALF_BLOCKS - 1, HALF_BLOCKS + 1):   # one batch per block-long segment
+				var smid := _road_coord(b) - BLOCK / 2.0
+				if _in_estate(Vector3(smid, 0, c) if along_x else Vector3(c, 0, smid)):
+					continue
+				for sd in [-1.0, 1.0]:   # sidewalk strips (visual only)
+					var off: float = c + sd * (ROAD_W / 2 + 0.75)
+					var sz := Vector3(BLOCK - ROAD_W, 0.12, 1.5) if along_x else Vector3(1.5, 0.12, BLOCK - ROAD_W)
+					Beast.part(self, Beast.box(sz), walk, Vector3(smid, 0.06, off) if along_x else Vector3(off, 0.06, smid))
+				var lights: Array = []
+				var bulbs: Array = []
+				var pools: Array = []
+				var palms: Array = []
+				var seg := Node3D.new()
+				var mid := _road_coord(b) - BLOCK / 2.0
+				seg.position = Vector3(mid, 0, c) if along_x else Vector3(c, 0, mid)
+				add_child(seg)
+				for k in 2:
+					var a := -BLOCK / 2.0 + 10.0 + k * 20.0
+					for sd in [-1.0, 1.0]:
+						var side: float = sd * (ROAD_W / 2 + 0.6)
+						var p := Vector3(a, 0, side) if along_x else Vector3(side, 0, a)
+						var to_road := Vector3(0, 0, -sd) if along_x else Vector3(-sd, 0, 0)
+						var yaw := atan2(to_road.x, to_road.z)   # model arm points +Z
+						var xf := Transform3D(Basis(Vector3.UP, yaw), p)
+						if (k + (1 if sd > 0 else 0)) % 2 == 0:   # staggered: one light per side every 20 m
+							lights.append(xf)
+							bulbs.append(Transform3D(Basis(), p + to_road * 1.8 + Vector3(0, 5.35, 0)))
+							pools.append(Transform3D(Basis(), p + to_road * 2.5 + Vector3(0, 0.08, 0)))
+						elif absi(i) <= 1 and absf(mid) < 150.0:   # palm boulevard near Singh Niwas / downtown
+							palms.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * 2.4), p))
+				_mm("streetlight_a", lights, 110.0, seg)
+				var bm := MultiMesh.new()
+				bm.transform_format = MultiMesh.TRANSFORM_3D
+				bm.mesh = bulb
+				bm.instance_count = bulbs.size()
+				for n in bulbs.size():
+					bm.set_instance_transform(n, bulbs[n])
+				var bmi := MultiMeshInstance3D.new()
+				bmi.multimesh = bm
+				bmi.visibility_range_end = 260.0
+				seg.add_child(bmi)
+				var pmm := MultiMesh.new()
+				pmm.transform_format = MultiMesh.TRANSFORM_3D
+				pmm.mesh = pool
+				pmm.instance_count = pools.size()
+				for n in pools.size():
+					pmm.set_instance_transform(n, pools[n])
+				var pmi := MultiMeshInstance3D.new()
+				pmi.multimesh = pmm
+				pmi.visibility_range_end = 200.0
+				pmi.visible = false
+				seg.add_child(pmi)
+				_night_only.append(pmi)
+				if not palms.is_empty():
+					_mm("palm_a" if b % 2 == 0 else "palm_b", palms, 120.0, seg)
+
+
+## Palace: interior lamps only while Sheru is inside; gold LIFT pads carry him ground → first floor → roof.
+var _party_music := false
+
+func _update_palace() -> void:
+	if palace == null:
+		return
+	var at_party: bool = palace.tick(get_process_delta_time(), car.global_position if driving else player.global_position)
+	if at_party != _party_music and fam == "":
+		_party_music = at_party
+		Audio.music("music_fight" if at_party else "music_menu")
+		if at_party:
+			controls.notify("SINGH BHAI KI POOL PARTY!", 2.0)
+			Audio.voice("pool_party", false)
+	if driving or _demo_cam:
+		return
+	var p: Vector3 = player.global_position
+	palace.lights.visible = palace.inside(p)
+	var near := false
+	for pad in palace.lift_pads:
+		var pp: Vector3 = pad["pos"]
+		if Vector2(p.x - pp.x, p.z - pp.z).length() < 1.4 and absf(p.y - pp.y) < 1.6:
+			near = true
+			if not _lift_lock:
+				_lift_lock = true
+				var to: float = palace.next_floor(pad["floor"])
+				player.global_position = Vector3(pp.x, to + 0.6, pp.z)
+				player.reset_physics_interpolation()
+				Audio.sfx("whoosh", -4.0)
+				controls.notify(["GROUND FLOOR", "FIRST FLOOR", "ROOF  •  SKY POOL"][0 if to < 1.0 else (1 if to < 10.0 else 2)], 1.5)
+	if not near:
+		_lift_lock = false
+
+
+func _rel_xform(n: Node3D, root: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	while n != root:
+		t = n.transform * t
+		n = n.get_parent()
+	return t
 
 
 func _chai_stall(pos: Vector3) -> void:
 	_static_box(pos + Vector3(0, 1.1, 0), Vector3(3, 2.2, 2), Color(0.55, 0.3, 0.15))
 	Beast.part(self, Beast.box(Vector3(3.6, 0.15, 2.8)), Color(0.9, 0.2, 0.2), pos + Vector3(0, 2.6, 0.3))
 	var sign_lbl := Label3D.new()
-	sign_lbl.text = "CHAI"
+	sign_lbl.text = "TEA"
 	sign_lbl.font_size = 96
 	sign_lbl.modulate = Color(1, 0.85, 0.2)
 	sign_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -212,39 +869,60 @@ func _chai_stall(pos: Vector3) -> void:
 func _build_mansion() -> void:
 	var cream := Color(0.97, 0.94, 0.86)
 	var gold := Color(1, 0.78, 0.25)
-	# Compound wall with gate gap on +Z side
-	var w := 30.0
-	_static_box(Vector3(0, 1.2, -w / 2), Vector3(w, 2.4, 0.6), cream)
-	_static_box(Vector3(-w / 2, 1.2, 0), Vector3(0.6, 2.4, w), cream)
-	_static_box(Vector3(w / 2, 1.2, 0), Vector3(0.6, 2.4, w), cream)
-	_static_box(Vector3(-9, 1.2, w / 2), Vector3(12, 2.4, 0.6), cream)
-	_static_box(Vector3(9, 1.2, w / 2), Vector3(12, 2.4, 0.6), cream)
-	for side in [-1, 1]:
-		_static_box(Vector3(3 * side, 2.0, w / 2), Vector3(1, 4, 1), gold, Vector3.ZERO, 0.2)
-	# Main house
-	var house := _static_box(Vector3(0, 5, -5), Vector3(20, 10, 12), cream)
-	Beast.part(house, Beast.box(Vector3(20.4, 0.5, 12.4)), gold, Vector3(0, 5.2, 0), Vector3.ONE, Vector3.ZERO, 0.2, 1.0)
-	Beast.part(house, Beast.box(Vector3(20.2, 0.3, 12.2)), gold, Vector3(0, 0, 0), Vector3.ONE, Vector3.ZERO, 0.2, 1.0)
-	# Dome
-	var dome := Beast.sphere(3.5)
-	Beast.part(house, dome, gold, Vector3(0, 5.5, 0), Vector3(1, 0.8, 1), Vector3.ZERO, 0.2, 1.0)
-	# Pillars
-	for i in 6:
-		var x := -7.5 + i * 3.0
-		_static_box(Vector3(x, 4, 2.2), Vector3(0.8, 8, 0.8), Color.WHITE)
-	# Driveway
-	Beast.part(self, Beast.box(Vector3(6, 0.05, 14)), Color(0.6, 0.55, 0.5), Vector3(0, 0.03, 9))
-	# Name plate
-	var plate := Label3D.new()
-	plate.text = "SINGH NIWAS"
-	plate.font_size = 180
-	plate.outline_size = 24
-	plate.modulate = gold
-	plate.position = Vector3(0, 9, 1.2)
-	add_child(plate)
-	# Lawn trees
-	for p in [Vector3(-10, 0, 8), Vector3(10, 0, 8), Vector3(-10, 0, -12), Vector3(10, 0, -12)]:
-		_tree(p)
+	palace = PalaceScript.new()
+	palace.build(self)
+	# Courtyard fountain on the drive (CC0 prop)
+	var fnt: Node3D = load("res://assets/world/props/fountain.glb").instantiate()
+	fnt.scale = Vector3.ONE * 1.4
+	fnt.position = Vector3(0, 0, 11)
+	add_child(fnt)
+	var fsb := StaticBody3D.new()
+	var fcol := CollisionShape3D.new()
+	var fcs := CylinderShape3D.new()
+	fcs.radius = 2.8
+	fcs.height = 2.2
+	fcol.shape = fcs
+	fsb.position = Vector3(0, 1.1, 11)
+	fsb.add_child(fcol)
+	add_child(fsb)
+	var spray := CPUParticles3D.new()   # water jet
+	spray.amount = 60
+	spray.lifetime = 1.1
+	spray.direction = Vector3.UP
+	spray.spread = 12.0
+	spray.initial_velocity_min = 4.5
+	spray.initial_velocity_max = 5.5
+	spray.gravity = Vector3(0, -9.8, 0)
+	var drop := SphereMesh.new()
+	drop.radial_segments = 10   # phone budget
+	drop.rings = 5
+	drop.radius = 0.06
+	drop.height = 0.12
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.75, 0.9, 1.0, 0.8)
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop.material = wm
+	spray.mesh = drop
+	spray.position = Vector3(0, 2.0, 11)
+	add_child(spray)
+	# Garage: gold-pillared carport over the left bays
+	Beast.part(self, Beast.box(Vector3(6, 0.3, 13)), cream, Vector3(-11, 3.4, 8.5))
+	Beast.part(self, Beast.box(Vector3(6.1, 0.12, 13.1)), gold, Vector3(-11, 3.22, 8.5), Vector3.ONE, Vector3.ZERO, 0.2, 1.0)
+	for px in [-13.8, -8.2]:
+		for pz in [2.4, 14.6]:
+			_static_box(Vector3(px, 1.7, pz), Vector3(0.35, 3.4, 0.35), gold, Vector3.ZERO, 0.2)
+	var gs := Label3D.new()
+	gs.text = "SHAHI GARAGE"
+	gs.font_size = 96
+	gs.outline_size = 14
+	gs.modulate = gold
+	gs.position = Vector3(-11, 4.0, 15.1)
+	add_child(gs)
+	# Gold lion statue on a plinth by the vintage bay
+	_static_box(Vector3(11, 0.6, 13), Vector3(2.2, 1.2, 2.2), cream)
+	Beast.part(self, Beast.sphere(0.8), gold, Vector3(11, 1.9, 13), Vector3(1, 1.1, 1.3), Vector3.ZERO, 0.2, 1.0)
+	Beast.part(self, Beast.sphere(0.55), gold, Vector3(11, 2.9, 12.5), Vector3.ONE, Vector3.ZERO, 0.2, 1.0)
 
 
 func _tree(pos: Vector3) -> void:
@@ -253,21 +931,68 @@ func _tree(pos: Vector3) -> void:
 
 
 func _build_props() -> void:
-	# Stunt ramps on roads
-	var ramps := [Vector3(0, 0, -20 - 0), Vector3(60, 0, 20), Vector3(-60, 0, -60), Vector3(20, 0, 100)]
-	for i in ramps.size():
-		var p: Vector3 = ramps[i]
-		var along_x := i % 2 == 0
-		var rot := Vector3(0, PI / 2 if along_x else 0.0, 0.0)
-		var r := _static_box(Vector3.ZERO, Vector3(6, 0.5, 9), Color(1, 0.75, 0.1), Vector3.ZERO, 0.4)
-		r.rotation = rot
-		r.rotate_object_local(Vector3.RIGHT, deg_to_rad(16))
-		r.position = p + Vector3(40 if along_x else 0, 1.2, 0)
+	# Stunt ramps on roads: (road index, along, runs along X?, direction)
+	for r in [[-1, 140.0, true, 1.0], [1, 60.0, false, 1.0], [-2, -60.0, true, -1.0], [2, 100.0, false, -1.0],
+			[4, -140.0, true, 1.0], [-4, 180.0, false, 1.0], [5, 220.0, true, -1.0], [-6, -220.0, false, -1.0]]:
+		var c := _road_coord(r[0])
+		var pos := Vector3(r[1], 0, c) if r[2] else Vector3(c, 0, r[1])
+		_ramp(pos, (0.0 if r[2] else PI / 2) + (0.0 if r[3] > 0 else PI))
 	# Crate pyramids (smashable chaos)
-	for base in [Vector3(-20, 0, 32), Vector3(20, 0, -32), Vector3(-60, 0, 20)]:
+	for base in [Vector3(-20, 0, 32), Vector3(140, 0, -32), Vector3(-60, 0, 60)]:
 		for row in 4:
 			for c in 4 - row:
 				_crate(base + Vector3(c * 1.25 - (4 - row) * 0.6, 0.6 + row * 1.2, 0))
+
+
+## Wedge kicker: flat to the road at the low end (a tilted slab left a lip the car box snagged on).
+## Layer 2 = ramps only: the player and his cars collide with them, AI traffic drives through.
+func _ramp(pos: Vector3, yaw: float) -> void:
+	var pm := PrismMesh.new()
+	pm.left_to_right = 0.0   # high side at local -X: approach driving towards -X
+	pm.size = Vector3(13.0, 2.6, 6.5)
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 2
+	sb.position = pos + Vector3(0, 1.3, 0)
+	sb.rotation.y = yaw
+	var col := CollisionShape3D.new()
+	col.shape = pm.create_convex_shape()
+	sb.add_child(col)
+	Beast.part(sb, pm, Color(1, 0.75, 0.1), Vector3.ZERO, Vector3.ONE, Vector3.ZERO, 0.4)
+	for k in 3:   # black chevrons up the slope
+		Beast.part(sb, Beast.box(Vector3(0.5, 0.05, 6.6)), Color(0.08, 0.08, 0.08), Vector3(3.5 - k * 3.5, -1.3 + 2.6 * (0.5 - (3.5 - k * 3.5) / 13.0) + 0.02, 0), Vector3.ONE, Vector3(0, 0, -atan2(2.6, 13.0)))
+	add_child(sb)
+
+
+## Player car crash: shake by impact, metal hit sound, a burst of sparks at the contact point.
+func _on_crash(strength: float, at: Vector3) -> void:
+	rig.shake = clampf(strength / 40.0, 0.12, 0.6)
+	Audio.sfx("hit_heavy" if strength > 14.0 else "hit_light", -2.0, 0.15)
+	var sp := CPUParticles3D.new()
+	sp.one_shot = true
+	sp.emitting = true
+	sp.amount = int(clampf(strength * 2.0, 12, 60))
+	sp.lifetime = 0.5
+	sp.explosiveness = 0.95
+	sp.direction = Vector3.UP
+	sp.spread = 80.0
+	sp.initial_velocity_min = 4.0
+	sp.initial_velocity_max = 9.0
+	sp.gravity = Vector3(0, -18, 0)
+	var q := SphereMesh.new()
+	q.radial_segments = 10   # phone budget
+	q.rings = 5
+	q.radius = 0.04
+	q.height = 0.08
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1, 0.75, 0.3)
+	q.material = m
+	sp.mesh = q
+	add_child(sp)
+	sp.global_position = at + Vector3.UP * 0.4
+	get_tree().create_timer(1.0).timeout.connect(sp.queue_free)
+	if strength > 25.0:
+		Input.vibrate_handheld(120)
 
 
 func _crate(pos: Vector3) -> void:
@@ -285,8 +1010,13 @@ func _crate(pos: Vector3) -> void:
 
 
 func _build_vikrant() -> void:
-	var v := Beast.build("tiger", Color(0.95, 0.5, 0.12), Color(0.92, 0.92, 0.95), Color(0.1, 0.1, 0.1))
+	var v := Beast.glb("tiger")
+	if v:
+		Beast.anim(v).play("stand")
+	else:
+		v = Beast.build("tiger", Color(0.95, 0.5, 0.12), Color(0.92, 0.92, 0.95), Color(0.1, 0.1, 0.1))
 	v.position = Vector3(-4, 0, 3.5)
+	vik_node = v
 	v.rotation.y = PI  # face the gate
 	add_child(v)
 	var tag := Label3D.new()
@@ -297,13 +1027,7 @@ func _build_vikrant() -> void:
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.position = v.position + Vector3(0, 2.9, 0)
 	add_child(tag)
-	vikrant_speech = Label3D.new()
-	vikrant_speech.text = ""
-	vikrant_speech.font_size = 48
-	vikrant_speech.outline_size = 10
-	vikrant_speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	vikrant_speech.position = v.position + Vector3(0, 3.4, 0)
-	add_child(vikrant_speech)
+	vikrant_speech = _npc("vikrant", VIKRANT_POS)
 
 
 # ---------------------------------------------------------------- pickups
@@ -327,6 +1051,13 @@ func _spawn_pickup() -> void:
 
 
 func _place_pickup(a: Area3D) -> void:
+	for t in 20:
+		_place_pickup_once(a)
+		if not _in_estate(a.position):
+			return
+
+
+func _place_pickup_once(a: Area3D) -> void:
 	var i := rng.randi_range(-HALF_BLOCKS - 1, HALF_BLOCKS)
 	var along := rng.randf_range(-BLOCK * HALF_BLOCKS, BLOCK * HALF_BLOCKS)
 	if rng.randf() < 0.5:
@@ -351,7 +1082,9 @@ func _on_pickup(body: Node3D, a: Area3D) -> void:
 func _on_button(id: String) -> void:
 	match id:
 		"roar":
-			if roar_cd <= 0.0:
+			if fam == "contest":
+				_contest_tap()
+			elif roar_cd <= 0.0:
 				roar_cd = ROAR_COOLDOWN
 				_roar()
 		"jump":
@@ -361,8 +1094,65 @@ func _on_button(id: String) -> void:
 			player.punch()
 			Audio.sfx("whoosh", -6.0, 0.15)
 		"car":
-			if player.global_position.distance_to(car.global_position) < 4.5:
+			if _near_car():
 				_enter_car()
+		"talk":
+			_talk(_near_npc())
+		"paisa":
+			_paisa_udao()
+		"bail":
+			street.bail()
+		"ad_double":
+			street.double_reward()
+		"buy":
+			_buy_car()
+		"testdrive":
+			_test_drive()
+		"reveal":
+			_reveal_hidden()
+		"turf_war":
+			turf.start_war()
+		"life":
+			if controls.paused:
+				get_tree().paused = false
+				controls.paused = false
+			life_ui.open(0)
+		"offline_double":
+			life.double_offline()
+		"garage":
+			if controls.paused:
+				get_tree().paused = false
+				controls.paused = false
+			garage.forsale = forsale.map(func(c): return c.kind)
+			var at_dealer: bool = player.global_position.distance_to(StreetScript.block_pos(StreetScript.DEALER_BLOCK)) < 22.0
+			garage.open(2 if at_dealer else 0)
+		"paint":
+			_paint_car()
+		"waypoint":
+			_set_waypoint()
+		_ when id.begins_with("zara_"):
+			zara.button(id)
+		"stories":
+			if controls.paused:
+				get_tree().paused = false
+				controls.paused = false
+			controls.big_map = true
+			controls.map_zoom = 1.0
+		"story_stop":
+			story.stop()
+			controls.story_on = ""
+			controls.show_mission("FREE ROAM", "ROYAL HEIGHTS", _next_hint())
+		_ when id.begins_with("story_"):   # the story is played in order: show the way to the next mission
+			if not story.next.is_empty():
+				controls.waypoint = story.next["pos"]
+				controls.has_wp = true
+				_set_waypoint()
+				controls.notify("NEXT MISSION: " + story.next["title"], 2.0)
+			elif not Game.roam_done.has("faisla"):
+				controls.notify("Finish ACT 1 first: talk to your family (!)", 2.0)
+			_on_cloud()
+		"nitro", "drift":
+			pass   # hold buttons: car.gd reads controls.held
 		"exit":
 			_exit_car()
 		"menu":
@@ -370,6 +1160,19 @@ func _on_button(id: String) -> void:
 		"pause":
 			get_tree().paused = not get_tree().paused
 			controls.paused = get_tree().paused
+			controls.sound_on = Game.settings["sound"]
+			controls.gfx = Game.settings["gfx"]
+		"sound":
+			Game.settings["sound"] = not Game.settings["sound"]
+			controls.sound_on = Game.settings["sound"]
+			Game.apply_settings()
+			Game.save_game()
+		"gfx":
+			var modes := ["AUTO", "LOW", "HIGH"]
+			Game.settings["gfx"] = modes[(modes.find(Game.settings["gfx"]) + 1) % modes.size()]
+			controls.gfx = Game.settings["gfx"]
+			Game.apply_settings()
+			Game.save_game()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -378,29 +1181,75 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R: _on_button("roar")
 			KEY_E: _on_button("exit" if driving else "car")
 			KEY_F: _on_button("punch")
+			KEY_T: _on_button("talk")
+			KEY_G: _on_button("paisa")
 			KEY_ESCAPE: _on_button("pause")
 
 
+var _ad_wait := -1.0
+
+
+## Timed ad break (Ads: 1 min, then every 10 min), only when Sheru is idle: 2 s notice, then the ad.
+func _ad_break_tick(delta: float) -> void:
+	if _ad_wait >= 0.0:
+		_ad_wait -= delta
+		if _ad_wait < 0.0:
+			Ads.ad_break()
+		return
+	var busy: bool = fam != "" or story.step >= 0 or street.heat > 0.0 or street.jail_t > 0.0 \
+			or (driving and (absf(car.speed) > 5.0 or not car.is_on_floor()))
+	if Ads.due() and not busy:
+		controls.notify("AD BREAK", 2.0)
+		_ad_wait = 2.0
+
+
 func _enter_car() -> void:
+	car = _near_car() if _near_car() != null else car
 	driving = true
+	for gd in guards:
+		gd["node"].visible = false   # guards ride along
 	player.set_active(false)
 	car.active = true
 	rig.target = car
-	rig.dist = 9.0
-	rig.height = 2.2
+	rig.dist = 13.0 if car.kind == "heli" else 9.0
+	rig.height = 0.8 if car.kind == "heli" else 2.2
 	rig.follow_heading = true
+	if car.kind == "heli":
+		controls.banner("SHERU ONE", "HOLD UP TO TAKE OFF  •  DOWN TO LAND", 2.6)
+		return
+	if car.spec["name"] != "":
+		controls.banner(car.spec["name"], "TOP SPEED %d KM/H  •  NITRO READY" % int(car.spec["speed"] * 3.6), 2.2)
 
 
 func _exit_car() -> void:
+	if car.kind == "heli" and not car.is_on_floor():
+		controls.notify("LAND FIRST", 1.5)
+		return
 	driving = false
 	car.active = false
+	if _test_car != null and car == _test_car:
+		var out: Vector3 = car.global_position - car.global_transform.basis.x * 2.4 + Vector3.UP * 0.5
+		_test_t = 0.0
+		_end_test_drive()
+		player.global_position = out
+		player.reset_physics_interpolation()
+		player.set_active(true)
+		rig.target = player
+		rig.dist = 6.0
+		rig.height = 1.7
+		rig.follow_heading = false
+		_guards_step_out()
+		return
 	var side: Vector3 = -car.global_transform.basis.x * 2.4
 	player.global_position = car.global_position + side + Vector3.UP * 0.5
+	player.reset_physics_interpolation()
 	player.set_active(true)
 	rig.target = player
 	rig.dist = 6.0
 	rig.height = 1.7
 	rig.follow_heading = false
+	_guard_fwd = -car.global_transform.basis.z
+	_guards_step_out()
 
 
 func _roar() -> void:
@@ -440,6 +1289,7 @@ func _roar() -> void:
 	# Slow-mo
 	Engine.time_scale = 0.35
 	get_tree().create_timer(0.45, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+	street.on_roar(origin)
 	# Vikrant reacts if near
 	if origin.distance_to(VIKRANT_POS) < 15:
 		_vikrant_say("Dahaad se taaj nahi milta, Sheru...")
@@ -447,8 +1297,7 @@ func _roar() -> void:
 
 
 func _vikrant_say(text: String) -> void:
-	vikrant_speech.text = text
-	get_tree().create_timer(3.0).timeout.connect(func(): vikrant_speech.text = "")
+	_say("vikrant", text, 3.0)
 
 
 # ---------------------------------------------------------------- mission
@@ -457,24 +1306,27 @@ func _set_stage(n: int) -> void:
 	stage = n
 	match n:
 		0:
-			controls.show_mission("MISSION 1", "SHER KI WAPSI", "Sheher se ₹%s cash uthao" % controls._fmt_inr(CASH_GOAL))
+			controls.show_mission("MISSION 1", "SHER KI WAPSI", "Collect ₹%s cash around the city" % controls._fmt_inr(CASH_GOAL))
 		1:
 			controls.notify("SHABASH, SHER!")
 			Audio.announce("sheru_shabash")
-			controls.show_mission("MISSION 1", "SHER KI WAPSI", "Apni laal gaadi mein baitho")
+			controls.show_mission("MISSION 1", "SHER KI WAPSI", "Get in your Royal Limo")
 		2:
-			controls.show_mission("MISSION 1", "SHER KI WAPSI", "Peeli ramp se stunt jump maaro")
+			controls.show_mission("MISSION 1", "SHER KI WAPSI", "Do a stunt jump off the yellow ramp")
 		3:
 			controls.notify("KYA STUNT HAI!")
 			Audio.announce("sheru_stunt")
-			controls.show_mission("MISSION 1", "SHER KI WAPSI", "Singh Niwas jao — Vikrant se milo")
+			controls.show_mission("MISSION 1", "SHER KI WAPSI", "Go to Singh Mansion — meet Vikrant")
 		4:
 			money += 25000
 			controls.notify("MISSION PASSED  +₹25,000", 4.0)
 			Audio.announce("ann_passed")
-			controls.show_mission("FREE ROAM", "ROYAL HEIGHTS", "Ghoomo, stunt maaro, paisa banao")
-			_vikrant_say("Wapas aa gaya, Sheru? Ab sab kuch badlega.")
+			controls.show_mission("FREE ROAM", "ROYAL HEIGHTS", "Talk to Rana Singh and Vikrant (!)")
+			_vikrant_say("You're back, Sheru? Now everything changes.")
 			Audio.voice("vik_back")
+			_say("rana", "My lion is home! The house is alive again.", 5.0)
+			get_tree().create_timer(3.0).timeout.connect(func(): Audio.voice("rana_welcome"))
+			_story_done("wapsi")
 
 
 func _update_mission(delta: float) -> void:
@@ -498,13 +1350,54 @@ func _update_mission(delta: float) -> void:
 			if player.global_position.distance_to(VIKRANT_POS) < 7 and not driving:
 				_set_stage(4)
 			elif driving and car.global_position.distance_to(VIKRANT_POS) < 12:
-				controls.notify("Gaadi se utro", 0.5)
+				controls.notify("Get out of the car", 0.5)
 
 
 # ---------------------------------------------------------------- frame
 
 func _process(delta: float) -> void:
 	roar_cd = maxf(0.0, roar_cd - delta)
+	_update_palace()
+	var here: Vector3 = car.global_position if driving else player.global_position
+	coast.tick(delta, here)
+	# thick fog hides the city's building cut-off; out in the regions you can see far
+	var want_fog := 0.0045 if maxf(absf(here.x), absf(here.z)) < 600.0 else 0.0012
+	_env.fog_density = lerpf(_env.fog_density, want_fog, minf(1.0, delta * 0.8))
+	_count_ad_views(delta)
+	_update_map_npcs()
+	controls.zara_btns = zara.hud_buttons()
+	controls.turf_btn = turf.hud_button()
+	var show_dil: bool = Game.zara.get("met", false) and (zara.following or not zara.date.is_empty() or player.global_position.distance_to(zara.node.global_position) < 15.0)
+	controls.dil = float(Game.zara["dil"]) if show_dil else -1.0
+	controls.dil_label = zara.level_name()
+	_update_test_drive(get_process_delta_time())
+	_update_area(get_process_delta_time())
+	_drift_idle += get_process_delta_time()
+	if _drift_idle > 0.8 and _drift_live > 0.0:   # drift ended: combo resets
+		_drift_live = 0.0
+		controls.drift_live = 0.0
+	_update_hidden()
+	var nc_paint = _near_car() if not driving else null
+	controls.paint_on = nc_paint != null and nc_paint.can_paint() and Game.garage.has(nc_paint.kind)
+	controls.shop_label = ""
+	var at_dealer: bool = player.global_position.distance_to(StreetScript.block_pos(StreetScript.DEALER_BLOCK)) < 16.0
+	if at_dealer and not _dealer_hi:
+		Audio.voice("dealer_hi", false)
+	_dealer_hi = at_dealer
+	if not driving:
+		var fs = _near_forsale()
+		if fs:
+			controls.shop_label = "BUY ₹%d CR" % (fs.spec["price"] / 10000000)
+	if controls.has_wp and Vector2(controls.map_player.x - controls.waypoint.x, controls.map_player.z - controls.waypoint.z).length() < 10.0:
+		controls.has_wp = false
+		_wp_beam.visible = false
+		controls.notify("PAHUNCH GAYE!", 2.0)
+	if driving and car:   # speed + nitro widen the view; HUD shows the tank
+		controls.nitro = car.nitro
+		var k: float = clampf(absf(car.speed) / 40.0, 0.0, 1.0)
+		rig.cam.fov = lerpf(rig.cam.fov, 70.0 + k * 10.0 + (8.0 if car.boosting else 0.0), minf(1.0, delta * 4.0))
+	elif rig.cam.fov != 70.0:
+		rig.cam.fov = lerpf(rig.cam.fov, 70.0, minf(1.0, delta * 4.0))
 	game_minutes = fmod(game_minutes + delta * 2.0, 24.0 * 60.0)
 	var hh := int(game_minutes / 60.0)
 	var mm := int(game_minutes) % 60
@@ -517,10 +1410,18 @@ func _process(delta: float) -> void:
 	hud.health = player.health
 	hud.stamina = player.stamina
 	hud.driving = driving
-	hud.near_car = not driving and player.global_position.distance_to(car.global_position) < 4.5
+	if not driving:
+		var nc = _near_car()
+		hud.near_car = nc != null
+		if nc:
+			car = nc
+	hud.near_npc = _near_npc() != ""
 	hud.speed_kmh = absf(car.speed) * 3.6
 	hud.roar_cd = roar_cd / ROAR_COOLDOWN
-	Audio.engine(driving, clampf(absf(car.speed) / 32.0, 0.0, 1.0))
+	_ad_break_tick(delta)
+	hud.flying = driving and car.kind == "heli"
+	hud.altitude = car.global_position.y
+	Audio.engine(driving, clampf(absf(car.speed) / 32.0, 0.0, 1.0), "heli_loop" if hud.flying else car.spec.get("sound", "engine_loop"))
 	hud.fps = Engine.get_frames_per_second()
 	var focus: Node3D = car if driving else player
 	hud.map_player = focus.global_position
@@ -532,12 +1433,1831 @@ func _process(delta: float) -> void:
 		a.rotate_y(delta * 3.0)
 		coins.append(a.global_position)
 	hud.map_coins = coins
+	if Game.debug_auto:
+		_demo(delta)
+	_update_lines(delta)
 	_update_mission(delta)
+	_update_guards(delta)
+	_update_family(delta)
 	if not _greeted and stage < 3 and not driving and player.global_position.distance_to(VIKRANT_POS) < 7:
 		_greeted = true
-		_vikrant_say("Pehle shehar ghoom le, Sheru. Phir baat karenge.")
+		_vikrant_say("Go see the city first, Sheru. We'll talk later.")
 		Audio.voice("vik_greet")
 
 
 func _exit_tree() -> void:
+	Beast.vis_range = 0.0
 	Audio.engine(false)
+
+
+# ---------------------------------------------------------------- family
+
+func _build_rana() -> void:
+	var r := Beast.glb("old_lion")
+	if r == null:
+		return
+	Beast.anim(r).play("stand")
+	r.position = RANA_POS
+	r.rotation.y = PI
+	add_child(r)
+	var tag := Label3D.new()
+	tag.text = "BADE SARKAR"
+	tag.font_size = 64
+	tag.outline_size = 12
+	tag.modulate = Color(1, 0.82, 0.35)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.position = RANA_POS + Vector3(0, 2.9, 0)
+	add_child(tag)
+	_npc("rana", RANA_POS)
+
+
+## Speech line + "!" mission marker over a family member.
+func _npc(id: String, pos: Vector3) -> Label3D:
+	var sp := Label3D.new()
+	sp.font_size = 44
+	sp.outline_size = 10
+	sp.width = 900.0
+	sp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sp.position = pos + Vector3(0, 3.6, 0)
+	add_child(sp)
+	var mk := Label3D.new()
+	mk.text = "!"
+	mk.font_size = 160
+	mk.outline_size = 20
+	mk.modulate = Color(1, 0.8, 0.2)
+	mk.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mk.position = pos + Vector3(0, 4.6, 0)
+	mk.visible = false
+	add_child(mk)
+	npcs[id] = {"pos": pos, "speech": sp, "mark": mk}
+	return sp
+
+
+func _say(id: String, text: String, secs := 4.5) -> void:
+	var sp: Label3D = npcs[id]["speech"]
+	sp.text = text
+	get_tree().create_timer(secs).timeout.connect(func(): if sp.text == text: sp.text = "")
+
+
+func _near_npc() -> String:
+	if driving or fam in ["raat", "raat_talk", "party", "contest"]:
+		return ""
+	for id in ["rana", "vikrant"]:
+		if player.global_position.distance_to(npcs[id]["pos"]) < TALK_DIST:
+			return id
+	return ""
+
+
+func _talk(id: String) -> void:
+	if id == "":
+		return
+	if stage < 4:
+		_say(id, "Meet Vikrant first, son." if id == "rana" else "Go see the city first, Sheru. We'll talk later.")
+		return
+	if fam != "":
+		_say(id, "Finish the job I gave you first.", 2.5)
+		return
+	if id == "rana" and _party_ready():
+		_start_party()
+		return
+	if not FAMILY_MISSIONS.has(id) or Game.roam_done.has(id):
+		_say(id, "He's your brother, Sheru. Remember that." if id == "vikrant" else "Take care of our home, son.", 3.0)
+		return
+	var m: Dictionary = FAMILY_MISSIONS[id]
+	fam = id
+	fam_i = 0
+	fam_t = m["time"]
+	_say(id, m["start"], 6.0)
+	Audio.voice("fam_%s_start" % id)
+	controls.show_mission("FAMILY", m["title"], m["need"])
+	_place_checkpoint()
+
+
+func _place_checkpoint() -> void:
+	if checkpoint:
+		checkpoint.queue_free()
+	var m: Dictionary = FAMILY_MISSIONS[fam]
+	checkpoint = Node3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 3.4
+	ring.outer_radius = 3.9
+	Beast.part(checkpoint, ring, Color(1, 0.8, 0.25), Vector3(0, 4, 0), Vector3.ONE, Vector3(PI / 2, 0, 0), 0.2, 1.0)
+	var beam := CylinderMesh.new()
+	beam.top_radius = 0.4
+	beam.bottom_radius = 0.4
+	beam.height = 40.0
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(1, 0.8, 0.25, 0.35)
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var b := MeshInstance3D.new()
+	b.mesh = beam
+	b.material_override = bm
+	b.position.y = 20
+	checkpoint.add_child(b)
+	add_child(checkpoint)
+	checkpoint.position = m["pts"][fam_i]
+	_update_map_npcs()
+
+
+func _update_family(delta: float) -> void:
+	for id in npcs:
+		npcs[id]["mark"].visible = stage >= 4 and fam == "" and ((FAMILY_MISSIONS.has(id) and not Game.roam_done.has(id)) or (id == "rana" and _party_ready()))
+	_update_story(delta)
+	if fam == "" or not FAMILY_MISSIONS.has(fam):
+		return
+	var m: Dictionary = FAMILY_MISSIONS[fam]
+	var right_car: bool = driving and car.kind == m["car"]
+	checkpoint.rotate_y(delta * 1.5)
+	if m["time"] > 0.0 and fam_i > 0:
+		fam_t -= delta
+		if fam_t <= 0.0:
+			_fam_end(false)
+			return
+	var prog := "%d/%d" % [fam_i, m["pts"].size()]
+	if not right_car:
+		controls.mission_obj = m["need"]
+	elif m["time"] > 0.0 and fam_i > 0:
+		controls.mission_obj = "Checkpoint %s   %d sec" % [prog, ceili(fam_t)]
+	else:
+		controls.mission_obj = "Drive to the golden ring  %s" % prog
+	if right_car and car.global_position.distance_to(checkpoint.position) < 7.0:
+		fam_i += 1
+		Audio.sfx("coin", 0.0, 0.0)
+		if fam_i >= m["pts"].size():
+			_fam_end(true)
+		else:
+			controls.notify("CHECKPOINT %d/%d" % [fam_i, m["pts"].size()], 1.0)
+			_place_checkpoint()
+
+
+func _fam_end(won: bool) -> void:
+	var m: Dictionary = FAMILY_MISSIONS[fam]
+	if won:
+		money += m["reward"]
+		_story_done(fam)
+		controls.notify("MISSION PASSED  +₹%s" % controls._fmt_inr(m["reward"]), 4.0)
+		Audio.announce("ann_passed")
+		_say(fam, m["win"], 6.0)
+		Audio.voice("fam_%s_win" % fam, false)
+	else:
+		controls.notify("MISSION FAILED", 3.0)
+		_say(fam, m.get("fail", "Try again."), 6.0)
+		Audio.voice("fam_%s_fail" % fam, false)
+	checkpoint.queue_free()
+	checkpoint = null
+	fam = ""
+	controls.show_mission("FREE ROAM", "ROYAL HEIGHTS", _next_hint())
+	_update_map_npcs()
+
+
+func _update_map_npcs() -> void:
+	var l := [{"pos": VIKRANT_POS, "color": Color(1, 0.5, 0.1)}, {"pos": RANA_POS, "color": Color(1, 0.85, 0.4)}]
+	if checkpoint:
+		l.append({"pos": checkpoint.position, "color": Color(1, 0.9, 0.2)})
+	if street:
+		l += street.markers()
+	if zara and Game.zara.get("met", false):
+		l.append(zara.marker())
+	if story and story.marker and story.marker.visible:
+		l.append({"pos": story.marker.global_position, "color": Color(1, 0.4, 0.75)})
+	controls.map_npcs = l
+
+
+# ---------------------------------------------------------------- cars + bodyguards
+
+## Nearest car within reach of a door (limo is long), or null.
+func _near_car():
+	var best = null
+	var bd := 1e9
+	for c in cars:
+		if c in forsale:
+			continue
+		var d: float = player.global_position.distance_to(c.global_position)
+		if d < c.spec["len"] / 2.0 + 2.5 and d < bd:
+			best = c
+			bd = d
+	return best
+
+
+func _near_forsale():
+	for c in forsale:
+		if player.global_position.distance_to(c.global_position) < c.spec["len"] / 2.0 + 2.5:
+			return c
+	return null
+
+
+## DUBEY CARS: hypercar showroom. Display cars are real cars, locked until bought (saved in Game.garage).
+func _build_dealer() -> void:
+	var c := StreetScript.block_pos(StreetScript.DEALER_BLOCK)
+	Beast.part(self, Beast.box(Vector3(28, 0.04, 28)), Color(0.95, 0.95, 0.97), c + Vector3(0, 0.02, 0), Vector3.ONE, Vector3.ZERO, 0.1)   # flush floor: cars drive straight off
+	_static_box(c + Vector3(0, 5, -12), Vector3(26, 10, 1), Color(0.08, 0.08, 0.1), Vector3.ZERO, 0.3)
+	for x in [-12.5, 12.5]:
+		_static_box(c + Vector3(x, 5, -2), Vector3(1, 10, 20), Color(0.08, 0.08, 0.1), Vector3.ZERO, 0.3)
+	Beast.part(self, Beast.box(Vector3(27, 0.6, 22)), Color(0.08, 0.08, 0.1), c + Vector3(0, 10.2, -2), Vector3.ONE, Vector3.ZERO, 0.3)
+	Beast.part(self, Beast.box(Vector3(27.2, 0.25, 0.4)), Color(1, 0.78, 0.25), c + Vector3(0, 9.8, 9), Vector3.ONE, Vector3.ZERO, 0.3, 0.5)
+	for t in [["DUBEY CARS", 380, 7.3, Color(1, 0.8, 0.3)], ["SUPERCARS  •  HYPERCARS  •  FIT FOR A LION", 90, 4.6, Color.WHITE]]:
+		var l := Label3D.new()
+		l.text = t[0]
+		l.font_size = t[1]
+		l.outline_size = 20
+		l.modulate = t[3]
+		l.position = c + Vector3(0, t[2], -11.4)
+		add_child(l)
+	var spots := [["sherx", Vector3(-6, 0.5, -5)], ["rajav12", Vector3(0, 0.5, -5)], ["bijli", Vector3(6, 0.5, -5)],   # back row: in the gaps
+		["vajra", Vector3(-9, 0.5, 4)], ["hyper", Vector3(-3, 0.5, 4)], ["racer", Vector3(3, 0.5, 4)], ["toofansv", Vector3(9, 0.5, 4)]]
+	for s in spots:
+		var plat := CylinderMesh.new()
+		plat.top_radius = 2.9
+		plat.bottom_radius = 3.0
+		plat.height = 0.04
+		Beast.part(self, plat, Color(1, 0.78, 0.25), c + Vector3(s[1].x, 0.05, s[1].z), Vector3.ONE, Vector3.ZERO, 0.25, 0.6)
+		var cb := CharacterBody3D.new()
+		cb.set_script(CarScript)
+		cb.kind = s[0]
+		cb.position = c + s[1]
+		cb.rotation.y = PI   # nose to the open front: drive straight out
+		add_child(cb)
+		cb.crashed.connect(_on_crash)
+		cb.drift_score.connect(_on_drift)
+		cars.append(cb)
+		for gi in cb.find_children("*", "GeometryInstance3D", true, false):   # showroom: phone budget
+			(gi as GeometryInstance3D).visibility_range_end = 150.0
+		var tag := Label3D.new()
+		tag.font_size = 64
+		tag.outline_size = 14
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.position = Vector3(0, 3.2, 0)
+		cb.add_child(tag)
+		if not Game.garage.has(s[0]):
+			forsale.append(cb)
+			tag.text = "%s\n₹%d CRORE" % [cb.spec["name"], cb.spec["price"] / 10000000]
+			tag.modulate = Color(1, 0.85, 0.35)
+		else:
+			tag.text = cb.spec["name"] + "\nYOURS"
+			tag.modulate = Color(0.5, 1, 0.6)
+
+
+## Owned showroom cars are also delivered home: a parking row on the west lawn of Singh Niwas.
+func _deliver_home(kind: String, slot: int) -> void:
+	var cb := CharacterBody3D.new()
+	cb.set_script(CarScript)
+	cb.kind = kind
+	cb.position = Vector3(-22 - slot * 6.0, 0.5, 9)
+	cb.rotation.y = PI
+	add_child(cb)
+	cb.crashed.connect(_on_crash)
+	cb.drift_score.connect(_on_drift)
+	cb.controls = controls
+	cars.append(cb)
+	if rig:
+		rig.exclude(cb)
+
+
+var _test_car = null   # test drive (ad): unlocked for 120 s
+var _test_t := 0.0
+
+
+func _test_drive(c = null, bring := false) -> void:
+	if c == null:
+		c = _near_forsale()
+	if c == null:
+		return
+	Ads.show_rewarded(func():
+		if bring:
+			_bring_and_drive.call_deferred(c)
+		forsale.erase(c)
+		c.controls = controls
+		rig.exclude(c)
+		_test_car = c
+		_test_t = 120.0
+		controls.notify("TEST DRIVE: 2 MINUTES  •  %s" % c.spec["name"], 2.5)
+		Cloud.track("test_drives"))
+
+
+func _update_test_drive(delta: float) -> void:
+	if _test_car == null:
+		return
+	_test_t -= delta
+	if _test_t <= 0.0 and not (driving and car == _test_car):
+		_end_test_drive()
+	elif _test_t <= 0.0 and int(_test_t * 10) % 50 == 0:
+		controls.notify("TEST DRIVE OVER: step out of the car", 1.0)
+
+
+## Area names for the profile card + a banner when Sheru enters a new place.
+var _area := ""
+var _area_t := 0.0
+
+
+func _area_at(p: Vector3) -> String:
+	if p.z < -1050.0:
+		return "PINE HILLS" if p.distance_to(CoastScript.HILLS + Vector3(-160, 0, -80)) > 110.0 else "PINE LAKE"
+	if p.x < -1050.0:
+		return "SAND FORT" if absf(p.x - CoastScript.FORT.x) < 90.0 and absf(p.z) < 90.0 else "THE DESERT"
+	if p.z > 1100.0:
+		return "HARBOUR CITY"
+	if (p.z < -560.0 or p.x < -560.0 or p.z > 560.0) and absf(p.x) < 900.0 and absf(p.z) < 1200.0 and maxf(absf(p.x), absf(p.z)) > 560.0:
+		return "BRIDGE"
+	if p.x > 600.0:
+		return "SONE KA PUL" if p.x < CoastScript.ISLE.x - CoastScript.ISLE_H + 10.0 and absf(p.z) < 12.0 else "SONE KA TAPU"
+	var m := maxf(absf(p.x), absf(p.z))
+	if m > CoastScript.LAND:
+		return "SHERU BEACH" if p.z > CoastScript.LAND and absf(p.x) < 320.0 else "SAMUNDAR KINARA"
+	if absf(m - CoastScript.RING) < 10.0:
+		return "COASTAL HIGHWAY"
+	if m > 320.0:
+		return "OUTSKIRTS"
+	if PalaceScript.ESTATE.has_point(Vector2(p.x, p.z)):
+		return "SINGH NIWAS"
+	var bx := int(roundf(p.x / BLOCK))
+	var bz := int(roundf(p.z / BLOCK))
+	var b := Vector2i(bx, bz)
+	if b == StreetScript.DEALER_BLOCK:
+		return "DUBEY CARS"
+	if b == StreetScript.THANA_BLOCK:
+		return "POLICE STATION"
+	if b == TAAJ_BLOCK:
+		return "TAAJ TOWER"
+	if b in CoastScript.PARK_BLOCKS:
+		return "SHERU GARDEN" if b == CoastScript.PARK_BLOCKS[0] else "FLOWER GARDEN"
+	for i in street.gangs.size():
+		if b == StreetScript.GANGS[i]["block"]:
+			return "SHERU KA ADDA" if turf.owned(i) else StreetScript.GANGS[i]["name"]
+	if p.distance_to(DOCKS_POS) < 40.0:
+		return "DOCKS"
+	return "ROYAL HEIGHTS" if maxf(absf(p.x), absf(p.z)) < 140.0 else "CITY"
+
+
+func _update_area(delta: float) -> void:
+	_area_t -= delta
+	if _area_t > 0.0:
+		return
+	_area_t = 0.5
+	var a := _area_at(car.global_position if driving else player.global_position)
+	if a != _area:
+		var first := _area == ""
+		_area = a
+		controls.area_name = a
+		if not first and a != "CITY" and a != "ROYAL HEIGHTS":
+			controls.banner(a, "", 2.2)
+
+
+## Hidden cars: covered (CC0 Poly Haven "Covered Car") at three far corners; PARDA HATAO = free supercar.
+var hidden_spots: Array = []   # [{kind, pos, node, hinted}]
+
+
+func _hidden_list() -> Array:
+	return [["sonesher", DOCKS_POS + Vector3(8, 0, -14), PI / 2], ["bhoot", Vector3(264, 0, -230), 0.0], ["barfani", Vector3(-264, 0, 230), PI]]
+
+
+func _build_hidden_cars() -> void:
+	for h in _hidden_list():
+		if Game.garage.has(h[0]):
+			continue
+		var n := Node3D.new()
+		n.position = h[1]
+		n.rotation.y = h[2]
+		add_child(n)
+		var cover: Node3D = load("res://assets/world/props/covered_car.glb").instantiate()
+		n.add_child(cover)
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = Vector3(1.9, 1.4, 4.4)
+		cs.shape = sh
+		cs.position.y = 0.7
+		sb.add_child(cs)
+		n.add_child(sb)
+		var sp := CPUParticles3D.new()   # gold sparkle: something valuable here
+		sp.amount = 16
+		sp.lifetime = 1.5
+		sp.position.y = 1.4
+		sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		sp.emission_box_extents = Vector3(1.0, 0.5, 2.2)
+		sp.gravity = Vector3(0, 0.8, 0)
+		var sm := SphereMesh.new()
+		sm.radius = 0.06
+		sm.height = 0.12
+		sm.radial_segments = 6
+		sm.rings = 3
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(1, 0.85, 0.3)
+		sm.material = mat
+		sp.mesh = sm
+		sp.visibility_range_end = 60.0
+		n.add_child(sp)
+		var l := Label3D.new()
+		l.text = "???"
+		l.font_size = 90
+		l.outline_size = 16
+		l.modulate = Color(1, 0.85, 0.3)
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.position.y = 2.6
+		l.visibility_range_end = 40.0
+		n.add_child(l)
+		hidden_spots.append({"kind": h[0], "pos": h[1], "yaw": h[2], "node": n, "hinted": false})
+
+
+func _near_hidden() -> Dictionary:
+	for h: Dictionary in hidden_spots:
+		if not driving and player.global_position.distance_to(h["pos"]) < 5.0:
+			return h
+	return {}
+
+
+func _update_hidden() -> void:
+	for h in hidden_spots:
+		var d: float = (car.global_position if driving else player.global_position).distance_to(h["pos"])
+		if d < 60.0 and not h["hinted"]:
+			h["hinted"] = true
+			controls.notify("KUCH CHHUPA HAI YAHAN...", 2.5)
+	controls.reveal_on = not _near_hidden().is_empty()
+
+
+func _reveal_hidden() -> void:
+	var h := _near_hidden()
+	if h.is_empty():
+		return
+	hidden_spots.erase(h)
+	var n: Node3D = h["node"]
+	var cover: Node3D = n.get_child(0)
+	for c in n.get_children():
+		if c is StaticBody3D or c is Label3D:
+			c.queue_free()
+	var tw := create_tween().set_parallel(true)   # the cloth flies off
+	tw.tween_property(cover, "position", Vector3(1.5, 7.0, -2.0), 1.2).set_ease(Tween.EASE_OUT)
+	tw.tween_property(cover, "rotation", Vector3(1.2, 2.5, 0.6), 1.2)
+	tw.tween_property(cover, "scale", Vector3.ONE * 0.05, 1.2).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(n.queue_free)
+	var cb := CharacterBody3D.new()
+	cb.set_script(CarScript)
+	cb.kind = h["kind"]
+	cb.position = h["pos"] + Vector3(0, 0.5, 0)
+	cb.rotation.y = h["yaw"]
+	add_child(cb)
+	cb.crashed.connect(_on_crash)
+	cb.drift_score.connect(_on_drift)
+	cb.controls = controls
+	cars.append(cb)
+	rig.exclude(cb)
+	Game.garage.append(h["kind"])
+	Game.save_game()
+	_deliver_home(h["kind"], Game.garage.size() - 1)
+	var found := _hidden_list().size() - hidden_spots.size()
+	controls.notify("CHHUPI GAADI MILI: %s!  (%d/%d)" % [cb.spec["name"], found, _hidden_list().size()], 3.5)
+	rig.shake = 0.3
+	Audio.sfx("coin", 0.0)
+	Audio.voice("car_bought")
+	Cloud.track("hidden_found")
+	controls.hearts_t = 0.0
+
+
+## Test car goes straight back onto its showroom platform (still for sale).
+func _end_test_drive() -> void:
+	var c = _test_car
+	_test_car = null
+	c.global_transform = c.home
+	c.speed = 0.0
+	c.velocity = Vector3.ZERO
+	c.reset_physics_interpolation()
+	forsale.append(c)
+	if car == c:
+		car = cars[0]
+	controls.notify("TEST DRIVE OVER  •  car back in the showroom  •  liked it? BUY IT!", 2.5)
+
+
+func _paint_car() -> void:
+	var c = _near_car()
+	if c == null or not c.can_paint():
+		return
+	var i := (int(Game.paint.get(c.kind, 0)) + 1) % CarScript.PAINTS.size()
+	while not CarScript.paint_unlocked(i):
+		i = (i + 1) % CarScript.PAINTS.size()
+	Game.paint[c.kind] = i
+	for other in cars:   # showroom + home copies match
+		if other.kind == c.kind:
+			other.set_paint(i)
+	Game.save_game()
+	Audio.sfx("coin", -6.0)
+	controls.notify("PAINT: %s" % CarScript.paint_name(i), 1.2)
+
+
+## ZINDAGI screen actions.
+func _on_life(id: String, arg: String) -> void:
+	match id:
+		"job":
+			jobs.start(arg)
+		"cancel":
+			jobs.cancel()
+		"buy_biz":
+			life.buy_business(arg)
+		"gps":
+			controls.waypoint = LifeScript.BUSINESSES[arg][3]
+			controls.has_wp = true
+			_set_waypoint()
+
+
+## MERI GAADIYAN screen actions.
+func _on_garage(id: String, kind: String, arg: int) -> void:
+	match id:
+		"buy", "card":
+			var c = _forsale_of(kind)
+			if c:
+				_buy_car(c, id == "card")
+			garage.forsale = forsale.map(func(x): return x.kind)
+		"test":
+			var c = _forsale_of(kind)
+			if c:
+				_test_drive(c, true)
+		"drive":
+			var best = null
+			for c in cars:
+				if c.kind == kind and not c in forsale and (best == null or c.global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
+					best = c
+			if best:
+				_bring_and_drive(best)
+		"paint":
+			Game.paint[kind] = arg
+			for c in cars:
+				if c.kind == kind:
+					c.set_paint(arg)
+			Game.save_game()
+
+
+func _forsale_of(kind: String):
+	for c in forsale:
+		if c.kind == kind:
+			return c
+	return null
+
+
+## Car arrives beside Sheru (on the road side) and he gets in.
+func _bring_and_drive(c) -> void:
+	if driving:
+		_exit_car()
+	var side: Vector3 = rig.right_flat() * 3.5
+	c.global_position = player.global_position + side + Vector3(0, 0.6, 0)
+	c.rotation = Vector3(0, rig.yaw, 0)
+	c.speed = 0.0
+	c.velocity = Vector3.ZERO
+	c.reset_physics_interpolation()
+	player.global_position = c.global_position + Vector3(0, 0.5, 2.5)
+	car = c
+	_enter_car()
+	controls.notify(c.spec["name"], 1.5)
+
+
+func _buy_car(c = null, card := false) -> void:
+	if c == null:
+		c = _near_forsale()
+	if c == null:
+		return
+	var price: int = 0 if card else c.spec["price"]
+	if card and not Shop.use_card():
+		return
+	if money < price:
+		controls.notify("PAISE KAM HAIN!", 2.0)
+		return
+	money -= price
+	forsale.erase(c)
+	Game.garage.append(c.kind)
+	Game.save_game()
+	for l in c.get_children():
+		if l is Label3D:
+			l.text = c.spec["name"] + "\nYOURS"
+			l.modulate = Color(0.5, 1, 0.6)
+	rig.exclude(c)
+	c.controls = controls
+	Audio.sfx("coin", 0.0)
+	controls.notify(("%s AB AAPKI!  •  CAR CARD" % c.spec["name"]) if card else ("%s AB AAPKI!  -₹%d CR" % [c.spec["name"], price / 10000000]), 3.0)
+	Audio.voice("car_bought")
+	Cloud.track("cars_bought")
+	_deliver_home(c.kind, Game.garage.size() - 1)
+
+
+var _drift_live := 0.0   # current drift length: combo ×1 → ×5 every 100 m
+var _drift_idle := 0.0
+
+
+func _on_drift(metres: float) -> void:
+	_drift_m += metres
+	_drift_live += metres
+	_drift_idle = 0.0
+	var mult := mini(1 + int(_drift_live / 100.0), 5)
+	controls.drift_live = _drift_live
+	controls.drift_mult = mult
+	if _drift_m >= 60.0:
+		_drift_m -= 60.0
+		money += 10000 * mult
+		controls.add_floater("DRIFT ×%d  +₹%s" % [mult, 10000 * mult], Color(1, 0.8, 0.3))
+
+
+## Gold light beam at the big-map waypoint (visible from far away).
+func _set_waypoint() -> void:
+	if _wp_beam == null:
+		_wp_beam = MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 1.6
+		cyl.bottom_radius = 1.6
+		cyl.height = 120.0
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(1, 0.8, 0.25, 0.35)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		cyl.material = m
+		_wp_beam.mesh = cyl
+		add_child(_wp_beam)
+	_wp_beam.position = controls.waypoint + Vector3(0, 60, 0)
+	_wp_beam.visible = true
+	Audio.sfx("coin", -6.0)
+
+
+func _build_guards() -> void:
+	for i in GUARD_SLOTS.size():
+		var g := Beast.glb("rhino")
+		if g == null:
+			return
+		add_child(g)
+		g.position = player.global_position + Vector3(GUARD_SLOTS[i].x, 0, GUARD_SLOTS[i].y)
+		g.position.y = 0.0
+		var ap := Beast.anim(g)
+		ap.play("stand")
+		ap.seek(i * 0.4)
+		guards.append({"node": g, "anim": ap})
+
+
+## Guards climb out of the car's doors (alternating sides) and fall in behind Sheru.
+func _guards_step_out() -> void:
+	var b: Basis = car.global_transform.basis
+	var half: float = car.spec["wid"] / 2.0 + 0.7
+	for i in guards.size():
+		var g: Node3D = guards[i]["node"]
+		var side := -1.0 if i % 2 == 0 else 1.0
+		g.global_position = car.global_position + b.x * side * half + b.z * (0.6 + i * 0.9)
+		g.global_position.y = 0.0
+		g.reset_physics_interpolation()
+		g.visible = true
+		g.scale = Vector3.ONE * 0.6
+		g.create_tween().tween_property(g, "scale", Vector3.ONE, 0.25).set_delay(0.15 * i)
+	Audio.sfx("click", 0.0, 0.1)
+
+
+func _update_guards(delta: float) -> void:
+	if driving:
+		return
+	var v: Vector3 = player.velocity
+	v.y = 0.0
+	if v.length() > 0.5:
+		_guard_fwd = _guard_fwd.lerp(v.normalized(), minf(1.0, delta * 4.0)).normalized()
+	var right := _guard_fwd.cross(Vector3.UP)
+	for i in guards.size():
+		var g: Node3D = guards[i]["node"]
+		var ap: AnimationPlayer = guards[i]["anim"]
+		var slot: Vector2 = GUARD_SLOTS[i]
+		var target: Vector3 = player.global_position + right * slot.x - _guard_fwd * slot.y
+		target.y = 0.0
+		var d := target - g.global_position
+		d.y = 0.0
+		var dist := d.length()
+		var face := _guard_fwd
+		if dist > 0.35:
+			var spd := minf(dist * 2.8, 9.0)
+			g.global_position += d.normalized() * minf(spd * delta, dist)
+			face = d.normalized()
+			var clip := "run" if spd > 4.5 else "walk"
+			if ap.current_animation != clip:
+				ap.play(clip, 0.2)
+			ap.speed_scale = clampf(spd / (6.5 if clip == "run" else 1.6), 0.7, 1.6)
+		elif ap.current_animation != "stand":
+			ap.play("stand", 0.3)
+			ap.speed_scale = 1.0
+		g.rotation.y = lerp_angle(g.rotation.y, atan2(-face.x, -face.z), minf(1.0, delta * 8.0))
+
+
+## "MAKE IT RAIN": Sheru throws a lakh in the air. Unlimited money, so why not.
+func _paisa_udao() -> void:
+	if driving or money < PAISA_UDAO_COST:
+		return
+	money -= PAISA_UDAO_COST
+	MoneyStorm.spawn(self, player.global_position + _guard_fwd * 1.5)
+	zara.on_paisa(player.global_position)
+	controls.notify("PAISA UDAO!  -₹1,00,000", 1.5)
+	Audio.sfx("coin", 0.0, 0.1)
+	rig.shake = 0.15
+
+
+## `--auto` test: board the limo, drive, step out with guards, take Rana's mission.
+var _demo_t := 0.0
+var _demo_step := 0
+var _demo_cam: Camera3D
+var _demo_t2 := 0.0
+
+
+func _demo(delta: float) -> void:
+	_demo_t += delta
+	if "--demo=story" in Game.args():
+		_demo_story()
+		return
+	if "--demo=perftop" in Game.args():   # biggest triangle sources in view (mesh resource → tris × copies)
+		if _demo_step == 0 and _demo_t > 0.3:
+			player.global_position = Vector3(120, 1, 60)
+			player.reset_physics_interpolation()
+		if _demo_step == 0 and _demo_t > 1.5:
+			_demo_step = 1
+			var cam := get_viewport().get_camera_3d()
+			var objs := {}
+			for gi in find_children("*", "GeometryInstance3D", true, false):
+				if not gi.is_visible_in_tree():
+					continue
+				var vr: float = gi.visibility_range_end
+				var d: float = cam.global_position.distance_to(gi.global_position)
+				if (vr > 0.0 and d > vr) or not cam.is_position_in_frustum(gi.global_position):
+					continue
+				var top: Node = gi
+				while top.get_parent() != self and top.get_parent() != null:
+					top = top.get_parent()
+				var k: String = gi.get_class() + " under " + (top.name.rstrip("0123456789@") if top != gi else "(root)")
+				objs[k] = objs.get(k, 0) + 1
+			var ks := objs.keys()
+			ks.sort_custom(func(a, b): return objs[a] > objs[b])
+			for k in ks.slice(0, 12):
+				print("[objs] %4d  %s" % [objs[k], k])
+			var tally := {}
+			var tri_cache := {}
+			for gi in find_children("*", "GeometryInstance3D", true, false):
+				if not gi.is_visible_in_tree():
+					continue
+				var mesh: Mesh = null
+				var copies := 1
+				if gi is MeshInstance3D:
+					mesh = gi.mesh
+				elif gi is MultiMeshInstance3D and gi.multimesh:
+					mesh = gi.multimesh.mesh
+					copies = gi.multimesh.instance_count
+				if mesh == null:
+					continue
+				var vr: float = gi.visibility_range_end
+				if vr > 0.0 and cam.global_position.distance_to(gi.global_position) > vr + 80.0:
+					continue
+				if not tri_cache.has(mesh):
+					var t := 0
+					for si in mesh.get_surface_count():
+						var arr := mesh.surface_get_arrays(si)
+						t += (arr[Mesh.ARRAY_INDEX].size() if arr[Mesh.ARRAY_INDEX] != null else arr[Mesh.ARRAY_VERTEX].size()) / 3
+					tri_cache[mesh] = t
+				var key: String = mesh.resource_path.get_file() if mesh.resource_path != "" else (mesh.get_class() + ":" + str(gi.get_parent().name).left(20))
+				tally[key] = tally.get(key, 0) + tri_cache[mesh] * copies
+			var l := tally.keys()
+			l.sort_custom(func(a, b): return tally[a] > tally[b])
+			for k in l.slice(0, 15):
+				print("[top] %8d  %s" % [tally[k], k])
+		return
+	if "--demo=perfcls" in Game.args():   # hide one class of direct children at a time
+		var cls := ["-", "shadows", "MeshInstance3D", "StaticBody3D", "MultiMeshInstance3D", "Node3D", "Label3D"]
+		var i := int(_demo_t / 1.5)
+		if i < cls.size() and fmod(_demo_t, 1.5) > 1.3 and fmod(_demo_t, 1.5) - delta <= 1.3:
+			var n := 0
+			if i > 0:
+				for c in get_children():
+					if c.get_class() == cls[i] and c != palace.root and c != street and c is Node3D:
+						c.visible = false
+						n += 1
+			if cls[i] == "shadows":
+				_sun.shadow_enabled = false
+			await get_tree().process_frame
+			await get_tree().process_frame
+			print("[cls] hid=%s (%d) draws=%d prims=%d" % [cls[i], n, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+		return
+	if "--demo=perfsplit" in Game.args():   # which part costs what (spawn spot)
+		var parts := {"palace": palace.root, "street": street}
+		var steps := ["all"] + parts.keys() + ["traffic", "shadows"]
+		var i := int(_demo_t / 1.5)
+		if i < steps.size() and fmod(_demo_t, 1.5) > 1.3 and fmod(_demo_t, 1.5) - delta <= 1.3:
+			print("[split] hidden=%s draws=%d prims=%d" % [steps[i] if i > 0 else "-", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+			if i + 1 < steps.size():
+				var nx: String = steps[i + 1]
+				if parts.has(nx):
+					parts[nx].visible = false
+				elif nx == "traffic":
+					for c in get_children():
+						if c is CharacterBody3D and c.get("ai"):
+							c.visible = false
+				elif nx == "shadows":
+					_sun.shadow_enabled = false
+		return
+	if "--demo=heli" in Game.args():   # roof → take off → climb → fly → turn → descend → land
+		var h = cars[cars.size() - 1]
+		if not driving:
+			player.global_position = h.global_position + Vector3(0, 0.5, 4)
+			car = h
+			_enter_car()
+		controls.held.erase("nitro")
+		controls.held.erase("drift")
+		controls.move = Vector2.ZERO
+		if _demo_t > 2.0 and _demo_t < 7.0:
+			controls.held["nitro"] = 0
+		elif _demo_t >= 7.0 and _demo_t < 16.0:
+			controls.move = Vector2(0.5 if _demo_t > 12.0 else 0.0, -1)
+		elif _demo_t >= 16.0 and h.global_position.y > 0.5:
+			controls.held["drift"] = 0
+		if fmod(_demo_t, 1.0) < delta:
+			print("[heli] t=%.0f pos=(%.0f, %.1f, %.0f) speed=%.0f rpm=%.2f floor=%s" % [_demo_t, h.global_position.x, h.global_position.y, h.global_position.z, h.speed, h.rpm, h.is_on_floor()])
+		if _demo_t > 30.0 and h.is_on_floor():
+			_exit_car()
+			print("[heli] landed, exit ok driving=%s" % driving)
+		return
+	if "--demo=bridge" in Game.args():   # drive over the north / west / south bridges, log progress
+		var runs := [[Vector3(20, 0.6, -400), 0.0], [Vector3(-400, 0.6, 20), PI / 2], [Vector3(-200, 0.6, 400), PI]]
+		var i := int(_demo_t / 20.0)
+		if i < runs.size():
+			if int(_demo_t * 10) % 200 == 5:
+				car = cars[1]
+				car.global_position = runs[i][0]
+				car.rotation = Vector3(0, runs[i][1], 0)
+				car.speed = 0.0
+				car.reset_physics_interpolation()
+				player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+				if not driving:
+					_enter_car()
+			controls.move = Vector2(0, -1)
+			if fmod(_demo_t, 1.0) < delta:
+				print("[bridge] run=%d t=%.0f pos=(%.0f, %.1f, %.0f) speed=%.0f floor=%s" % [i, _demo_t, car.global_position.x, car.global_position.y, car.global_position.z, car.speed, car.is_on_floor()])
+		return
+	if "--demo=regions" in Game.args():   # camera tour: Pine Hills, Sand Fort, Harbour City, a bridge, the world map
+		var shots := [[Vector3(60, 45, -1500), Vector3(-160, 0, -1880)], [Vector3(-60, 14, -1750), Vector3(-160, 3, -1880)],
+			[Vector3(-1620, 35, 90), Vector3(-1800, 10, 0)], [Vector3(-1690, 9, 30), Vector3(-1820, 12, 0)],
+			[Vector3(120, 45, 2150), Vector3(-80, 10, 2400)], [Vector3(60, 12, -700), Vector3(20, 0, -1100)]]
+		var i := int(_demo_t / 1.5)
+		if i < shots.size():
+			player.global_position = shots[i][0] + Vector3(0, -shots[i][0].y + 1.0, 0)   # fog follows Sheru
+			if _demo_cam == null:
+				_demo_cam = Camera3D.new()
+				_demo_cam.far = 4000.0
+				add_child(_demo_cam)
+			_demo_cam.current = true
+			_demo_cam.global_position = shots[i][0]
+			_demo_cam.look_at(shots[i][1])
+		elif not controls.big_map:
+			_demo_cam.current = false
+			rig.cam.current = true
+			controls.big_map = true
+		return
+	if "--demo=hero" in Game.args():   # clean HUD-free shot of Singh Mansion for store art
+		controls.visible = false
+		if _demo_cam == null:
+			_demo_cam = Camera3D.new()
+			_demo_cam.fov = 55
+			add_child(_demo_cam)
+			_demo_cam.current = true
+			player.global_position = Vector3(-3, 0.6, 2)
+			player.model.rotation.y = PI
+			player.reset_physics_interpolation()
+		_demo_cam.global_position = Vector3(-7, 4.0, 11)
+		_demo_cam.look_at(Vector3(1, 6.0, -18))
+		return
+	if "--demo=campaign" in Game.args():   # storyline: marker → mission → … through Zara's beach date
+		if _demo_step == 0 and _demo_t > 0.5:
+			Game.roam_done = ["wapsi", "vikrant", "rana", "raat", "faisla"]
+			Game.story_progress = {} if not "--late" in Game.args() else {"builtin_sample": 2, "builtin_zara": 2, "builtin_ameeri": 3, "builtin_raat_ka_raja": 2}
+			Game.zara = {"met": "--late" in Game.args(), "dil": 0, "dates": 0, "last": Time.get_unix_time_from_system()}
+			_demo_step = 1
+		elif _demo_step == 1:
+			if not story.running() and not story.next.is_empty() and story.marker and story.marker.visible:
+				print("[camp] t=%.0f marker: %s / %s at %s  progress=%s" % [_demo_t, story.next["chapter"], story.next["title"], story.next["pos"], Game.story_progress])
+				var who: Node3D = car if driving else player
+				if not story._armed:   # step away first, like a player would
+					who.global_position = story.marker.global_position + Vector3(20, 0.6, 0)
+				else:
+					who.global_position = story.marker.global_position + Vector3(0, 0.6, 0)
+				who.reset_physics_interpolation()
+			elif story.running():
+				var st: Dictionary = story.pack["missions"][story.mission]["steps"][story.step]
+				match st.get("do"):
+					"goto":
+						var p: Vector3 = story.place(st)
+						var who2: Node3D = car if driving else player
+						who2.global_position = p + Vector3(0, 0.6, 0)
+						who2.reset_physics_interpolation()
+					"drive":
+						car = cars[1]
+						car.global_position = player.global_position + Vector3(3, 0.5, 0)
+						car.reset_physics_interpolation()
+						_enter_car()
+					"brawl":
+						if driving:
+							_exit_car()
+						for th in story._thugs:
+							th["hp"] = 0
+					"fight":
+						if driving:
+							_exit_car()
+						var g: Dictionary = street.gangs[story.gang_index(st["gang"])]
+						for m in g["members"]:
+							if m["state"] != "down":
+								street._damage(g, m, 9.0, Vector3.ZERO)
+				if fmod(_demo_t, 2.0) < delta:
+					print("[camp] t=%.0f %s m%d s%d %s  zara: met=%s follow=%s dil=%d" % [_demo_t, story.pack_id, story.mission, story.step, st.get("do"), Game.zara["met"], zara.following, Game.zara["dil"]])
+				if story.pack_id == "builtin_zara" and story.mission == 1 and st.get("do") == "say" and str(st.get("voice", "")) == "zb_sunset" and _demo_t2 == 0.0:
+					_demo_t2 = _demo_t
+			if story.pack_id == "builtin_ameeri" and not "--late" in Game.args():
+				print("[camp] reached chapter 3: %s" % Game.story_progress)
+				_demo_step = 2
+			if Game.story_progress.get("builtin_harbour", 0) >= 2:
+				print("[camp] ALL CHAPTERS DONE: %s money=%d" % [Game.story_progress, money])
+				_demo_step = 2
+		return
+	if "--demo=isle2" in Game.args():   # camera shots: bridge, resort + circuit, jet, map
+		var shots := [[Vector3(560, 25, 70), Vector3(700, 15, 0)], [Vector3(980, 45, 120), Vector3(1100, 20, -60)], [Vector3(1260, 9, 150), Vector3(1300, 3, 120)], [Vector3(1100, 500, 500), Vector3(1000, 0, 0)]]
+		var i := int(_demo_t / 1.5)
+		if i < shots.size():
+			if _demo_cam == null:
+				_demo_cam = Camera3D.new()
+				_demo_cam.far = 3000.0
+				add_child(_demo_cam)
+			_demo_cam.current = true
+			_demo_cam.global_position = shots[i][0]
+			_demo_cam.look_at(shots[i][1])
+		elif not controls.big_map:
+			_demo_cam.current = false
+			rig.cam.current = true
+			controls.big_map = true
+		return
+	if "--demo=life" in Game.args():   # ZINDAGI tabs → taxi job → goonda → buy business → Sone Ka Tapu shots
+		if _demo_step == 0 and _demo_t > 0.5:
+			money = 60000000
+			Game.business = []
+			_on_button("life")
+			get_tree().paused = false
+			_demo_step = 1
+		elif _demo_step == 1 and _demo_t > 2.0:
+			life_ui.tab = 1
+			_demo_step = 2
+		elif _demo_step == 2 and _demo_t > 3.5:
+			life_ui.tab = 2
+			_demo_step = 3
+		elif _demo_step == 3 and _demo_t > 5.0:
+			life_ui.close()
+			car = cars[1]
+			player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+			_enter_car()
+			jobs.start("sawaari")
+			_demo_step = 4
+		elif _demo_step == 4:   # teleport to each leg target, stop there
+			var tgt: Vector3 = jobs.pts[mini(jobs.idx, jobs.pts.size() - 1)]
+			car.global_position = tgt + Vector3(0, 0.6, 0)
+			car.speed = 0.0
+			car.reset_physics_interpolation()
+			if not jobs.active():
+				print("[life] sawaari paid, money=%d" % money)
+				_exit_car()
+				jobs.start("goonda")
+				_demo_step = 5
+		elif _demo_step == 5:
+			if jobs.npc:
+				player.global_position = jobs.npc.global_position + Vector3(0, 0.5, 1.5)
+				player.reset_physics_interpolation()
+				if fmod(_demo_t, 0.4) < delta:
+					jobs._on_punch(jobs.npc.global_position + Vector3.UP, Vector3.ZERO)
+			if not jobs.active():
+				print("[life] goonda paid, money=%d" % money)
+				print("[life] buy chai: %s, wash: %s, income/min=%d networth=%d rank=%d" % [life.buy_business("chai"), life.buy_business("wash"), life.income_per_min(), life.net_worth(), life.rank()])
+				_demo_step = 6
+				_demo_t2 = _demo_t
+		elif _demo_step == 6:
+			var shots := [[Vector3(600, 30, 60), Vector3(700, 10, 0)], [Vector3(1060, 20, 40), Vector3(1100, 30, -60)], [Vector3(1280, 8, 140), Vector3(1300, 3, 120)]]
+			var i := int((_demo_t - _demo_t2) / 1.5)
+			if i < shots.size():
+				if _demo_cam == null:
+					_demo_cam = Camera3D.new()
+					_demo_cam.far = 3000.0
+					add_child(_demo_cam)
+					_demo_cam.current = true
+				_demo_cam.global_position = shots[i][0]
+				_demo_cam.look_at(shots[i][1])
+		return
+	if "--demo=ui" in Game.args():   # HUD overhaul snapshots: foot pills, showroom pills, drift speedo, pause
+		if _demo_step == 0 and _demo_t > 0.5:
+			player.global_position = VIKRANT_POS + Vector3(2.5, 0.5, 2.0)
+			player.reset_physics_interpolation()
+			_demo_step = 1
+		elif _demo_step == 1 and _demo_t > 3.0:
+			var sx = cars.filter(func(x): return x.kind == "vajra")[0]
+			player.global_position = sx.global_position + Vector3(2.8, 0.5, 1.5)
+			player.reset_physics_interpolation()
+			_demo_step = 2
+		elif _demo_step == 2 and _demo_t > 5.5:
+			car = cars[1]
+			car.global_position = Vector3(-280, 0.6, _road_coord(3) - 2.6)
+			car.rotation = Vector3(0, -PI / 2, 0)
+			car.reset_physics_interpolation()
+			player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+			_enter_car()
+			_demo_step = 3
+		elif _demo_step == 3:
+			controls.held.clear()
+			controls.move = Vector2(0, -1)
+			if _demo_t > 7.0:
+				controls.held["drift"] = 0
+				controls.move = Vector2(0.9, -1)
+			if _demo_t > 9.5:
+				_demo_step = 4
+				_on_button("pause")
+		return
+	if "--demo=garage" in Game.args():   # open MERI GAADIYAN: showroom tab → owned car + paint → hidden silhouette
+		if _demo_step == 0 and _demo_t > 0.5:
+			Game.garage = ["sherx"]
+			Game.paint["sherx"] = 5
+			_on_button("garage")
+			garage.tab = 2
+			garage._refresh()
+			garage._select("vajra")
+			get_tree().paused = false   # demo only: keep this script running
+			_demo_step = 1
+		elif _demo_step == 1 and _demo_t > 2.5:
+			garage.tab = 1
+			garage._refresh()
+			garage._select("sherx")
+			_demo_step = 2
+		elif _demo_step == 2 and _demo_t > 4.5:
+			garage.tab = 3
+			garage._refresh()
+			garage._select("bhoot")
+			_demo_step = 3
+		return
+	if "--demo=exitshow" in Game.args():   # buy the back-row car and drive straight out of Dubey Cars
+		var sx = cars.filter(func(x): return x.kind == "sherx")[0]
+		if _demo_step == 0 and _demo_t > 1.0:
+			Game.garage = []
+			player.global_position = sx.global_position + Vector3(2.8, 0.5, 1.5)
+			player.reset_physics_interpolation()
+			_demo_step = 1
+		elif _demo_step == 1 and _demo_t > 3.0:
+			_on_button("buy")
+			_enter_car()
+			_demo_step = 2
+		elif _demo_step == 2:
+			controls.move = Vector2(0, -1)
+			if fmod(_demo_t, 0.5) < delta:
+				var c0 := StreetScript.block_pos(StreetScript.DEALER_BLOCK)
+				print("[exit] t=%.1f car=%s pos_rel=(%.1f, %.1f, %.1f) speed=%.1f" % [_demo_t, car.kind, car.global_position.x - c0.x, car.global_position.y, car.global_position.z - c0.z, car.speed])
+		return
+	if "--demo=coast" in Game.args():   # beach + gardens tour, then drive into the sea
+		if "--seacheck" in Game.args():
+			if _demo_cam == null:
+				_demo_cam = Camera3D.new()
+				add_child(_demo_cam)
+				_demo_cam.current = true
+			_demo_cam.global_position = Vector3(0, 30, 360)
+			_demo_cam.look_at(Vector3(0, 0, 470))
+			return
+		if "--island" in Game.args():
+			var ish := [[Vector3(0, 520, 900), Vector3(0, 0, 60)], [Vector3(-200, 6, 380), Vector3(-120, 2, 395)],
+				[Vector3(470, 20, -430), Vector3(535, 15, -535)], [Vector3(0, 9, 455), Vector3(0, 2, 530)],
+				[Vector3(-100, 5, -470), Vector3(-60, 0, -560)]]
+			var ii := int(_demo_t / 1.2)
+			if ii < ish.size():
+				if _demo_cam == null:
+					_demo_cam = Camera3D.new()
+					_demo_cam.far = 3000.0
+					add_child(_demo_cam)
+					_demo_cam.current = true
+				_demo_cam.global_position = ish[ii][0]
+				_demo_cam.look_at(ish[ii][1])
+				coast.tick(delta, ish[ii][0])
+			elif _demo_cam:
+				_demo_cam.queue_free()
+				_demo_cam = null
+				rig.cam.current = true
+				controls.big_map = true
+			return
+		var shots := [[Vector3(0, 4, 296), Vector3(0, 4, 360)], [Vector3(-40, 6, 330), Vector3(-60, 2, 352)],
+			[Vector3(100, 8, 385), Vector3(130, 0, 470)], [Vector3(-10, 3, 405), Vector3(40, -1, 520)],
+			[Vector3(0, 9, 100), Vector3(0, 0, 122)], [Vector3(55, 8, 100), Vector3(40, 0, 118)]]
+		var i := int(_demo_t / 1.2)
+		if i < shots.size():
+			if _demo_cam == null:
+				_demo_cam = Camera3D.new()
+				add_child(_demo_cam)
+				_demo_cam.current = true
+			_demo_cam.global_position = shots[i][0]
+			_demo_cam.look_at(shots[i][1])
+			coast.tick(delta, shots[i][0])
+		elif _demo_step == 0:
+			_demo_cam.queue_free()
+			_demo_cam = null
+			rig.cam.current = true
+			controls.big_map = true
+			_demo_step = 1
+		elif _demo_step == 1 and _demo_t > i * 0 + 8.5:
+			controls.big_map = false
+			car = cars[1]
+			car.global_position = Vector3(40, 0.6, 400)
+			car.rotation = Vector3(0, PI, 0)
+			car.reset_physics_interpolation()
+			player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+			_enter_car()
+			_demo_step = 2
+		elif _demo_step == 2:
+			controls.move = Vector2(0, -1)
+			if fmod(_demo_t, 0.5) < delta:
+				print("[coast] t=%.1f car z=%.0f y=%.1f" % [_demo_t, car.global_position.z, car.global_position.y])
+			if _demo_t > 13.0:
+				_demo_step = 3
+				controls.move = Vector2.ZERO
+		return
+	if "--demo=turf" in Game.args():   # turf war → win → counter-attack defended → hidden car → test-drive exit
+		var g: Dictionary = street.gangs[1]
+		if _demo_step == 0 and _demo_t > 0.5:
+			Game.turfs = {}
+			Game.garage = []
+			player.global_position = g["home"] + Vector3(0, 0.6, 6)
+			player.reset_physics_interpolation()
+			_demo_step = 1
+		elif _demo_step == 1 and _demo_t > 1.5:
+			print("[turf] button=%s" % turf.hud_button())
+			_on_button("turf_war")
+			_demo_step = 2
+		elif _demo_step == 2:
+			if fmod(_demo_t, 0.6) < delta:   # Sheru fights: knock out whoever is close
+				for m in g["members"]:
+					if m["state"] != "down" and m["node"].position.distance_to(player.global_position) < 6.0:
+						street._damage(g, m, 1.0, Vector3.ZERO)
+			if turf.war == null and turf.owned(1):
+				print("[turf] WON t=%.1f money=%d owned=%d heat=%.1f" % [_demo_t, money, turf.owned_count(), street.heat])
+				_demo_step = 3
+				turf._attack_t = 0.05
+		elif _demo_step == 3 and not turf.defend.is_empty():
+			print("[turf] attack on %s, %ds" % [turf.defend["g"]["def"]["name"], int(turf.defend["t"])])
+			player.global_position = turf.defend["g"]["home"] + Vector3(0, 0.6, 6)
+			player.reset_physics_interpolation()
+			_demo_step = 4
+		elif _demo_step == 4:
+			var dg: Dictionary = turf.defend.get("g", {})
+			if dg.is_empty():
+				print("[turf] DEFENDED owned=%d" % turf.owned_count())
+				_demo_step = 5
+			elif fmod(_demo_t, 0.6) < delta:
+				for m in dg["members"]:
+					if m["state"] != "down" and m["node"].position.distance_to(player.global_position) < 8.0:
+						street._damage(dg, m, 1.0, Vector3.ZERO)
+		elif _demo_step == 5:
+			var h: Dictionary = hidden_spots[0]
+			player.global_position = h["pos"] + Vector3(3, 0.6, 0)
+			player.reset_physics_interpolation()
+			_demo_step = 6
+		elif _demo_step == 6 and controls.reveal_on:
+			_on_button("reveal")
+			print("[turf] hidden revealed garage=%s" % [Game.garage])
+			_demo_step = 7
+		elif _demo_step == 7:
+			var td = cars.filter(func(x): return x.kind == "vajra")[0]
+			player.global_position = td.global_position + Vector3(3, 0.6, 2)
+			player.reset_physics_interpolation()
+			_on_button("testdrive")
+			_enter_car()
+			car.global_position += Vector3(0, 0, 30)
+			car.reset_physics_interpolation()
+			_demo_step = 8
+			_demo_t2 = _demo_t
+		elif _demo_step == 8 and _demo_t - _demo_t2 > 1.0:
+			var tc = car
+			_exit_car()
+			print("[turf] test exit: car home=%s forsale_has=%s player_far_from_showroom=%s" % [tc.global_position.distance_to(tc.home.origin) < 0.5, tc in forsale, player.global_position.distance_to(tc.home.origin) > 10.0])
+			_demo_step = 9
+		return
+	if "--demo=newcars" in Game.args():   # drive each TRELLIS car 8 s on the north bridge road (BHOOT: nitro hover-jump)
+		var order := ["sherx", "barfani", "bhoot"]
+		var i := int(_demo_t / 8.0)
+		if i < order.size():
+			var pick = cars.filter(func(x): return x.kind == order[i])
+			if pick.is_empty():   # hidden cars are only covers until found: spawn one for the test
+				var cb := CharacterBody3D.new()
+				cb.set_script(CarScript)
+				cb.kind = order[i]
+				cb.position = Vector3(20, 0.6, -360)
+				add_child(cb)
+				cb.controls = controls
+				rig.exclude(cb)
+				cars.append(cb)
+				pick = [cb]
+			if car != pick[0] or not driving:
+				if driving:
+					_exit_car()
+				car = pick[0]
+				car.global_position = Vector3(20, 0.6, -360)
+				car.rotation = Vector3.ZERO
+				car.speed = 0.0
+				car.reset_physics_interpolation()
+				player.global_position = car.global_position + Vector3(2.5, 0.5, 0)
+				_enter_car()
+			controls.move = Vector2(0, -1)
+			if order[i] == "bhoot" and fmod(_demo_t, 8.0) > 3.0:
+				controls.held["nitro"] = 0
+			else:
+				controls.held.erase("nitro")
+			if fmod(_demo_t, 1.0) < delta:
+				print("[newcars] %s t=%.0f speed=%.0f y=%.1f floor=%s fps=%d" % [car.kind, _demo_t, car.speed * 3.6, car.global_position.y, car.is_on_floor(), Engine.get_frames_per_second()])
+		return
+	if "--demo=cars" in Game.args():   # showroom shot → buy SHER-X → repaint ×2 → test-drive BIJLI → home row shot
+		var c0 := StreetScript.block_pos(StreetScript.DEALER_BLOCK)
+		var byk := func(k): return cars.filter(func(x): return x.kind == k)[0]
+		if _demo_step == 0 and _demo_t > 0.3:
+			Game.garage = []
+			_demo_cam = Camera3D.new()
+			add_child(_demo_cam)
+			_demo_cam.current = true
+			_demo_cam.global_position = c0 + Vector3(0, 5, 18)
+			_demo_cam.look_at(c0 + Vector3(0, 1, -2))
+			_demo_step = 1
+		elif _demo_step == 1 and _demo_t > 2.0:
+			_demo_cam.global_position = c0 + Vector3(-12, 3, 4)
+			_demo_cam.look_at(c0 + Vector3(-8, 0.8, -4))
+			player.global_position = byk.call("sherx").global_position + Vector3(2.8, 0.5, 2.0)
+			player.reset_physics_interpolation()
+			_demo_step = 2
+		elif _demo_step == 2 and _demo_t > 3.0:
+			_on_button("buy")
+			_demo_step = 3
+		elif _demo_step == 3 and _demo_t > 4.5:
+			_on_button("paint")
+			_demo_step = 4
+		elif _demo_step == 4 and _demo_t > 6.0:
+			_on_button("paint")
+			_on_button("paint")
+			_demo_step = 5
+		elif _demo_step == 5 and _demo_t > 7.5:
+			player.global_position = byk.call("bijli").global_position + Vector3(2.8, 0.5, 2.0)
+			player.reset_physics_interpolation()
+			_demo_step = 6
+		elif _demo_step == 6 and _demo_t > 8.0:
+			_on_button("testdrive")
+			print("[cars] test car=%s forsale=%d" % [_test_car.spec["name"] if _test_car else "-", forsale.size()])
+			_enter_car()
+			_demo_step = 7
+		elif _demo_step == 7 and _demo_t > 9.0:
+			controls.move = Vector2(0, -1)
+			if _demo_t > 11.0:
+				_demo_step = 8
+				controls.move = Vector2.ZERO
+				_demo_cam.current = true
+				_demo_cam.global_position = Vector3(-28, 4, 20)
+				_demo_cam.look_at(Vector3(-28, 0.5, 9))
+				print("[cars] garage=%s paint=%s home_cars=%d" % [Game.garage, Game.paint, cars.filter(func(x): return x.position.z == 9 and x.position.x < -20).size()])
+		return
+	if "--demo=zara" in Game.args():   # meet → tareef → gift → dates (drive, dinner, dance, taaj night)
+		var Z = zara
+		if _demo_step == 0 and _demo_t > 0.5:
+			Game.zara = {"met": false, "dil": 0, "dates": 0, "last": Time.get_unix_time_from_system()}
+			player.global_position = Z.HOME + Vector3(0, 0.6, 3)
+			player.reset_physics_interpolation()
+			_demo_step = 1
+		elif _demo_step == 1 and _demo_t > 3.0:
+			Z.button("zara_tareef")
+			_demo_step = 2
+		elif _demo_step == 2 and _demo_t > 5.5:
+			Z.button("zara_gift")
+			_demo_step = 3
+		elif _demo_step >= 3 and _demo_step < 7 and Z.date.is_empty() and _demo_t > 8.0:
+			Z._start_date()
+			_demo_step += 1
+		elif not Z.date.is_empty():
+			if Z.date["need_car"] and not driving:
+				car = cars[1]
+				car.global_position = player.global_position + Vector3(3, 0, 0)
+				car.reset_physics_interpolation()
+				_enter_car()
+			var who: Node3D = car if driving else player
+			if who.global_position.distance_to(Z.date["at"]) > 6.0:
+				who.global_position = Z.date["at"] + Vector3(0, 0.6, 0)
+				who.reset_physics_interpolation()
+		if fmod(_demo_t, 2.0) < delta:
+			print("[zara] t=%.0f met=%s dil=%d (%s) dates=%d date=%s follow=%s near=%s" % [_demo_t, Game.zara["met"], Game.zara["dil"], Z.level_name(), Game.zara["dates"], Z.date.get("name", "-"), Z.following, Z.near()])
+		return
+	if "--demo=perfspot" in Game.args():   # the slow junction by Dubey Cars, at render scales 0.8 / 0.6 / 0.45
+		var scales := [0.8, 0.6, 0.45]
+		var i := int(_demo_t / 4.0)
+		if _demo_t < 0.5:
+			var at := Vector3(120, 1, 60)
+			for arg in Game.args():
+				if arg.begins_with("--at="):
+					var xz := arg.substr(5).split(",")
+					at = Vector3(float(xz[0]), 1, float(xz[1]))
+			player.global_position = at
+			player.reset_physics_interpolation()
+		if i < scales.size():
+			get_viewport().scaling_3d_scale = scales[i]
+			if fmod(_demo_t, 4.0) > 3.8 and fmod(_demo_t, 4.0) - delta <= 3.8:
+				print("[perf] scale=%.2f fps=%d draws=%d" % [scales[i], Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+		return
+	if "--demo=perf" in Game.args():   # draw calls / objects at a few spots (phone budget)
+		var spots := [Vector3(0, 1, 22), Vector3(0, 1, -30), Vector3(-200, 1, -150), Vector3(120, 1, 60), Vector3(80, 1, -40)]
+		var i := int(_demo_t / 2.0)
+		if i < spots.size():
+			player.global_position = spots[i]
+			player.reset_physics_interpolation()
+			if fmod(_demo_t, 2.0) > 1.8 and fmod(_demo_t, 2.0) - delta <= 1.8:
+				print("[perf] spot=%d draws=%d objects=%d prims=%d fps=%d" % [i, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), Engine.get_frames_per_second()])
+		return
+	if "--demo=chase" in Game.args():   # 2 stars in a car: flee 8 s, then stop and get boxed in
+		if _demo_step == 0 and _demo_t > 0.5:
+			car = cars[1]
+			car.global_position = Vector3(-280, 0.6, _road_coord(3) - 2.6)
+			car.rotation = Vector3(0, -PI / 2, 0)
+			car.reset_physics_interpolation()
+			player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+			_enter_car()
+			street.heat = 2.0
+			_demo_step = 1
+		if _demo_step == 1:
+			controls.move = Vector2(0, -1) if _demo_t < 8.0 else Vector2.ZERO
+			if fmod(_demo_t, 1.0) < delta:
+				var ds := street.cop_cars.map(func(cc): return int(cc["car"].global_position.distance_to(car.global_position)))
+				print("[chase] t=%.0f speed=%.0f copcars=%s bust=%.2f jail=%.0f heat=%.1f" % [_demo_t, car.speed, ds, street.bust, street.jail_t, street.heat])
+		return
+	if "--demo=pack" in Game.args():   # play the built-in story pack start to finish
+		if _demo_step == 0 and _demo_t > 0.5:
+			_demo_step = 1
+			controls.big_map = true
+		if _demo_step == 1 and _demo_t > 1.5:
+			controls.big_map = false
+			_on_button("story_0")
+			_demo_step = 2
+		if _demo_step == 2 and story.running():
+			var st: Dictionary = story.pack["missions"][story.mission]["steps"][story.step]
+			if fmod(_demo_t, 1.0) < delta:
+				print("[pack] t=%.0f mission=%d step=%d do=%s money=%d" % [_demo_t, story.mission, story.step, st.get("do"), money])
+			match st.get("do"):
+				"goto":
+					var p: Vector3 = story.place(st)
+					var who: Node3D = car if driving else player
+					who.global_position = p + Vector3(0, 0.6, 0)
+					who.reset_physics_interpolation()
+				"drive":
+					car = cars[1]
+					player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+					_enter_car()
+				"fight":
+					if driving:
+						_exit_car()
+					var g: Dictionary = street.gangs[story.gang_index(st["gang"])]
+					for m in g["members"]:
+						if m["state"] != "down":
+							street._damage(g, m, 9.0, Vector3.ZERO)
+		elif _demo_step == 2 and not story.running() and _demo_t > 3.0:
+			print("[pack] done money=%d progress=%s" % [money, Game.story_progress])
+			_demo_step = 3
+		return
+	if "--demo=street" in Game.args():   # showroom, adda, thana, party, big map, then a gang fight → police → lockup
+		var views := [[Vector3(120, 7, 66), Vector3(120, 2, 36)], [Vector3(-188, 6, -146), Vector3(-200, 1, -162)],
+			[Vector3(-108, 7, 104), Vector3(-118, 3, 80)], [Vector3(36, 8, 16), Vector3(36, 1, -7)]]
+		var vi := int(_demo_t)
+		if vi < views.size():
+			if _demo_cam == null:
+				_demo_cam = Camera3D.new()
+				_demo_cam.fov = 70
+				add_child(_demo_cam)
+				_demo_cam.current = true
+			_demo_cam.global_position = views[vi][0]
+			_demo_cam.look_at(views[vi][1])
+			if vi == 3:
+				palace.tick(delta, Vector3(36, 0, -5))
+			return
+		if _demo_cam:
+			_demo_cam.queue_free()
+			_demo_cam = null
+			rig.cam.current = true
+			controls.big_map = true
+			controls.waypoint = StreetScript.block_pos(StreetScript.DEALER_BLOCK)
+			controls.has_wp = true
+			_set_waypoint()
+		if _demo_t > 5.0 and _demo_step == 0:
+			controls.big_map = false
+			_demo_step = 1
+			var boss: Vector3 = street.gangs[0]["members"][0]["home"]
+			player.global_position = boss + Vector3(0, 0.6, 1.3)
+			player.model.rotation.y = 0.0
+			player.reset_physics_interpolation()
+		if _demo_step == 1:
+			if _demo_t < 9.0 and fmod(_demo_t, 0.4) < delta:
+				var tgt: Vector3 = street.gangs[0]["members"][0]["node"].position - player.global_position
+				player.model.rotation.y = atan2(-tgt.x, -tgt.z)
+				_on_button("punch")
+			if fmod(_demo_t, 1.0) < delta:
+				print("[street] t=%.0f heat=%.2f hp=%.2f cops=%d bust=%.2f jail=%.1f hostile=%s down=%d" % [_demo_t, street.heat, player.health, street.cops.size(), street.bust, street.jail_t, street.gangs[0]["hostile"], street.gangs[0]["members"].filter(func(m): return m["state"] == "down").size()])
+		return
+	if "--demo=palace" in Game.args():   # camera tour of Singh Niwas, one shot per second
+		var shots := [
+			[Vector3(0, 2.5, 18), Vector3(0, 3, -18)],           # player eye: inside the gate, looking at the door
+			[Vector3(6, 2.5, -8), Vector3(0, 3, -18)],           # walking up to the door
+			[Vector3(0, 6, 40), Vector3(0, 8, -30)],            # from the street, through the gate
+			[Vector3(0, 4, -20), Vector3(0, 3, -50)],           # grand hall to the throne
+			[Vector3(-14, 3, -20), Vector3(-38, 1.5, -26)],     # living room
+			[Vector3(-14, 3, -33), Vector3(-30, 1, -37)],       # dining
+			[Vector3(14, 3, -20), Vector3(36, 1, -27)],         # game room + bar
+			[Vector3(16, 3, -32), Vector3(39, 2.5, -36)],       # aquarium
+			[Vector3(-16, 10.5, -20), Vector3(-32, 7.5, -37)],  # master bedroom
+			[Vector3(16, 10.5, -32), Vector3(26, 8, -45)],      # khazana
+			[Vector3(-5, 22, -5), Vector3(20, 13, -35)],        # roof: pool + helipad
+		]
+		var idx := int(_demo_t)
+		if idx < shots.size():
+			if _demo_cam == null:
+				_demo_cam = Camera3D.new()
+				_demo_cam.fov = 75
+				add_child(_demo_cam)
+				_demo_cam.current = true
+				palace.lights.visible = true
+			_demo_cam.global_position = shots[idx][0]
+			_demo_cam.look_at(shots[idx][1])
+		return
+	if "--demo=tower" in Game.args() and _demo_step == 0 and _demo_t > 0.3:   # skyline shot
+		car.global_position = Vector3(_road_coord(1), 0.6, 60)
+		car.rotation = Vector3.ZERO
+		car.reset_physics_interpolation()
+		player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+		_enter_car()
+		var cam := Camera3D.new()
+		cam.far = 900
+		add_child(cam)
+		cam.global_position = Vector3(-20, 6, 140) if not "--night" in Game.args() else Vector3(26, 4, 70)
+		cam.look_at(Vector3(80, 110, -80) if not "--night" in Game.args() else Vector3(20, 2, 0))
+		if "--street" in Game.args():
+			cam.global_position = Vector3(15, 3, 75)
+			cam.look_at(Vector3(20, 4, 20))
+		if "--night" in Game.args():
+			_set_night(true)
+		if "--bb" in Game.args():   # face-on view of the nearest rooftop billboard
+			var bb: Node3D = get_tree().get_nodes_in_group("ad_slot")[3]
+			var f := bb.global_transform.basis.z
+			cam.global_position = bb.global_position + f * 22.0 + Vector3(0, 6, 0)
+			cam.look_at(bb.global_position + Vector3(0, 4, 0))
+		cam.current = true
+		_demo_step = 1
+	if "--demo=tower" in Game.args():
+		return
+	if "--demo=drive" in Game.args():   # nitro burst, then a long drift
+		if _demo_step == 0 and _demo_t > 0.5:
+			car = cars[1]
+			car.global_position = Vector3(-280, 0.6, _road_coord(3) - 2.6)
+			car.rotation = Vector3(0, -PI / 2, 0)
+			car.reset_physics_interpolation()
+			player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+			_enter_car()
+			_demo_step = 1
+		if _demo_step == 1:
+			controls.held.clear()
+			controls.move = Vector2(0, -1)
+			if _demo_t < 3.5:
+				controls.held["nitro"] = 0
+			elif _demo_t < 6.0:
+				controls.held["drift"] = 0
+				controls.move = Vector2(0.9, -1)
+			if int(_demo_t * 4) % 4 == 0:
+				print("[drive] t=%.1f speed=%.1f nitro=%.2f drift=%s" % [_demo_t, car.speed, car.nitro, car.drifting])
+		return
+	if "--demo=crash" in Game.args():   # ram a traffic car; traffic queues behind it
+		if _demo_step == 0 and _demo_t > 0.5:
+			car = cars[1]
+			car.global_position = Vector3(-150, 0.6, _road_coord(-3) - 2.6)
+			car.rotation = Vector3(0, -PI / 2, 0)
+			car.reset_physics_interpolation()
+			player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+			_enter_car()
+			car.speed = 30.0
+			var t := CharacterBody3D.new()   # target car parked in our lane, plus one behind us that must brake
+			t.set_script(CarScript)
+			t.kind = "traffic_sedan"
+			t.ai = true
+			t.position = Vector3(-110, 0.3, _road_coord(-3) - 2.6)
+			t.rotation.y = -PI / 2
+			add_child(t)
+			_demo_step = 1
+		if _demo_step == 1:
+			controls.move = Vector2(0, -1) if _demo_t < 2.4 else Vector2.ZERO
+		return
+	if "--demo=ramp" in Game.args():   # supercar at full speed over ramp 1 (road -1, x=40)
+		if _demo_step == 0 and _demo_t > 0.5:
+			car = cars[1] if cars.size() > 1 else car
+			car.global_position = Vector3(110, 0.6, _road_coord(-1))
+			car.rotation = Vector3(0, PI / 2, 0)
+			car.reset_physics_interpolation()
+			player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
+			_enter_car()
+			car.speed = 40.0
+			_demo_step = 1
+		if _demo_step == 1:
+			controls.move = Vector2(0, -1)
+			if not car.is_on_floor() and car.global_position.y > 1.0:
+				print("[ramp] air y=%.2f x=%.1f" % [car.global_position.y, car.global_position.x])
+		return
+	var steps := [
+		[1.0, func(): player.global_position = car.global_position + Vector3(0, 0.5, 2.5); _enter_car()],
+		[1.5, func(): car.speed = 14.0],
+		[3.5, func(): car.speed = 0.0; _exit_car()],
+		[6.0, func(): stage = 4; player.global_position = RANA_POS + Vector3(0, 0.5, 3.0); player.reset_physics_interpolation()],
+		[7.0, func(): _talk("rana")],
+	]
+	if _demo_step < steps.size() and _demo_t >= steps[_demo_step][0]:
+		print("[freeroam] demo step %d at frame %d" % [_demo_step, Engine.get_frames_drawn()])
+		steps[_demo_step][1].call()
+		_demo_step += 1
+
+
+## City traffic: CC0 cars cruising the left-hand lane (India) of each road, looping at the edge.
+func _spawn_traffic() -> void:
+	var kinds := ["traffic_sedan", "traffic_taxi", "traffic_hatch", "traffic_suv", "traffic_sedan", "traffic_taxi",
+		"traffic_lux", "traffic_van", "traffic_pickup", "traffic_delivery", "traffic_police", "traffic_ambulance",
+		"traffic_sedan", "traffic_garbage", "traffic_taxi", "traffic_fire"]
+	for i in 32:
+		var t := CharacterBody3D.new()
+		t.set_script(CarScript)
+		t.kind = kinds[i % kinds.size()]
+		t.ai = true
+		var road := _road_coord(rng.randi_range(-HALF_BLOCKS - 1, HALF_BLOCKS))
+		while absf(road) < 30.0:   # roads ±20 are cut by the Singh Niwas estate
+			road = _road_coord(rng.randi_range(-HALF_BLOCKS - 1, HALF_BLOCKS))
+		var along := rng.randf_range(-BLOCK * HALF_BLOCKS, BLOCK * HALF_BLOCKS)
+		t.wrap = BLOCK * (HALF_BLOCKS + 1)
+		var dir := 1.0 if rng.randf() < 0.5 else -1.0
+		if i % 2 == 0:   # along X
+			t.position = Vector3(along, 0.3, road - 2.6 * dir)   # India: keep left
+			t.rotation.y = -PI / 2 * dir
+		else:            # along Z
+			t.position = Vector3(road - 2.6 * dir, 0.3, along)
+			t.rotation.y = 0.0 if dir > 0 else PI
+		add_child(t)
+
+
+# ---------------------------------------------------------------- Act 1 story (docs/STORY_MODE.md, Rana alive)
+# wapsi (M1) → vikrant "Garage Ka Raja" + rana "Sheher Ka Daura" (any order) → raat "Raat Ki Meeting" (play as
+# Vikrant, night, docks) → faisla "Baap Ka Faisla" (Rana's birthday, DAHAAD contest) → fight chapter.
+
+const DOCKS_POS := Vector3(-BLOCK * (HALF_BLOCKS + 0.5), 0, -100)   # outer road, west edge
+
+
+func _story_done(id: String) -> void:
+	if not Game.roam_done.has(id):
+		Game.roam_done.append(id)
+		Game.save_game()
+
+
+func _party_ready() -> bool:
+	return Game.roam_done.has("raat") and not Game.roam_done.has("faisla")
+
+
+func _next_hint() -> String:
+	var d: Array = Game.roam_done
+	if not (d.has("vikrant") and d.has("rana")):
+		return "Talk to Rana Singh and Vikrant (!)"
+	if not d.has("raat"):
+		return "Wait for nightfall..."
+	if not d.has("faisla"):
+		return "Rana Singh's birthday: talk to him (!)"
+	return "Explore, splash cash, rule the city"
+
+
+## Queue spoken lines over NPC heads ("player" = over the player). Calls `done` when the last one ends.
+func _queue_lines(lines: Array, done := Callable()) -> void:
+	_lines = lines.duplicate()
+	_line_t = 0.0
+	_lines_done = done
+
+
+func _update_lines(delta: float) -> void:
+	if _lines.is_empty():
+		return
+	_line_t -= delta
+	if _line_t > 0.0:
+		return
+	var l: Array = _lines.pop_front()
+	if l[0] == "end":
+		var cb := _lines_done
+		_lines_done = Callable()
+		if cb.is_valid():
+			cb.call()
+		return
+	if npcs.has(l[0]):
+		_say(l[0], l[1], l[2])
+	controls.subtitle(l[3], l[1], l[2])
+	_line_t = l[2]
+	if l.size() > 4:   # voice: hold the line at least as long as the clip
+		_line_t = maxf(l[2], Audio.voice(l[4]) - 0.5)   # clips end in ~1 s of echo tail
+	if _lines.is_empty():
+		_lines.append(["end"])
+
+
+func _update_story(delta: float) -> void:
+	if fam == "" and stage >= 4 and not driving and Game.roam_done.has("vikrant") and Game.roam_done.has("rana") and not Game.roam_done.has("raat"):
+		_start_raat()
+	match fam:
+		"raat":
+			checkpoint.rotate_y(delta * 1.5)
+			var me: Node3D = car if driving else player
+			if me.global_position.distance_to(DOCKS_POS) < 10.0 and _lines.is_empty():
+				fam = "raat_talk"
+				controls.mission_obj = "..."
+				_queue_lines([
+					["karan", "Come, Vikrant. The goods are ready... just give the word.", 4.0, "KARAN", "raat_k1"],
+					["vik_me", "Not yet. Let Papa decide first. Then we'll see whose crown it is.", 4.5, "VIKRANT", "raat_v1"],
+					["karan", "And Sheru? What if he gets in the way?", 3.5, "KARAN", "raat_k2"],
+					["vik_me", "Sheru is my brother. Stay away from him, Karan. Understood?", 4.0, "VIKRANT", "raat_v2"],
+					["karan", "(smiling) Brother... haha. Let's see how long that lasts.", 4.0, "KARAN", "raat_k3"],
+				], _end_raat)
+		"contest":
+			_contest_t -= delta
+			controls.mission_obj = "Press ROAR!   You %d  —  Vikrant %d   (%d)" % [_contest_me, _contest_vik, ceili(_contest_t)]
+			if randf() < delta * 2.6:
+				_contest_vik += 1
+			if _contest_t <= 0.0:
+				_end_contest()
+
+
+# ---- M4: Raat Ki Meeting (play as Vikrant)
+
+func _start_raat() -> void:
+	fam = "raat"
+	_set_night(true)
+	game_minutes = 23.0 * 60.0
+	player.set_model("tiger")
+	controls.hero_kind = "tiger"
+	controls.hero_name = "VIKRANT SINGH"
+	vik_node.visible = false
+	for gd in guards:
+		gd["node"].visible = false
+	player.global_position = VIKRANT_POS + Vector3(0, 0.5, 6)
+	player.reset_physics_interpolation()
+	npcs["vik_me"] = {"pos": Vector3.ZERO, "speech": _speech_on(player), "mark": Label3D.new()}
+	# Karan + two hyenas wait at the docks
+	for i in 3:
+		var g := Beast.glb("karan" if i == 0 else "hyena")
+		g.position = DOCKS_POS + Vector3(-3 + i * 3, 0, -2 if i == 0 else -4)
+		g.rotation.y = 0.0
+		add_child(g)
+		Beast.anim(g).play("stand" if i == 0 else "idle")
+		_story_nodes.append(g)
+	var sp := _npc("karan", DOCKS_POS + Vector3(-3, 0, -2))
+	_story_nodes.append(sp)
+	controls.show_mission("MISSION 4  •  VIKRANT", "RAAT KI MEETING", "Reach the docks in the dark of night")
+	controls.notify("YOU ARE NOW VIKRANT", 3.0)
+	_place_checkpoint_at(DOCKS_POS)
+
+
+func _speech_on(n: Node3D) -> Label3D:
+	var sp := Label3D.new()
+	sp.font_size = 44
+	sp.outline_size = 10
+	sp.width = 900.0
+	sp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sp.position = Vector3(0, 3.6, 0)
+	n.add_child(sp)
+	return sp
+
+
+func _place_checkpoint_at(pos: Vector3) -> void:
+	if checkpoint:
+		checkpoint.queue_free()
+	checkpoint = Node3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 3.4
+	ring.outer_radius = 3.9
+	Beast.part(checkpoint, ring, Color(1, 0.8, 0.25), Vector3(0, 4, 0), Vector3.ONE, Vector3(PI / 2, 0, 0), 0.2, 1.0)
+	add_child(checkpoint)
+	checkpoint.position = pos
+	_update_map_npcs()
+
+
+func _end_raat() -> void:
+	(npcs["vik_me"]["speech"] as Label3D).queue_free()
+	npcs.erase("vik_me")
+	npcs["karan"]["mark"].queue_free()
+	npcs.erase("karan")
+	for n in _story_nodes:
+		n.queue_free()
+	_story_nodes.clear()
+	if checkpoint:
+		checkpoint.queue_free()
+		checkpoint = null
+	_set_night(false)
+	game_minutes = 8.0 * 60.0
+	player.set_model("lion")
+	controls.hero_kind = "lion"
+	controls.hero_name = "SHERU SINGH"
+	vik_node.visible = true
+	player.global_position = Vector3(0, 0.5, 9)
+	player.reset_physics_interpolation()
+	car = cars[0]
+	_guards_step_out()
+	fam = ""
+	_story_done("raat")
+	controls.notify("Next morning... Singh Mansion", 3.0)
+	controls.show_mission("FREE ROAM", "ROYAL HEIGHTS", _next_hint())
+	_update_map_npcs()
+
+
+func _set_night(on: bool) -> void:
+	_sun.light_energy = 0.12 if on else 1.3
+	_sun.light_color = Color(0.55, 0.65, 1.0) if on else Color(1.0, 0.9, 0.75)
+	_sky.sky_top_color = Color(0.02, 0.03, 0.08) if on else Color(0.35, 0.55, 0.85)
+	_sky.sky_horizon_color = Color(0.1, 0.08, 0.15) if on else Color(0.95, 0.78, 0.6)
+	_sky.ground_horizon_color = _sky.sky_horizon_color
+	_env.ambient_light_energy = 0.35 if on else 0.9
+	_env.fog_light_color = Color(0.08, 0.08, 0.14) if on else Color(0.95, 0.8, 0.65)
+	if _bulb_mat:
+		_bulb_mat.emission_energy_multiplier = 5.0 if on else 0.0
+	for n in _night_only:
+		n.visible = on
+
+
+## Golden-hour look for story moments (Zara's pier sunset): warm low sun, pink-gold sky.
+func _set_sunset() -> void:
+	_set_night(false)
+	_sun.light_energy = 0.95
+	_sun.light_color = Color(1.0, 0.62, 0.35)
+	_sky.sky_top_color = Color(0.32, 0.3, 0.6)
+	_sky.sky_horizon_color = Color(1.0, 0.55, 0.4)
+	_sky.ground_horizon_color = _sky.sky_horizon_color
+	_env.fog_light_color = Color(1.0, 0.6, 0.45)
+	_env.ambient_light_energy = 0.75
+
+
+# ---- M5: Baap Ka Faisla (Rana's birthday, DAHAAD contest)
+
+func _start_party() -> void:
+	fam = "party"
+	game_minutes = 19.0 * 60.0
+	controls.show_mission("MISSION 5", "BAAP KA FAISLA", "Rana Singh's birthday")
+	var banner := Label3D.new()
+	banner.text = "JANAMDIN MUBARAK, BADE SARKAR"
+	banner.font_size = 150
+	banner.outline_size = 22
+	banner.modulate = Color(1, 0.8, 0.25)
+	banner.position = Vector3(0, 17.0, -17.0)
+	add_child(banner)
+	_story_nodes.append(banner)
+	MoneyStorm.spawn(self, Vector3(0, 0, 6))   # confetti of notes, Singh style
+	_queue_lines([
+		["rana", "Today is my birthday... and today a decision will be made.", 4.0, "BADE SARKAR", "party_r1"],
+		["rana", "The next head of Singh Mansion will be the one with the mightiest roar.", 4.5, "BADE SARKAR", "party_r2"],
+		["vikrant", "Shall we, little brother? Let's see whose roar is stronger.", 4.0, "VIKRANT", "party_v1"],
+	], _start_contest)
+
+
+func _start_contest() -> void:
+	fam = "contest"
+	_contest_t = 6.0
+	_contest_me = 0
+	_contest_vik = 0
+	controls.notify("ROAR CONTEST!  Tap the ROAR button fast!", 2.0)
+
+
+func _contest_tap() -> void:
+	_contest_me += 1
+	Audio.sfx("roar_small", -4.0, 0.15)
+	rig.shake = 0.12
+
+
+func _end_contest() -> void:
+	fam = "party"
+	var won := _contest_me > _contest_vik
+	var lines := [
+		["rana", ("The crown goes to the worthy... today my lion won." if won else "Vikrant's roar was mighty... but a crown takes more than a roar."), 5.0, "BADE SARKAR", "party_rwin" if won else "party_rlose"],
+		["vikrant", ("...Congratulations, brother." if won else "See, little brother? Keep learning."), 3.5, "VIKRANT", "party_vwin" if won else "party_vlose"],
+		["vikrant", "(softly, from behind) \"Now take what is yours, Vikrant.\"", 5.0, "MEERA DEVI", "party_meera"],
+	]
+	_queue_lines(lines, _end_act1)
+
+
+func _end_act1() -> void:
+	for n in _story_nodes:
+		n.queue_free()
+	_story_nodes.clear()
+	_story_done("faisla")
+	fam = ""
+	money += 50000000
+	controls.notify("ACT 1 KHATAM  +₹5 Cr", 4.0)
+	Audio.announce("ann_passed")
+	# Open world never ends: the fight chapter lives in the menu (FIGHT MODE), the city keeps going.
+	controls.show_mission("ACT 1 KHATAM", "OPEN WORLD", "The city is yours  •  FIGHT MODE in the menu")
+
+
+## `--auto --demo=story`: jump to Act 1 missions 4-5 (night docks as Vikrant, then the birthday contest).
+func _demo_story() -> void:
+	var steps := [
+		[0.5, func(): Game.roam_done = ["wapsi", "vikrant", "rana"]; stage = 4],
+		[3.0, func(): player.global_position = DOCKS_POS + Vector3(0, 0.5, 14); player.reset_physics_interpolation()],
+		[4.0, func(): player.global_position = DOCKS_POS + Vector3(0, 0.5, 6); player.reset_physics_interpolation()],
+		[27.0, func(): player.global_position = RANA_POS + Vector3(0, 0.5, 3); player.reset_physics_interpolation()],
+		[28.0, func(): _talk("rana")],
+	]
+	if _demo_step < steps.size() and _demo_t >= steps[_demo_step][0]:
+		print("[freeroam] story step %d frame %d fam=%s" % [_demo_step, Engine.get_frames_drawn(), fam])
+		steps[_demo_step][1].call()
+		_demo_step += 1
+	if fam == "contest" and randf() < 0.5:
+		_contest_tap()

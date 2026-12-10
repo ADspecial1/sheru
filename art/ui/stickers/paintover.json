@@ -1,0 +1,98 @@
+[
+ {
+  "p": "polished stylized 3D animated film character portrait, a powerful majestic white lion man, flowing white mane, gold aviator sunglasses, white suit, heavy gold chains, head and shoulders, expressive face, soft fur detail, cinematic rim lighting, warm gold glow, rich colour grading, high detail, game character art, plain dark background",
+  "init": "art/ui/stickers/src/sheru.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/stickers/paint",
+  "name": "sheru"
+ },
+ {
+  "p": "polished stylized 3D animated film character portrait, a menacing orange tiger man with bold black stripes, white muzzle, amber eyes, scar over his left eye, black suit, deep red shirt, head and shoulders, expressive face, soft fur detail, cinematic rim lighting, warm gold glow, rich colour grading, high detail, game character art, plain dark background",
+  "init": "art/ui/stickers/src/vikrant.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/stickers/paint",
+  "name": "vikrant"
+ },
+ {
+  "p": "polished stylized 3D animated film character portrait, a sly cunning spotted hyena man, long dark muzzle, big round ears, dark spiky mohawk, brown leather jacket, red pocket square, head and shoulders, expressive face, soft fur detail, cinematic rim lighting, warm gold glow, rich colour grading, high detail, game character art, plain dark background",
+  "init": "art/ui/stickers/src/karan.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/stickers/paint",
+  "name": "karan"
+ },
+ {
+  "p": "polished stylized 3D animated film character portrait, a dignified old tawny lion man, silver grey mane, wise stern eyes, ivory suit, gold chains, fatherly king, head and shoulders, expressive face, soft fur detail, cinematic rim lighting, warm gold glow, rich colour grading, high detail, game character art, plain dark background",
+  "init": "art/ui/stickers/src/rana.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/stickers/paint",
+  "name": "rana"
+ },
+ {
+  "p": "polished stylized 3D animated film character portrait, a scrappy spotted hyena street thug, dark muzzle, big round ears, dark mohawk, olive green jacket, head and shoulders, expressive face, soft fur detail, cinematic rim lighting, warm gold glow, rich colour grading, high detail, game character art, plain dark background",
+  "init": "art/ui/stickers/src/hyena.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/stickers/paint",
+  "name": "hyena"
+ },
+ {
+  "p": "polished stylized 3D animated film character portrait, a sneaky red-tan jackal thief man, narrow snout, tall pointed ears, maroon jacket, white shirt, head and shoulders, expressive face, soft fur detail, cinematic rim lighting, warm gold glow, rich colour grading, high detail, game character art, plain dark background",
+  "init": "art/ui/stickers/src/jackal.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/stickers/paint",
+  "name": "jackal"
+ },
+ {
+  "p": "polished stylized 3D animated film character portrait, a huge grey rhino bouncer man, thick hide, big curved horn, small ears, navy suit, orange accents, head and shoulders, expressive face, soft fur detail, cinematic rim lighting, warm gold glow, rich colour grading, high detail, game character art, plain dark background",
+  "init": "art/ui/stickers/src/rhino.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/stickers/paint",
+  "name": "rhino"
+ },
+ {
+  "p": "polished stylized 3D animated film character portrait, a sleek golden leopard elite guard man, dark spots, cool stare, black suit, gold accents, head and shoulders, expressive face, soft fur detail, cinematic rim lighting, warm gold glow, rich colour grading, high detail, game character art, plain dark background",
+  "init": "art/ui/stickers/src/leopard.png",
+  "W": 1024,
+  "H": 1024,
+  "denoise": 0.45,
+  "steps": 8,
+  "seed": 1234,
+  "n": 1,
+  "o": "art/ui/stickers/paint",
+  "name": "leopard"
+ }
+]
