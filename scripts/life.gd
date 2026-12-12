@@ -21,13 +21,17 @@ const BUSINESSES := {
 ## The rich list: [name, net worth]. Original characters.
 const TYCOONS := [["CHHOTA SETH", 5000000], ["LOMDI LAL", 20000000], ["BHALU BUILDER", 60000000],
 	["DUBEY SETH", 150000000], ["GAINDA GROUP", 400000000], ["KARAN KAPOOR", 900000000],
-	["TAAJ GROUP", 2000000000], ["VIKRANT SINGH", 5000000000], ["BADE SARKAR", 12000000000], ["SAMUNDAR SAMRAT", 30000000000]]
+	["TAAJ GROUP", 2000000000], ["VIKRANT SINGH", 5000000000], ["BADE SARKAR", 12000000000], ["SAMUNDAR SAMRAT", 30000000000],
+	["NAAGRAJ", 80000000000], ["BHALU SARDAR", 250000000000]]   # G10 rivals: Shapua's snake, then the bear (₹25,000 Cr, #1)
 
 var fr
 var offline_earned := 0
 var _save_t := 0.0
 var _income_t := 0.0
 var _rank := -1
+## Testing only: launch with `-- --rich` for endless money (not saved). Never on by default.
+var RICH: bool = "--rich" in Game.args()
+const RICH_CASH := 1000000000000   # ₹1 lakh crore
 
 
 func setup(freeroam) -> void:
@@ -35,6 +39,8 @@ func setup(freeroam) -> void:
 	if Game.cash < 0:   # first run of the money game
 		Game.cash = START_CASH if Game.roam_done.is_empty() and Game.garage.is_empty() else 20000000
 	fr.money = Game.cash
+	if RICH:
+		fr.money = RICH_CASH
 	# offline business income since the last session
 	var now := Time.get_unix_time_from_system()
 	if Game.last_seen > 0 and income_per_min() > 0:
@@ -121,7 +127,9 @@ func _process(delta: float) -> void:
 	if _save_t >= 5.0:
 		_save_t = 0.0
 		Game.last_seen = Time.get_unix_time_from_system()
-		if int(fr.money) != Game.cash:
+		if RICH:   # test money: topped up, never saved (Game.cash keeps the real balance)
+			fr.money = maxi(int(fr.money), RICH_CASH)
+		elif int(fr.money) != Game.cash:
 			Game.cash = int(fr.money)
 			Game.save_game()
 		var r := rank()

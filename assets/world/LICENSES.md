@@ -79,6 +79,29 @@
 - `tex/sand.jpg` — "Sand 03" by Charlotte Baglioni, https://polyhaven.com/a/sand_03 (CC0)
 - `tex/grass.jpg` — "Leafy Grass" by Charlotte Baglioni, https://polyhaven.com/a/leafy_grass (CC0)
 - `tex/carbon.png` — generated in-house (twill pattern, PIL)
+- `tex/plaster.jpg` — "Plastered Wall 04", https://polyhaven.com/a/plastered_wall_04 (CC0, diffuse 1k)
+- `tex/concrete.jpg` — "Concrete Wall 008", https://polyhaven.com/a/concrete_wall_008 (CC0, diffuse 1k)
+- `tex/brick.jpg` — "Red Brick 03", https://polyhaven.com/a/red_brick_03 (CC0, diffuse 1k)
+- `tex/planks.jpg` — "Brown Planks 03", https://polyhaven.com/a/brown_planks_03 (CC0, diffuse 1k)
+- `tex/tin.jpg` — "Corrugated Iron", https://polyhaven.com/a/corrugated_iron (CC0, diffuse 1k)
 
 ## Cars (Kenney Car Kit 3.1, CC0)
 - `cars/traffic_*.glb`, `cars/k_*.glb` — Kenney "Car Kit" 3.1 (www.kenney.nl), CC0 1.0, from https://opengameart.org/content/car-kit (licence file in art/world_src/kenney_cars/License.txt). Re-oriented, scaled, wheels renamed by tools/import_kenney_cars.py.
+
+## Skies (assets/world/sky) — CC0 1.0, Poly Haven
+
+| file | source |
+|---|---|
+| day.hdr | Kloofendal 48d Partly Cloudy (Pure Sky), Greg Zaal — https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky |
+| sunset.hdr | Qwantani Sunset (Pure Sky) — https://polyhaven.com/a/qwantani_sunset_puresky |
+| night.hdr | Qwantani Night (Pure Sky) — https://polyhaven.com/a/qwantani_night_puresky |
+
+## SINGH NIWAS exterior kit (assets/world/mahal) — our own, built by tools/make_mahal.py
+
+## Terrain + nature (W2)
+
+| file | source |
+|---|---|
+| tex/rock.jpg | Aerial Rocks 02 (diffuse 1k), Poly Haven, CC0 — https://polyhaven.com/a/aerial_rocks_02 |
+| terrain/height.f32, nature/flora.bin | our own bake: tools/bake_terrain.py |
+| nature/*.glb | our own trees/rocks/garden pieces: tools/make_nature.py |

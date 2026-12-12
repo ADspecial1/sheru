@@ -73,17 +73,19 @@ func _card(r: Rect2, i: int, highlight := false) -> Rect2:   # slide-up entrance
 
 func _draw_jobs(a: Rect2) -> void:
 	var ids := JobsScript.JOBS.keys()
-	var cw := (a.size.x - 3 * 16) / 4.0
+	var n := ids.size()
+	var cw := (a.size.x - (n - 1) * 12) / float(n)
+	var ts := 34 if n <= 4 else 27
 	for i in ids.size():
 		var id: String = ids[i]
 		var j: Array = JobsScript.JOBS[id]
 		var running: bool = jobs.job == id
-		var r := _card(Rect2(a.position.x + i * (cw + 16), a.position.y, cw, a.size.y * 0.8), i, running)
+		var r := _card(Rect2(a.position.x + i * (cw + 12), a.position.y, cw, a.size.y * 0.8), i, running)
 		draw_circle(r.position + Vector2(cw / 2, 80), 46, Color(1, 1, 1, 0.06))
-		UIKit.icon(self, ICONS[id], r.position + Vector2(cw / 2, 80), 56, UIKit.GOLD)
-		UIKit.text(self, UIKit.bold(), r.position + Vector2(0, 170), j[0], 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, cw)
-		UIKit.paragraph(self, UIKit.ui(), r.position + Vector2(16, 200), j[1], 24, Color(1, 1, 1, 0.7), cw - 32)
-		UIKit.text(self, UIKit.bold(), r.position + Vector2(0, r.size.y - 110), j[2], 30, Color(0.5, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		UIKit.icon(self, ICONS.get(id, "\ue52f"), r.position + Vector2(cw / 2, 80), 56, UIKit.GOLD)
+		UIKit.text(self, UIKit.bold(), r.position + Vector2(0, 170), j[0], ts, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, cw)
+		UIKit.paragraph(self, UIKit.ui(), r.position + Vector2(16, 200), j[1], 24 if n <= 4 else 21, Color(1, 1, 1, 0.7), cw - 32)
+		UIKit.text(self, UIKit.bold(), r.position + Vector2(0, r.size.y - 110), j[2], 30 if n <= 4 else 24, Color(0.5, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, cw)
 		var br := Rect2(r.position.x + 14, r.end.y - 78, cw - 28, 62)
 		UIKit.rect_button(self, br, "QUIT" if running else "START", not running)
 		_btns[("cancel_" if running else "job_") + id] = br

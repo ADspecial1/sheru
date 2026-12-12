@@ -18,6 +18,9 @@ const ROOF := 13.4   # roof walking height
 const CREAM := Color(0.97, 0.93, 0.84)
 const GOLD := Color(1, 0.78, 0.28)
 const MARBLE := Color(0.86, 0.82, 0.76)
+const WOOD := Color(0.3, 0.14, 0.06)
+const SILK := Color(0.5, 0.04, 0.08)   # curtains
+const FOUNTAIN := Vector3(0, 0, -2)   # W1: three-tier fountain, the drive loops round it
 const LIFTS := [Vector3(-37, 0, -21), Vector3(37, 0, -21)]
 
 var fr   # freeroam node (uses its _static_box / _mm helpers)
@@ -29,6 +32,8 @@ var _dancers: Array = []  # AnimationPlayers
 var _disco: Array = []
 var _party_t := 0.0
 var _cache := {}
+var _glass: Array = []    # W1 kit window glass: glows warm gold at night
+var _night_lights: Node3D # facade uplights, night only
 
 
 func build(freeroam: Node3D) -> void:
@@ -48,6 +53,8 @@ func build(freeroam: Node3D) -> void:
 	_roof()
 	_lifts()
 	_entrance()
+	_fountain()
+	_statues()
 	_pool_party()
 
 
@@ -72,11 +79,72 @@ func box(pos: Vector3, size: Vector3, col: Color, solid := true, rough := 0.8, m
 
 
 ## Wall from a to b (on the XZ plane) with optional door gaps [[centre_along, width], ...] up to `door_h`.
-func wall(a: Vector2, b: Vector2, y0: float, h: float, gaps := [], door_h := 4.0, col := CREAM) -> void:
+## W1 kit piece (assets/world/mahal/<name>.glb) placed once.
+func kit(name: String, pos: Vector3, yaw := 0.0) -> Node3D:
+	var n: Node3D = load("res://assets/world/mahal/%s.glb" % name).instantiate()
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		_grab_glass((mi as MeshInstance3D).mesh)
+	n.position = pos
+	n.rotation.y = yaw
+	root.add_child(n)
+	return n
+
+
+func _grab_glass(m: Mesh) -> void:
+	for i in m.get_surface_count():
+		var mat := m.surface_get_material(i) as StandardMaterial3D
+		if mat and mat.resource_name == "mahal_glass" and not mat in _glass:
+			_glass.append(mat)
+
+
+## Night: windows burn warm gold, uplights wash the facade + dome (lights only exist at night).
+func set_night(on: bool) -> void:
+	for m: StandardMaterial3D in _glass:
+		m.emission = Color(1.0, 0.72, 0.35) if on else Color(0.2, 0.4, 0.8)
+		m.emission_energy_multiplier = 2.2 if on else 0.15
+	if on and _night_lights == null:
+		_night_lights = Node3D.new()
+		root.add_child(_night_lights)
+		var zf := PALACE.end.y
+		for p in [Vector3(-24, 1, zf + 8), Vector3(24, 1, zf + 8), Vector3(0, 2, zf + 9), Vector3(0, ROOF + 2, -35 + 14)]:
+			var l := OmniLight3D.new()
+			l.position = p
+			l.light_color = Color(1.0, 0.78, 0.45)
+			l.light_energy = 3.0
+			l.omni_range = 26.0
+			l.omni_attenuation = 0.6
+			_night_lights.add_child(l)
+	if _night_lights:
+		_night_lights.visible = on
+
+
+## W1 kit piece repeated: one MultiMesh (all surfaces) for every transform.
+func kit_mm(name: String, xforms: Array, vis: float) -> MultiMeshInstance3D:
+	var src: Node3D = load("res://assets/world/mahal/%s.glb" % name).instantiate()
+	var mi: MeshInstance3D = src.find_children("*", "MeshInstance3D", true, false)[0]
+	_grab_glass(mi.mesh)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mi.mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i] * mi.transform)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	if vis > 0.0:
+		mmi.visibility_range_end = vis
+	root.add_child(mmi)
+	src.free()
+	return mmi
+
+
+func wall(a: Vector2, b: Vector2, y0: float, h: float, gaps := [], door_h := 4.0, col := CREAM, side := 0) -> void:
 	var along_x := absf(a.y - b.y) < 0.01
 	var lo := minf(a.x, b.x) if along_x else minf(a.y, b.y)
 	var hi := maxf(a.x, b.x) if along_x else maxf(a.y, b.y)
 	var fixed := a.y if along_x else a.x
+	gaps = gaps.duplicate()
+	gaps.sort_custom(func(x, y): return x[0] < y[0])   # cuts must run low → high (unsorted gaps got walled over)
 	var cuts := [lo]
 	for g in gaps:
 		cuts.append(g[0] - g[1] / 2.0)
@@ -96,6 +164,59 @@ func wall(a: Vector2, b: Vector2, y0: float, h: float, gaps := [], door_h := 4.0
 			box(pos2, Vector3(g[1], lh, 0.6) if along_x else Vector3(0.6, lh, g[1]), col)
 			var fp := Vector3(g[0], y0 + door_h, fixed) if along_x else Vector3(fixed, y0 + door_h, g[0])
 			box(fp, Vector3(g[1] + 0.4, 0.3, 0.75) if along_x else Vector3(0.75, 0.3, g[1] + 0.4), GOLD, false, 0.3, 0.45)
+		_open_doors(along_x, fixed, y0, g, minf(door_h, h))
+	if side != 0:
+		trim(a, b, y0, h, gaps, side, door_h)
+
+
+## Wainscot on a wall face: dark-wood dado + gold rail (cut at doors), gold crown band under the ceiling.
+## side 1 = +normal face (+z / +x), -1 = -normal face, 2 = both.
+func trim(a: Vector2, b: Vector2, y0: float, h: float, gaps := [], side := 2, door_h := 4.0) -> void:
+	var along_x := absf(a.y - b.y) < 0.01
+	var lo := minf(a.x, b.x) if along_x else minf(a.y, b.y)
+	var hi := maxf(a.x, b.x) if along_x else maxf(a.y, b.y)
+	var fixed := a.y if along_x else a.x
+	var cuts := [lo]
+	for g in gaps:
+		cuts.append(g[0] - g[1] / 2.0 - 0.25)   # stop short of the gold door frame
+		cuts.append(g[0] + g[1] / 2.0 + 0.25)
+	cuts.append(hi)
+	cuts.sort()
+	for sd in ([-1.0, 1.0] if side == 2 else [float(side)]):
+		var off: float = sd * 0.33
+		var parts := [[WOOD, 0.55, 1.1, 0.06, 0.6, 0.0], [GOLD, 1.13, 0.07, 0.1, 0.3, 0.45]]
+		for i in range(0, cuts.size(), 2):
+			var len: float = cuts[i + 1] - cuts[i]
+			if len < 0.1:
+				continue
+			var mid: float = (cuts[i] + cuts[i + 1]) / 2.0
+			for pt in parts:
+				var pos := Vector3(mid, y0 + pt[1], fixed + off) if along_x else Vector3(fixed + off, y0 + pt[1], mid)
+				box(pos, Vector3(len, pt[2], pt[3]) if along_x else Vector3(pt[3], pt[2], len), pt[0], false, pt[4], pt[5])
+		if h > door_h + 0.6:
+			var mid2 := (lo + hi) / 2.0
+			var cp := Vector3(mid2, y0 + h - 0.2, fixed + off) if along_x else Vector3(fixed + off, y0 + h - 0.2, mid2)
+			box(cp, Vector3(hi - lo, 0.25, 0.14) if along_x else Vector3(0.14, 0.25, hi - lo), GOLD, false, 0.3, 0.45)
+
+
+## Dark-wood double doors standing open (80°) on the +normal side of a doorway; mesh only, never blocks.
+func _open_doors(along_x: bool, fixed: float, y0: float, g: Array, door_h: float) -> void:
+	var w: float = g[1] / 2.0
+	for side in [-1.0, 1.0]:
+		var a: float = side * deg_to_rad(80.0)
+		var hinge: float = g[0] + side * w
+		var off_along: float = -side * w / 2.0 * cos(a)
+		var off_n: float = absf(w / 2.0 * sin(a)) + 0.32
+		var leaf := Vector3(w - 0.05, door_h - 0.1, 0.1)
+		var knob_along: float = hinge + off_along * 1.8
+		if along_x:
+			var p := Vector3(hinge + off_along, y0 + (door_h - 0.1) / 2.0, fixed + off_n)
+			Beast.part(root, Beast.box(leaf), Color(0.3, 0.15, 0.06), p, Vector3.ONE, Vector3(0, a, 0), 0.5)
+			Beast.part(root, Beast.box(Vector3(0.08, 0.3, 0.22)), GOLD, Vector3(knob_along, y0 + 1.1, fixed + off_n * 1.8), Vector3.ONE, Vector3(0, a, 0), 0.3, 0.6)
+		else:
+			var p2 := Vector3(fixed + off_n, y0 + (door_h - 0.1) / 2.0, hinge + off_along)
+			Beast.part(root, Beast.box(Vector3(leaf.z, leaf.y, leaf.x)), Color(0.3, 0.15, 0.06), p2, Vector3.ONE, Vector3(0, a, 0), 0.5)
+			Beast.part(root, Beast.box(Vector3(0.22, 0.3, 0.08)), GOLD, Vector3(fixed + off_n * 1.8, y0 + 1.1, knob_along), Vector3.ONE, Vector3(0, a, 0), 0.3, 0.6)
 
 
 ## CC0 furniture piece scaled so its longest side is `size` metres, standing on `pos` (y = floor).
@@ -157,11 +278,15 @@ func label(text: String, pos: Vector3, size := 120, yaw := 0.0, col := GOLD) -> 
 	root.add_child(l)
 
 
-func poster(id: String, pos: Vector3, w: float, yaw := 0.0, energy := 0.6) -> void:
+func poster(id: String, pos: Vector3, w: float, yaw := 0.0, energy := 0.6, dir := "posters", aspect := 0.5) -> void:
 	var q := QuadMesh.new()
-	q.size = Vector2(w, w * 0.5)
+	q.size = Vector2(w, w * aspect)
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = load("res://assets/ui/posters/%s.png" % id)
+	m.albedo_texture = load("res://assets/ui/%s/%s.png" % [dir, id])
+	if dir == "portraits":   # stickers have alpha: paint them on a dark velvet canvas
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		var nrm := Vector3(sin(yaw), 0, cos(yaw))
+		box(pos - nrm * 0.03, Vector3(w, w, 0.04) if absf(sin(yaw)) < 0.5 else Vector3(0.04, w, w), Color(0.22, 0.03, 0.05), false, 0.9)
 	m.emission_enabled = true
 	m.emission_texture = m.albedo_texture
 	m.emission_energy_multiplier = energy
@@ -171,13 +296,13 @@ func poster(id: String, pos: Vector3, w: float, yaw := 0.0, energy := 0.6) -> vo
 	mi.position = pos
 	mi.rotation.y = yaw
 	root.add_child(mi)
-	box(pos - Vector3(sin(yaw), 0, cos(yaw)) * 0.06, Vector3(w + 0.5, w * 0.5 + 0.5, 0.1) if absf(sin(yaw)) < 0.5 else Vector3(0.1, w * 0.5 + 0.5, w + 0.5), GOLD, false, 0.3, 0.45)
+	box(pos - Vector3(sin(yaw), 0, cos(yaw)) * 0.06, Vector3(w + 0.5, w * aspect + 0.5, 0.1) if absf(sin(yaw)) < 0.5 else Vector3(0.1, w * aspect + 0.5, w + 0.5), GOLD, false, 0.3, 0.45)
 
 
 # ---------------------------------------------------------------- grounds
 func _grounds() -> void:
-	var lawn := Color(0.35, 0.62, 0.3)
-	box(Vector3(0, 0.03, (ESTATE.position.y + ESTATE.end.y) / 2), Vector3(ESTATE.size.x, 0.04, ESTATE.size.y), lawn, false)
+	# lawn: CC0 leafy-grass grain (was flat saturated green): the photo's own colour break-up does the work
+	Beast.part(root, Beast.box(Vector3(ESTATE.size.x, 0.04, ESTATE.size.y)), Color.WHITE, Vector3(0, 0.03, (ESTATE.position.y + ESTATE.end.y) / 2)).material_override = Beast.tex_mat("grass", 4.0, Color(0.62, 0.95, 0.5), 0.95)
 	# estate wall + grand gate (gap x -16..16)
 	var x0 := ESTATE.position.x
 	var x1 := ESTATE.end.x
@@ -187,24 +312,54 @@ func _grounds() -> void:
 	wall(Vector2(x0, z0), Vector2(x0, z1), 0, 3.0)
 	wall(Vector2(x1, z0), Vector2(x1, z1), 0, 3.0)
 	wall(Vector2(x0, z1), Vector2(x1, z1), 0, 3.0, [[0.0, 32.0]], 9.0)
-	for gx in [-16.6, 16.6]:   # gate pillars with gold lion caps
+	for gx in [-16.6, 16.6]:   # gate towers (W1 kit, 0.42 scale ≈ 14 m) round the old collision pillars
 		box(Vector3(gx, 3.0, z1), Vector3(1.6, 6.0, 1.6), CREAM)
-		Beast.part(root, Beast.sphere(0.9), GOLD, Vector3(gx, 6.6, z1), Vector3.ONE, Vector3.ZERO, 0.3, 0.45)
-	label("SINGH NIWAS", Vector3(0, 6.5, z1 + 0.4), 220)
-	box(Vector3(0, 5.6, z1), Vector3(34, 0.5, 0.5), GOLD, false, 0.3, 0.45)
+		kit("tower", Vector3(gx, 0, z1)).scale = Vector3.ONE * 0.42
+	kit("gate", Vector3(0, 0, z1))
+	label("SINGH NIWAS", Vector3(0, 7.4, z1 + 0.72), 170)
 	# driveway gate → palace door
 	box(Vector3(0, 0.06, -2), Vector3(8, 0.06, 32), Color(0.75, 0.7, 0.62), false)
 	# hedges + flower beds along the drive, palm rows along the garden
-	var palms: Array = []
-	for z in [-14.0, -6.0, 2.0]:
-		for x in [-24.0, -34.0, -44.0]:   # east lawn = pool party
-			palms.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * 2.6), Vector3(x, 0, z)))
-	fr._mm("palm_a", palms, 120.0, root)
+	_gardens()
 	var hedges: Array = []
 	for z in range(-14, 10, 3):
 		for x in [-5.2, 5.2]:
+			if Vector2(x, z - FOUNTAIN.z).length() < 7.0:
+				continue
 			hedges.append(Transform3D(Basis().scaled(Vector3.ONE * 0.9), Vector3(x, 0, z)))
 	fr._mm("bush_flowers", hedges, 0.0, root)
+
+
+## W2 Mughal-style gardens (flora kit, tools/make_nature.py): flame trees + neem on the west lawn, ashoka avenue
+## along the drive, flower beds round the fountain, trimmed hedges along the estate wall, potted topiary.
+func _gardens() -> void:
+	var f = fr.flora
+	var r := RandomNumberGenerator.new()
+	r.seed = 77
+	for z in [-14.0, -6.0, 2.0]:   # west lawn (was a palm grid)
+		for x in [-24.0, -34.0, -44.0]:
+			var sp := "gulmohar" if (x == -34.0 and z != -6.0) else ("mango" if z == -6.0 else "neem")   # 2 flame trees as accents (6 of 9 read as an orange blob carpet from above)
+			f.plant(sp, Vector3(x + r.randf_range(-1.5, 1.5), 0, z), r.randf() * TAU, r.randf_range(0.9, 1.1))
+	for z in [12.0, 7.0]:   # ashoka avenue: front half only, out at the drive edges (keeps the portico open from the gate)
+		for x in [-8.8, 8.8]:
+			f.plant("ashoka", Vector3(x, 0, z), r.randf() * TAU, 0.9)
+	var beds := ["bed_marigold", "bed_rose", "bed_jasmine"]
+	for i in 18:   # flower ring round the fountain
+		var a := i * TAU / 18.0
+		f.plant(beds[i % 3], FOUNTAIN + Vector3(cos(a), 0, sin(a)) * 6.4, a, 1.3)
+	for z in range(-12, 12, 3):   # bed rows behind the drive hedges
+		for x in [-6.4, 6.4]:
+			if Vector2(x, z - FOUNTAIN.z).length() > 7.5:
+				f.plant(beds[(z + 12) / 3 % 3], Vector3(x, 0, z), 0.0, 1.1)
+	for x in range(-50, 51, 2):   # hedges inside the estate wall (front wall: not across the gate)
+		if absf(x) > 19:
+			f.plant("hedge_block", Vector3(x, 0, ESTATE.end.y - 1.2))
+		f.plant("hedge_block", Vector3(x, 0, ESTATE.position.y + 1.2))
+	for z in range(-50, 12, 2):
+		for sx in [-1.0, 1.0]:
+			f.plant("hedge_block", Vector3(sx * (ESTATE.end.x - 1.2), 0, z), PI / 2)
+	for p in [Vector3(-5.5, 0, PALACE.end.y + 3.5), Vector3(5.5, 0, PALACE.end.y + 3.5), Vector3(-13, 0, 11.5), Vector3(13, 0, 11.5)]:
+		f.plant("topiary_ball", p, 0.0, 1.2)
 
 
 # ---------------------------------------------------------------- palace shell
@@ -224,38 +379,53 @@ func _shell() -> void:
 	wall(Vector2(x0, zb), Vector2(x1, zb), 0, h)
 	wall(Vector2(x0, zb), Vector2(x0, zf), 0, h)
 	wall(Vector2(x1, zb), Vector2(x1, zf), 0, h)
-	# facade: gold columns, glowing windows, cornice, name, big central dome + 4 corner towers
-	for i in 15:
-		var x := -38.0 + i * 5.43
-		if absf(x) < 5.0:
-			continue
-		box(Vector3(x, h / 2, zf + 0.55), Vector3(0.9, h, 0.9), Color.WHITE)
-		box(Vector3(x, h + 0.1, zf + 0.55), Vector3(1.2, 0.4, 1.2), GOLD, false, 0.3, 0.45)
-		for wy in [3.0, F1 + 2.6]:
-			if i < 14:
-				box(Vector3(x + 2.7, wy, zf + 0.33), Vector3(2.2, 2.6, 0.08), Color(0.35, 0.55, 0.8), false, 0.1, 0.6)
-	box(Vector3(0, ROOF + 0.35, zf + 0.3), Vector3(81.5, 0.7, 1.2), GOLD, false, 0.3, 0.45)
-	box(Vector3(0, 6.6, zf + 0.7), Vector3(10, 1.2, 0.6), GOLD, false, 0.3, 0.45)   # door arch band
-	label("SINGH NIWAS", Vector3(0, 9.6, zf + 0.8), 260)
-	var dome := SphereMesh.new()   # hemisphere: must not poke down into the grand hall
-	dome.radial_segments = 32   # phone budget
-	dome.rings = 12
-	dome.radius = 10.0
-	dome.height = 10.0
-	dome.is_hemisphere = true
-	Beast.part(root, dome, GOLD, Vector3(0, ROOF, (zb + zf) / 2), Vector3(1, 0.9, 1), Vector3.ZERO, 0.3, 0.45)
-	Beast.part(root, Beast.box(Vector3(0.4, 5, 0.4)), GOLD, Vector3(0, ROOF + 11, (zb + zf) / 2), Vector3.ONE, Vector3.ZERO, 0.3, 0.45)
-	for cx in [x0, x1]:
-		for cz in [zb, zf]:
-			var t := CylinderMesh.new()
-			t.top_radius = 3.0
-			t.bottom_radius = 3.4
-			t.height = ROOF + 5
-			Beast.part(root, t, CREAM, Vector3(cx, (ROOF + 5) / 2, cz))
-			Beast.part(root, Beast.sphere(3.4), GOLD, Vector3(cx, ROOF + 5, cz), Vector3(1, 1.2, 1), Vector3.ZERO, 0.3, 0.45)
+	for lv in [[0.0, F1 - 0.5, [[0.0, 8.0]]], [F1, ROOF - F1 - 0.5, []]]:
+		trim(Vector2(x0, zf), Vector2(x1, zf), lv[0], lv[1], lv[2], -1, 6.0)
+		trim(Vector2(x0, zb), Vector2(x1, zb), lv[0], lv[1], [], 1)
+		trim(Vector2(x0, zb), Vector2(x0, zf), lv[0], lv[1], [], 1)
+		trim(Vector2(x1, zb), Vector2(x1, zf), lv[0], lv[1], [], -1)
+	# facade: the whole outer house is ONE Blender GLB (tools/make_niwas.py: skin, plinth, pilasters, arcade,
+	# jharokhas, chajja, windows, portico, towers, dome, chhatris, merlons). Its window centres match these.
+	kit("niwas", Vector3(0, 0, (zb + zf) / 2))
+	for i in 14:
+		var wx := -38.0 + i * 5.43 + 2.7
+		if absf(wx) > 10.8:
+			for wy in [3.0, F1 + 2.6]:
+				_window_inside(Vector3(wx, wy, zf - 0.33))
+	for sx in [-1.0, 1.0]:   # portico piers are solid (door opening x -5.5..5.5 stays free)
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(4.2, 22, 5)
+		cs.shape = bs
+		sb.add_child(cs)
+		sb.position = Vector3(sx * 7.6, 11, zf + 2.5)
+		root.add_child(sb)
+	label("SINGH NIWAS", Vector3(0, 20.2, zf + 5.45), 300)
 	# steps up to the door
 	for s in 3:
 		box(Vector3(0, 0.1 + s * 0.12, zf + 2.6 - s * 0.7), Vector3(14 - s * 2, 0.24, 1.4), MARBLE, false)
+
+
+## Inside of a facade window: bright sky pane, gold frame, red silk curtains tied back + valance.
+func _window_inside(p: Vector3) -> void:
+	var pane := MeshInstance3D.new()
+	pane.mesh = Beast.box(Vector3(2.2, 2.6, 0.04))
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.75, 0.88, 1.0)
+	m.emission_enabled = true
+	m.emission = Color(0.55, 0.75, 1.0)
+	m.emission_energy_multiplier = 0.8
+	pane.material_override = m
+	pane.position = p
+	root.add_child(pane)
+	box(p + Vector3(0, 0, -0.03), Vector3(2.5, 0.12, 0.08), GOLD, false, 0.3, 0.45)   # mullion
+	box(p + Vector3(0, -1.4, -0.08), Vector3(2.6, 0.12, 0.25), MARBLE, false)           # sill
+	for sx in [-1.0, 1.0]:
+		box(p + Vector3(sx * 1.2, -0.1, -0.12), Vector3(0.55, 3.4, 0.12), SILK, false, 0.95)
+		box(p + Vector3(sx * 1.2, -0.4, -0.2), Vector3(0.6, 0.1, 0.06), GOLD, false, 0.3, 0.45)   # tie-back
+	box(p + Vector3(0, 1.6, -0.14), Vector3(3.0, 0.45, 0.14), SILK, false, 0.95)
+	box(p + Vector3(0, 1.38, -0.22), Vector3(3.0, 0.06, 0.05), GOLD, false, 0.3, 0.45)
 
 
 # ---------------------------------------------------------------- grand hall
@@ -264,8 +434,8 @@ func _grand_hall() -> void:
 	var zb := PALACE.position.y
 	# hall walls to the wings (ground doors into each wing room; first floor solid)
 	for sx in [-12.0, 12.0]:
-		wall(Vector2(sx, zb), Vector2(sx, zf), 0, F1 - 0.5, [[-23.5, 3.5], [-35.0, 3.5], [-46.5, 3.5]], 4.0)
-		wall(Vector2(sx, zb), Vector2(sx, zf), F1, ROOF - F1 - 0.5)
+		wall(Vector2(sx, zb), Vector2(sx, zf), 0, F1 - 0.5, [[-23.5, 3.5], [-35.0, 3.5], [-46.5, 3.5]], 4.0, CREAM, 2)
+		wall(Vector2(sx, zb), Vector2(sx, zf), F1, ROOF - F1 - 0.5, [], 4.0, CREAM, -1 if sx < 0 else 1)   # wing side only
 	box(Vector3(0, 0.15, (zb + zf) / 2), Vector3(4.5, 0.06, 33), Color(0.65, 0.05, 0.08), false, 0.9)   # red carpet
 	for x in [-2.35, 2.35]:
 		box(Vector3(x, 0.17, (zb + zf) / 2), Vector3(0.2, 0.06, 33), GOLD, false, 0.3, 0.45)
@@ -307,9 +477,14 @@ func _grand_hall() -> void:
 			box(Vector3(sx, 2.2, z), Vector3(0.6, 0.12, 5), GOLD, false, 0.3, 0.45)
 			for k in 4:
 				furn("trophy", Vector3(sx, 2.28, z - 1.8 + k * 1.2), -signf(sx) * PI / 2, 0.7)
-	for z in [zf - 3.0, zb + 7.0]:
+	for z in [zf - 3.0, zb + 7.0, -29.2, -40.8]:
 		for x in [-10.0, 10.0]:
 			furn("plant", Vector3(x, 0.1, z), 0.0, 1.6)
+	# family gallery high on the hall walls (above the wing doors)
+	for g in [["rana", -11.66, -29.2], ["sheru", -11.66, -40.8], ["meera", 11.66, -29.2], ["karan", 11.66, -40.8]]:
+		var yaw: float = PI / 2 if g[1] < 0 else -PI / 2
+		poster(g[0], Vector3(g[1], 5.0, g[2]), 3.2, yaw, 0.35, "portraits", 1.0)
+		label({"rana": "BADE SARKAR", "sheru": "SHERU SINGH", "meera": "MEERA", "karan": "KARAN"}[g[0]], Vector3(g[1] + signf(-g[1]) * 0.1, 3.05, g[2]), 50, yaw)
 	lamp(Vector3(0, 4, zb + 5), 12.0, 1.4, Color(1, 0.75, 0.4))
 
 
@@ -317,8 +492,8 @@ func _grand_hall() -> void:
 func _west_wing() -> void:
 	var zf := PALACE.end.y
 	var zb := PALACE.position.y
-	wall(Vector2(-40, -29), Vector2(-12, -29), 0, F1 - 0.5, [[-26.0, 3.5]], 4.0)
-	wall(Vector2(-40, -41), Vector2(-12, -41), 0, F1 - 0.5, [[-26.0, 3.5]], 4.0)
+	wall(Vector2(-40, -29), Vector2(-12, -29), 0, F1 - 0.5, [[-26.0, 3.5]], 4.0, CREAM, 2)
+	wall(Vector2(-40, -41), Vector2(-12, -41), 0, F1 - 0.5, [[-26.0, 3.5]], 4.0, CREAM, 2)
 	# living room (z -29..-18): giant TV wall, couches, fireplace
 	var tvx := -39.6
 	box(Vector3(tvx, 3.2, -23.5), Vector3(0.3, 4.4, 7.8), Color(0.02, 0.02, 0.03), false, 0.2)
@@ -342,6 +517,9 @@ func _west_wing() -> void:
 		furn("chair", Vector3(x, 0.1, -33.1), PI, 1.0)
 	for x in [-30.0, -22.0]:
 		furn("chandelier", Vector3(x, F1 - 2.6, -35), 0.0, 1.8)
+	furn("rug", Vector3(-26, 0.12, -35), 0.0, 9.0)
+	for x in [-38.4, -13.6]:
+		furn("plant", Vector3(x, 0.1, -39.8), 0.0, 1.5)
 	lamp(Vector3(-26, 5, -35))
 	# kitchen (z -52..-41)
 	for i in 4:
@@ -356,8 +534,8 @@ func _west_wing() -> void:
 
 # ---------------------------------------------------------------- east wing (ground): game room + bar, aquarium, cinema
 func _east_wing() -> void:
-	wall(Vector2(12, -29), Vector2(40, -29), 0, F1 - 0.5, [[26.0, 3.5]], 4.0)
-	wall(Vector2(12, -41), Vector2(40, -41), 0, F1 - 0.5, [[26.0, 3.5]], 4.0)
+	wall(Vector2(12, -29), Vector2(40, -29), 0, F1 - 0.5, [[26.0, 3.5]], 4.0, CREAM, 2)
+	wall(Vector2(12, -41), Vector2(40, -41), 0, F1 - 0.5, [[26.0, 3.5]], 4.0, CREAM, 2)
 	# game room + bar (z -29..-18)
 	var felt := Color(0.05, 0.45, 0.2)
 	box(Vector3(22, 0.85, -23.5), Vector3(2.6, 0.2, 4.6), felt, true, 0.9)   # pool table
@@ -424,14 +602,17 @@ func _east_wing() -> void:
 	poster("vikrant", Vector3(39.4, 3.6, -46.5), 9.0, -PI / 2, 1.2)
 	for r in 3:
 		furn("couch_large", Vector3(30 - r * 5.0, 0.1 + r * 0.0, -46.5), PI / 2, 5.0, true)
+	furn("rug_round", Vector3(22, 0.12, -23.5), 0.0, 6.0)
+	for z in [-19.5, -27.8]:
+		furn("plant", Vector3(13.6, 0.1, z), 0.0, 1.5)
 	label("SINGH CINEMA", Vector3(26, 6.2, -41.4), 90, PI)
 	lamp(Vector3(24, 5, -46.5), 12.0, 0.6, Color(0.6, 0.6, 1.0))
 
 
 # ---------------------------------------------------------------- first floor: bedroom + bath (west), office + khazana (east)
 func _first_floor() -> void:
-	wall(Vector2(-40, -41), Vector2(-12, -41), F1, ROOF - F1 - 0.5, [[-26.0, 3.5]], 3.6)
-	wall(Vector2(12, -29), Vector2(40, -29), F1, ROOF - F1 - 0.5, [[26.0, 3.5]], 3.6)
+	wall(Vector2(-40, -41), Vector2(-12, -41), F1, ROOF - F1 - 0.5, [[-26.0, 3.5]], 3.6, CREAM, 2)
+	wall(Vector2(12, -29), Vector2(40, -29), F1, ROOF - F1 - 0.5, [[26.0, 3.5]], 3.6, CREAM, 2)
 	var y := F1
 	# master bedroom
 	furn("bed_double", Vector3(-30, y, -36), 0.0, 4.6, true)
@@ -454,6 +635,10 @@ func _first_floor() -> void:
 	box(Vector3(26, y + 0.8, -24), Vector3(4.6, 0.12, 2.0), Color(0.25, 0.12, 0.05), true, 0.4)
 	box(Vector3(26, y + 0.85, -24), Vector3(4.7, 0.04, 2.1), GOLD, false, 0.3, 0.45)
 	furn("office_chair", Vector3(26, y, -25.8), 0.0, 1.0)
+	furn("rug", Vector3(26, y + 0.02, -23), PI / 2, 5.5)
+	for x in [13.6, 38.4]:
+		furn("plant", Vector3(x, y, -19.6), 0.0, 1.4)
+	poster("rana", Vector3(39.66, y + 3.0, -24), 2.6, -PI / 2, 0.35, "portraits", 1.0)
 	for x in [17.0, 19.4, 33.0, 35.4]:
 		furn("bookcase", Vector3(x, y, -28.4), 0.0, 2.2, true)
 	poster("sheru", Vector3(26, y + 3.2, -18.95), 5.0, PI, 0.8)
@@ -566,6 +751,8 @@ func _entrance() -> void:
 	box(Vector3(0, 0.1, -2), Vector3(3.2, 0.04, 32), Color(0.65, 0.05, 0.08), false, 0.9)   # carpet gate → door
 	for z in range(-14, 12, 5):
 		for x in [-3.6, 3.6]:   # lamp posts along the drive
+			if Vector2(x, z - FOUNTAIN.z).length() < 7.0:
+				continue
 			box(Vector3(x, 1.1, z), Vector3(0.18, 2.2, 0.18), GOLD, false, 0.3, 0.45)
 			var bulb := SphereMesh.new()
 			bulb.radial_segments = 10   # phone budget
@@ -600,6 +787,64 @@ func _entrance() -> void:
 	glow.omni_range = 10.0
 	glow.light_energy = 1.5
 	root.add_child(glow)
+
+
+# ---------------------------------------------------------------- W1 fountain + gold Sheru statues
+func _fountain() -> void:
+	var s := 0.75
+	kit("fountain", FOUNTAIN).scale = Vector3.ONE * s
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cy := CylinderShape3D.new()
+	cy.radius = 6.9 * s
+	cy.height = 1.2
+	cs.shape = cy
+	sb.add_child(cs)
+	sb.position = FOUNTAIN + Vector3(0, 0.6, 0)
+	root.add_child(sb)
+	var drop := SphereMesh.new()
+	drop.radial_segments = 6   # phone budget
+	drop.rings = 3
+	drop.radius = 0.07
+	drop.height = 0.14
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.8, 0.93, 1.0, 0.75)
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop.material = wm
+	# centre plume from the lotus + a ring of jets arcing in from the big pool's rim
+	for j in [[Vector3(0, 6.6 * s, 0), 0.0, 5.5, 0.0, 70], [Vector3(0, 0.9 * s, 0), 5.6 * s, 4.2, -5.0, 90]]:
+		var p := CPUParticles3D.new()
+		p.mesh = drop
+		p.amount = j[4]
+		p.lifetime = 1.2
+		p.direction = Vector3.UP
+		p.spread = 6.0
+		p.initial_velocity_min = j[2] * 0.9
+		p.initial_velocity_max = j[2]
+		p.gravity = Vector3(0, -9.8, 0)
+		if j[1] > 0.0:
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+			p.emission_ring_axis = Vector3.UP
+			p.emission_ring_radius = j[1]
+			p.emission_ring_inner_radius = j[1]
+			p.emission_ring_height = 0.0
+			p.radial_accel_min = j[3]
+			p.radial_accel_max = j[3]
+		p.position = FOUNTAIN + j[0]
+		p.visibility_range_end = 120.0
+		root.add_child(p)
+
+
+## Two giant gold Sheru statues mid-roar on marble plinths, flanking the portico steps.
+func _statues() -> void:
+	for sx in [-1.0, 1.0]:
+		var at := Vector3(sx * 9.5, 0, PALACE.end.y + 7.0)
+		box(at + Vector3(0, 1.0, 0), Vector3(2.8, 2.0, 2.8), CREAM)
+		box(at + Vector3(0, 2.05, 0), Vector3(3.1, 0.12, 3.1), GOLD, false, 0.3, 0.45)
+		box(at + Vector3(0, 0.15, 0), Vector3(3.2, 0.3, 3.2), MARBLE, false)
+		var lion := kit("statue", at + Vector3(0, 2.1, 0), sx * 0.35)   # baked mid-roar pose (tools/make_mahal.py statue())
+		lion.scale = Vector3.ONE * 1.9 * Beast.GLB_SCALE   # faces +Z (the drive), turned a little towards the gate
 
 
 # ---------------------------------------------------------------- pool party (east lawn)
@@ -719,3 +964,22 @@ func next_floor(fy: float) -> float:
 
 func inside(p: Vector3) -> bool:
 	return PALACE.grow(1.0).has_point(Vector2(p.x, p.z))
+
+
+# ---------------------------------------------------------------- staff (run by villages.gd's NPC system: tags, TALK, spawn/despawn)
+func staff(v) -> void:
+	var home := Vector3(0, 0, -20)
+	var people := [
+		["BHEEMA", "rhino", Vector3(-7, 0, 12), PI, "talk", {}, ["Singh Niwas is safe, Sheru bhai. Not even a fly gets in.", "Vikrant's men were sniffing around the gate. We chased them off.", "Boss, your cars are polished and ready."]],
+		["SHERA", "rhino", Vector3(7, 0, 12), PI, "talk", {}, ["Jai Sheru bhai!", "Day shift or night shift, we never sleep.", "Ten guards, twenty cameras. Relax, boss."]],
+		["RAMU KAKA", "jackal", Vector3(3.6, 0, -21), PI, "talk", {}, ["Welcome home, Sheru baba! Bade Sarkar would be proud.", "Your chai is on the table, baba.", "I served this house for forty years. I served your father too.", "The sky pool is warm today. Take the gold lift."]],
+		["MAHARAJ", "hyena", Vector3(-30, 0, -48.6), PI, "feed", {}, ["Garam garam khana! Eat, Sheru baba. Full health!", "You just ate, baba! Come back a little later."]],
+		["CHAMPA", "leopard", Vector3(-24, 0, -25.5), PI, "talk", {}, ["Namaste, Sheru bhaiya! The living room is spotless.", "Zara madam's flowers came this morning.", "Feet off the sofa, bhaiya! Just kidding."]],
+		["GULABO", "leopard", Vector3(-21, F1, -33), PI / 2, "talk", {}, ["Your bed is made, bhaiya. Gold silk sheets!", "The khazana is locked. Only you have the key.", "So many crowns... which one today?"]],
+		["PINTU", "jackal", Vector3(39.0, 0, -24), PI / 2, "shop", {"item": "SHER SODA", "price": 500, "heal": 0.5}, ["One Sher Special nimbu soda! Full josh!"]],
+		["MUNSHI JI", "hyena", Vector3(28.6, F1, -26.4), PI, "pay", {"amount": 500000, "label": "₹5 LAKH"}, ["Your pocket money, Sheru baba. Five lakh, cash.", "Already paid, baba! Come back in a few minutes."]],
+		["MALI KAKA", "jackal", Vector3(-12, 0, -12), 0.0, "walker", [Vector3(-12, 0, -12), Vector3(-12, 0, 9)], ["The roses are blooming for you, baba.", "Careful! I just watered the lawn."]],
+	]
+	for s in people:
+		v._npc(s[0], s[1], s[2], s[4], home, s[5], s[6])
+		v.npcs[-1]["yaw"] = s[3]

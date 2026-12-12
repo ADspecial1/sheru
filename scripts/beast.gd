@@ -7,9 +7,10 @@ static var vis_range := 0.0   # open world sets ~90 m for characters; fight scen
 
 ## Kinds with a baked fighter GLB (assets/characters/<name>/<name>.glb, built by tools/build_fighter.py).
 const GLB_KINDS := {"lion": "sheru", "tiger": "vikrant", "karan": "karan",
-	"hyena": "hyena", "jackal": "jackal", "rhino": "rhino", "leopard": "leopard", "old_lion": "rana", "zara": "zara", "panther": "panther", "meera": "meera"}
+	"hyena": "hyena", "jackal": "jackal", "rhino": "rhino", "leopard": "leopard", "old_lion": "rana", "zara": "zara", "panther": "panther", "meera": "meera",
+	"bear": "bhalu", "bhalu": "bhalu", "snake": "naag", "naag": "naag"}
 const GLB_SCALE := 1.25                 # GLBs are 1.9 m, Beast models ~2.4 m
-const KIND_SCALE := {"rhino": 1.12}     # bruiser: bigger than the shared base body
+const KIND_SCALE := {"rhino": 1.12, "bhalu": 1.3}   # bruisers: bigger than the shared base body
 
 
 ## Baked, toon-shaded GLB model for a campaign kind (checked first) or its base kind; null if none.
@@ -24,7 +25,9 @@ static func glb(kind: String, base := "") -> Node3D:
 	m.scale = Vector3.ONE * GLB_SCALE * KIND_SCALE.get(gk, 1.0)
 	m.rotation.y = PI   # GLB faces +Z
 	model.add_child(m)
-	Toon.set_fx(Toon.apply(m, 1.1, Color(1.0, 0.8, 0.5)), "back_glow", 0.1)
+	var mats := Toon.apply(m)
+	if gk == "sheru":
+		preload("res://scripts/stores.gd").outfit_apply(mats)   # KAPDA outfit (Game.outfit) everywhere Sheru appears
 	for gi in m.find_children("*", "GeometryInstance3D", true, false):   # phone budget: 15-30k tris each
 		(gi as GeometryInstance3D).visibility_range_end = vis_range
 	var ap := anim(model)

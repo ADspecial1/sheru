@@ -15,10 +15,41 @@ const ISLE_H := 260.0
 const HILLS := Vector3(0, 0, -1800)
 const FORT := Vector3(-1800, 0, 0)
 const HARBOUR := Vector3(0, 0, 1800)
-const ISLANDS := [[Vector3.ZERO, 560.0, "main"], [ISLE, 260.0, "golden"], [HILLS, 700.0, "hills"], [FORT, 700.0, "fort"], [HARBOUR, 650.0, "harbour"]]
-## Bridges between islands: [from, to] (axis aligned decks)
-const BRIDGES := [[Vector3(540, 0, 0), Vector3(850, 0, 0)], [Vector3(20, 0, -540), Vector3(20, 0, -1110)],
-	[Vector3(-540, 0, 20), Vector3(-1110, 0, 20)], [Vector3(-200, 0, 540), Vector3(-200, 0, 1160)]]
+const NAGAR := Vector3(2100, 0, -1500)   # SHER NAGAR: big open countryside, simple road grid (north-east, bridge from Sone Ka Tapu)
+const NAGAR_H := 950.0
+## SHERU INTERNATIONAL AIRPORT (G11): the band of Sher Nagar between its z+425 cross road and the outer loop.
+const AIR_BAND := Rect2(-850, 432, 1700, 411)                      # Nagar-local x/z, kept free of farms
+const RUNWAY := Rect2(1300, -962.5, 1500, 45)                      # world x/z (along x, 1.5 km)
+const JET_PARK := Vector3(1680, 0, -800)                           # SHER-1 in front of the hangar, nose to the runway
+const SHAPUA := Vector3(2100, 0, 1500)   # SHAPUA GAON: farming village (south-east)
+const SHAPUA_H := 950.0
+const BHALU := Vector3(4450, 0, 0)       # BHALU GAON: forest village of the bears (far east), twice Shapua's area
+const BHALU_H := 1350.0
+const ISLANDS := [[Vector3.ZERO, 560.0, "main"], [ISLE, 260.0, "golden"], [HILLS, 700.0, "hills"], [FORT, 700.0, "fort"], [HARBOUR, 650.0, "harbour"],
+	[NAGAR, NAGAR_H, "nagar"], [SHAPUA, SHAPUA_H, "shapua"], [BHALU, BHALU_H, "bhalu"]]
+## ONE continent (no bridges): every region sits inside WORLD; the gaps between them are countryside.
+## The only inland water is SHERU SAGAR, the lake in front of Sheru Beach (pier, jet ski, boat). Ocean all round.
+const WORLD := Rect2(-2500, -2500, 8300, 4950)   # x -2500..5800, z -2500..2450
+const LAKE := Rect2(-560, 560, 1360, 550)       # x -560..800, z 560..1110
+## Land roads where the old bridges were + links to the villages: [from, to] (axis aligned)
+const LINKS := [[Vector3(RING + 6, 0, 0), Vector3(943, 0, 0)], [Vector3(20, 0, -RING - 6), Vector3(20, 0, -1110)],
+	[Vector3(-RING - 6, 0, 20), Vector3(-1110, 0, 20)], [Vector3(-620, 0, 20), Vector3(-620, 0, 1400)], [Vector3(-620, 0, 1400), Vector3(-400, 0, 1400)],
+	[Vector3(-620, 0, 1130), Vector3(1250, 0, 1130)], [Vector3(-200, 0, 1130), Vector3(-200, 0, 1150)],
+	[Vector3(1250, 0, -255), Vector3(1250, 0, -555)], [Vector3(1250, 0, 157), Vector3(1250, 0, 650)],
+	[Vector3(1250, 0, 220), Vector3(3200, 0, 220)], [Vector3(2950, 0, -1000), Vector3(3200, 0, -1000)],
+	[Vector3(2950, 0, 1000), Vector3(3200, 0, 1000)]]
+## Roadside stops in the countryside (built by villages.gd): [name, centre, yaw (local -z faces the road), features]
+const STOPS := [["SHER DHABA", Vector3(55, 0, -830), PI / 2, ["dhaba", "pump", "trucks"]],
+	["PURANA MANDIR", Vector3(-860, 0, -25), PI, ["shrine", "tapri"]],
+	["MUNNA MOTOR WORKS", Vector3(-655, 0, 330), -PI / 2, ["garage", "pump"]],
+	["LAKE VIEW DHABA", Vector3(950, 0, 1095), PI, ["dhaba", "shrine"]],
+	["SHER-E-PUNJAB DHABA", Vector3(1750, 0, 255), 0.0, ["dhaba", "pump", "trucks", "tapri"]],
+	["SINGH FARMHOUSE", Vector3(2650, 0, 175), PI, ["farm"]]]
+## Ground layering (camera near 0.25 m): region/countryside tops 0.04, roads along x top 0.07, along z top 0.085,
+## markings top 0.1. Two visible surfaces never overlap at the same height (that is what made the floor blink).
+const ROAD_X_Y := 0.05
+const ROAD_Z_Y := 0.065
+const MARK_Y := 0.09
 const SAND_Z := CITY
 const SHORE_Z := 425.0
 const WATER_Y := -0.35
@@ -70,21 +101,36 @@ func _vis(pos: Vector3, size: Vector3, col: Color, rough := 0.8, metal := 0.0) -
 
 ## MultiMesh of any mesh with one material (many cheap copies, one draw call).
 func _mm_mesh(mesh: Mesh, mat: Material, xforms: Array, vis := 0.0) -> void:
-	if xforms.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if vis > 0.0:
-		mi.visibility_range_end = vis
-	_parent.add_child(mi)
+	_mm_place(mesh, mat, xforms, vis)
+
+
+## One MultiMeshInstance per 250 m cell, placed at the cell centre: visibility range is measured to the node, so one
+## instance at the origin for a whole ring/island made far copies vanish (highway dashes, island trees).
+func _mm_place(mesh: Mesh, mat: Material, xforms: Array, vis: float) -> void:
+	var cells := {}
+	for x: Transform3D in xforms:
+		var key := Vector2i(floori(x.origin.x / 250.0), floori(x.origin.z / 250.0)) if vis > 0.0 else Vector2i.ZERO
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(x)
+	for key: Vector2i in cells:
+		var list: Array = cells[key]
+		var centre := Vector3((key.x + 0.5) * 250.0, 0, (key.y + 0.5) * 250.0) if vis > 0.0 else Vector3.ZERO
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i].translated(-centre))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.position = centre
+		if mat:
+			mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if vis > 0.0:
+			mi.visibility_range_end = vis + 180.0   # + half a cell diagonal: copies at the cell edge stay in range
+		_parent.add_child(mi)
 
 
 ## MultiMesh of the first mesh of a GLB (keeps its own materials).
@@ -97,18 +143,7 @@ func _mm_glb(path: String, xforms: Array, vis := 0.0) -> void:
 	var xs := []
 	for x in xforms:
 		xs.append(x * base)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = xs.size()
-	for i in xs.size():
-		mm.set_instance_transform(i, xs[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if vis > 0.0:
-		mmi.visibility_range_end = vis
-	_parent.add_child(mmi)
+	_mm_place(mesh, null, xs, vis)
 
 
 func _label(text: String, pos: Vector3, size: int, col: Color, yaw := 0.0) -> void:
@@ -151,32 +186,30 @@ func _island() -> void:
 	for sgn in [-1.0, 1.0]:
 		_vis(Vector3(0, 0.02, sgn * (CITY + LAND) / 2), Vector3(LAND * 2, h, LAND - CITY), Color.WHITE).material_override = grass
 		_vis(Vector3(sgn * (CITY + LAND) / 2, 0.02, 0), Vector3(LAND - CITY, h, CITY * 2), Color.WHITE).material_override = grass
-		_vis(Vector3(0, 0.015, sgn * (LAND + SAND) / 2), Vector3(SAND * 2, h, SAND - LAND), Color.WHITE).material_override = sand
-		_vis(Vector3(sgn * (LAND + SAND) / 2, 0.015, 0), Vector3(SAND - LAND, h, LAND * 2), Color.WHITE).material_override = sand
-	# slopes into the sea (−3 m over 30 m) on every side + the sea floor
-	var ang := atan2(3.0, 30.0)
-	for sgn in [-1.0, 1.0]:
-		_solid(Vector3(0, -2.0, sgn * (SAND + 15.0)), Vector3(SAND * 2 + 60, 1.0, 30.2), Color.WHITE, sand, Vector3(sgn * ang, 0, 0))
-		_solid(Vector3(sgn * (SAND + 15.0), -2.0, 0), Vector3(30.2, 1.0, SAND * 2), Color.WHITE, sand, Vector3(0, 0, -sgn * ang))
-	_solid(Vector3(0, -4.0, 0), Vector3(6400, 1.0, 6400), Color(0.75, 0.66, 0.48))
+		# outer band: sand on the south (Sheru Beach, faces the lake), grass on the other three sides (continent)
+		_vis(Vector3(0, 0.02, sgn * (LAND + SAND) / 2), Vector3(SAND * 2, h, SAND - LAND), Color.WHITE).material_override = sand if sgn > 0.0 else grass
+		_vis(Vector3(sgn * (LAND + SAND) / 2, 0.02, 0), Vector3(SAND - LAND, h, LAND * 2), Color.WHITE).material_override = grass
+	var wc := WORLD.get_center()
+	_solid(Vector3(wc.x, -4.0, wc.y), Vector3(WORLD.size.x + 6000, 1.0, WORLD.size.y + 6000), Color(0.75, 0.66, 0.48))   # sea + lake floor
+	_continent()
 	_sea()
 	# coastal ring highway (square) + link roads from the city's outer road
 	var rw := 12.0
 	var dashes := []
 	for sgn in [-1.0, 1.0]:
-		_vis(Vector3(0, 0.05, sgn * RING), Vector3(RING * 2 + rw, 0.04, rw), Color.WHITE).material_override = asphalt
-		_vis(Vector3(sgn * RING, 0.05, 0), Vector3(rw, 0.04, RING * 2 + rw), Color.WHITE).material_override = asphalt
+		_vis(Vector3(0, ROAD_X_Y, sgn * RING), Vector3(RING * 2 + rw, 0.04, rw), Color.WHITE).material_override = asphalt
+		_vis(Vector3(sgn * RING, ROAD_Z_Y, 0), Vector3(rw, 0.04, RING * 2 - rw), Color.WHITE).material_override = asphalt
 		var t := -RING + 4.0
 		while t < RING - 4.0:
-			dashes.append(_xf(Vector3(t, 0.08, sgn * RING), PI / 2))
-			dashes.append(_xf(Vector3(sgn * RING, 0.08, t)))
+			dashes.append(_xf(Vector3(t, MARK_Y, sgn * RING), PI / 2))
+			dashes.append(_xf(Vector3(sgn * RING, MARK_Y, t)))
 			t += 8.0
 		for k in [-260.0, -140.0, 140.0, 260.0]:   # link roads (city outer road at ±300 → ring)
 			var mid := (300.0 + RING) / 2.0
 			var len := RING - 300.0
-			_vis(Vector3(k, 0.045, sgn * mid), Vector3(11, 0.04, len), Color.WHITE).material_override = asphalt
-			_vis(Vector3(sgn * mid, 0.045, k), Vector3(len, 0.04, 11), Color.WHITE).material_override = asphalt
-	_vis(Vector3(20, 0.045, (300.0 + RING) / 2.0), Vector3(11, 0.04, RING - 300.0), Color.WHITE).material_override = asphalt   # to Sheru Beach
+			_vis(Vector3(k, ROAD_Z_Y, sgn * mid), Vector3(11, 0.04, len), Color.WHITE).material_override = asphalt
+			_vis(Vector3(sgn * mid, ROAD_X_Y, k), Vector3(len, 0.04, 11), Color.WHITE).material_override = asphalt
+	_vis(Vector3(20, ROAD_Z_Y, (300.0 + RING) / 2.0), Vector3(11, 0.04, RING - 300.0), Color.WHITE).material_override = asphalt   # to Sheru Beach
 	_mm_mesh(Beast.box(Vector3(0.25, 0.02, 3.0)), Beast.mat(Color(0.95, 0.9, 0.7), 0.6), dashes, 160.0)
 	for p in [Vector3(0, 7, RING - 8), Vector3(0, 7, -RING + 8), Vector3(RING - 8, 7, 0), Vector3(-RING + 8, 7, 0)]:
 		_label("SHERU COASTAL HIGHWAY", p, 120, Color(1, 0.85, 0.35), atan2(p.x, p.z))
@@ -186,7 +219,8 @@ func _island() -> void:
 		while t2 <= 420.0:
 			if absf(absf(t2) - 260.0) > 18.0 and absf(absf(t2) - 140.0) > 18.0 and absf(t2 - 20.0) > 18.0:
 				fr._building(Vector3(t2, 0, sgn * (RING - 30.0)), Vector2(18, 18))
-				fr._building(Vector3(sgn * (RING - 30.0), 0, t2), Vector2(18, 18))
+				if not (sgn > 0.0 and absf(t2) < 60.0):   # east middle: DUBEY CARS showroom (street.DEALER_POS)
+					fr._building(Vector3(sgn * (RING - 30.0), 0, t2), Vector2(18, 18))
 			t2 += 70.0
 	# palm groves on the outer side of the highway + along every beach
 	var pa := []
@@ -224,8 +258,9 @@ func _island() -> void:
 	_pine_hills()
 	_sand_fort()
 	_harbour()
-	for i in range(1, BRIDGES.size()):   # the Golden Bridge (0) is built by _isle2
-		_bridge(BRIDGES[i][0], BRIDGES[i][1])
+	for l in LINKS:
+		_road(l[0], l[1])
+	_nagar()
 
 
 func _lighthouse(at: Vector3) -> void:
@@ -275,29 +310,96 @@ func _lighthouse(at: Vector3) -> void:
 	_label("SHER DEEP", at + Vector3(0, 6, 2.7), 80, Color(0.2, 0.1, 0.05), PI / 4)
 
 
-## On an island or a bridge deck (not in the sea)?
+## On land (not in the ocean round the continent or in SHERU SAGAR)?
 func on_land(p: Vector3) -> bool:
+	var q := Vector2(p.x, p.z)
+	return WORLD.grow(4.0).has_point(q) and not LAKE.grow(-4.0).has_point(q)
+
+
+## Name of the region (ISLANDS entry) that holds p, "" in the countryside between them.
+func region_at(p: Vector3) -> String:
 	for isl in ISLANDS:
 		var c: Vector3 = isl[0]
-		if absf(p.x - c.x) <= isl[1] + 4.0 and absf(p.z - c.z) <= isl[1] + 4.0:
-			return true
-	for b in BRIDGES:
-		var a: Vector3 = b[0]
-		var e: Vector3 = b[1]
-		if p.x >= minf(a.x, e.x) - 9 and p.x <= maxf(a.x, e.x) + 9 and p.z >= minf(a.z, e.z) - 9 and p.z <= maxf(a.z, e.z) + 9:
+		if absf(p.x - c.x) <= isl[1] and absf(p.z - c.z) <= isl[1]:
+			return isl[2]
+	return ""
+
+
+## Countryside between the regions: WORLD minus every region and the lake, as non-overlapping rectangles
+## (each its own collider + grass top at the same height as the region tops: nothing coplanar overlaps = no flicker).
+func _continent() -> void:
+	var rects: Array = [WORLD]
+	var holes: Array = [LAKE]
+	for isl in ISLANDS:
+		var c: Vector3 = isl[0]
+		holes.append(Rect2(c.x - isl[1], c.z - isl[1], isl[1] * 2, isl[1] * 2))
+	for hole: Rect2 in holes:
+		var out: Array = []
+		for r: Rect2 in rects:
+			out.append_array(_cut(r, hole))
+		rects = out
+	var grass := Beast.tex_mat("grass", 6.0, Color(0.68, 0.86, 0.55), 0.95)
+	var trees := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for r: Rect2 in rects:
+		var mid := r.get_center()
+		if not fr.terrain.ok:   # W2: the terrain is the countryside ground (look + collision)
+			_solid(Vector3(mid.x, -0.5, mid.y), Vector3(r.size.x, 1.0, r.size.y), Color.WHITE).visible = false
+			_vis(Vector3(mid.x, 0.02, mid.y), Vector3(r.size.x, 0.04, r.size.y), Color.WHITE).material_override = grass
+		for i in int(r.get_area() / 9000.0):   # scattered trees, kept off the link roads
+			var tp := Vector3(rng.randf_range(r.position.x + 8, r.end.x - 8), 0, rng.randf_range(r.position.y + 8, r.end.y - 8))
+			if _near_link(tp, 14.0) or STOPS.any(func(st): return Vector2(tp.x - st[1].x, tp.z - st[1].z).length() < 75.0):
+				continue
+			tp.y = fr.terrain.lift(tp.x, tp.z)
+			trees.append(_xf(tp, rng.randf() * TAU, rng.randf_range(2.4, 3.6)))
+	if not fr.terrain.ok:   # W2: baked forests (flora.bin) replace the old scatter
+		_mm_glb("res://assets/world/props/tree_lo.glb", trees, 240.0)
+	# lake banks: 30 m slopes from the shore down to the lake floor on all four sides
+	var sand := Beast.tex_mat("sand", 4.0, Color(1.0, 0.86, 0.62), 0.95)
+	var ang := atan2(3.0, 30.0)
+	var lc := LAKE.get_center()
+	_solid(Vector3(lc.x, -2.0, LAKE.position.y + 15.0), Vector3(LAKE.size.x, 1.0, 30.2), Color.WHITE, sand, Vector3(ang, 0, 0))
+	_solid(Vector3(lc.x, -2.0, LAKE.end.y - 15.0), Vector3(LAKE.size.x, 1.0, 30.2), Color.WHITE, sand, Vector3(-ang, 0, 0))
+	_solid(Vector3(LAKE.position.x + 15.0, -2.0, lc.y), Vector3(30.2, 1.0, LAKE.size.y), Color.WHITE, sand, Vector3(0, 0, -ang))
+	_solid(Vector3(LAKE.end.x - 15.0, -2.0, lc.y), Vector3(30.2, 1.0, LAKE.size.y), Color.WHITE, sand, Vector3(0, 0, ang))
+	_label("SHERU SAGAR", Vector3(lc.x + 200, 10, lc.y), 360, Color(0.85, 0.95, 1), 0.0)
+	# continent coast: slopes into the ocean on all four sides
+	var wc := WORLD.get_center()
+	_solid(Vector3(wc.x, -2.0, WORLD.position.y - 15.0), Vector3(WORLD.size.x + 60, 1.0, 30.2), Color.WHITE, sand, Vector3(-ang, 0, 0))
+	_solid(Vector3(wc.x, -2.0, WORLD.end.y + 15.0), Vector3(WORLD.size.x + 60, 1.0, 30.2), Color.WHITE, sand, Vector3(ang, 0, 0))
+	_solid(Vector3(WORLD.position.x - 15.0, -2.0, wc.y), Vector3(30.2, 1.0, WORLD.size.y), Color.WHITE, sand, Vector3(0, 0, ang))
+	_solid(Vector3(WORLD.end.x + 15.0, -2.0, wc.y), Vector3(30.2, 1.0, WORLD.size.y), Color.WHITE, sand, Vector3(0, 0, -ang))
+
+
+## r minus hole: up to 4 rectangles (top, bottom, left, right strips).
+static func _cut(r: Rect2, hole: Rect2) -> Array:
+	var i := r.intersection(hole)
+	if not i.has_area():
+		return [r]
+	var out := []
+	for piece in [Rect2(r.position.x, r.position.y, r.size.x, i.position.y - r.position.y),
+			Rect2(r.position.x, i.end.y, r.size.x, r.end.y - i.end.y),
+			Rect2(r.position.x, i.position.y, i.position.x - r.position.x, i.size.y),
+			Rect2(i.end.x, i.position.y, r.end.x - i.end.x, i.size.y)]:
+		if piece.size.x > 0.5 and piece.size.y > 0.5:
+			out.append(piece)
+	return out
+
+
+func _near_link(p: Vector3, d: float) -> bool:
+	for l in LINKS:
+		var a: Vector3 = l[0]
+		var e: Vector3 = l[1]
+		if p.x >= minf(a.x, e.x) - d and p.x <= maxf(a.x, e.x) + d and p.z >= minf(a.z, e.z) - d and p.z <= maxf(a.z, e.z) + d:
 			return true
 	return false
 
 
 ## Island terrain: collider + grass top + sand ring + slopes into the sea on all four sides.
-func _island_base(c: Vector3, h: float, top: Material, sand_w := 70.0) -> void:
-	var sand := Beast.tex_mat("sand", 4.0, Color(1.0, 0.86, 0.62), 0.95)
-	_solid(c + Vector3(0, -0.5, 0), Vector3(h * 2, 1.0, h * 2), Color.WHITE, sand)
-	_vis(c + Vector3(0, 0.02, 0), Vector3((h - sand_w) * 2, 0.04, (h - sand_w) * 2), Color.WHITE).material_override = top
-	var ang := atan2(3.0, 30.0)
-	for sgn in [-1.0, 1.0]:
-		_solid(c + Vector3(0, -2.0, sgn * (h + 15.0)), Vector3(h * 2 + 60, 1.0, 30.2), Color.WHITE, sand, Vector3(sgn * ang, 0, 0))
-		_solid(c + Vector3(sgn * (h + 15.0), -2.0, 0), Vector3(30.2, 1.0, h * 2), Color.WHITE, sand, Vector3(0, 0, -sgn * ang))
+func _island_base(c: Vector3, h: float, top: Material, _sand_w := 70.0) -> void:
+	_solid(c + Vector3(0, -0.5, 0), Vector3(h * 2, 1.0, h * 2), Color.WHITE).visible = false
+	_vis(c + Vector3(0, 0.02, 0), Vector3(h * 2, 0.04, h * 2), Color.WHITE).material_override = top
 
 
 ## Square loop road (half size r) with centre dashes.
@@ -305,12 +407,12 @@ func _loop_road(c: Vector3, r: float) -> void:
 	var asphalt := Beast.tex_mat("asphalt", 6.0, Color(0.62, 0.62, 0.66))
 	var dashes := []
 	for sgn in [-1.0, 1.0]:
-		_vis(c + Vector3(0, 0.05, sgn * r), Vector3(r * 2 + 12, 0.04, 12), Color.WHITE).material_override = asphalt
-		_vis(c + Vector3(sgn * r, 0.05, 0), Vector3(12, 0.04, r * 2 + 12), Color.WHITE).material_override = asphalt
+		_vis(c + Vector3(0, ROAD_X_Y, sgn * r), Vector3(r * 2 + 12, 0.04, 12), Color.WHITE).material_override = asphalt
+		_vis(c + Vector3(sgn * r, ROAD_Z_Y, 0), Vector3(12, 0.04, r * 2 - 12), Color.WHITE).material_override = asphalt
 		var t := -r + 4.0
 		while t < r - 4.0:
-			dashes.append(_xf(c + Vector3(t, 0.08, sgn * r), PI / 2))
-			dashes.append(_xf(c + Vector3(sgn * r, 0.08, t)))
+			dashes.append(_xf(c + Vector3(t, MARK_Y, sgn * r), PI / 2))
+			dashes.append(_xf(c + Vector3(sgn * r, MARK_Y, t)))
 			t += 8.0
 	_mm_mesh(Beast.box(Vector3(0.25, 0.02, 3.0)), Beast.mat(Color(0.95, 0.9, 0.7), 0.6), dashes, 180.0)
 
@@ -321,54 +423,7 @@ func _road(a: Vector3, b: Vector3, w := 12.0) -> void:
 	var mid := (a + b) / 2.0
 	var along_x := absf(a.z - b.z) < 0.1
 	var len := a.distance_to(b)
-	_vis(Vector3(mid.x, 0.045, mid.z), Vector3(len, 0.04, w) if along_x else Vector3(w, 0.04, len), Color.WHITE).material_override = asphalt
-
-
-## Long road bridge over the sea (deck collider, asphalt, rails, lamps, pillars) + land roads to the nearest highway.
-func _bridge(a: Vector3, b: Vector3) -> void:
-	var along_x := absf(a.z - b.z) < 0.1
-	var mid := (a + b) / 2.0
-	var len := a.distance_to(b)
-	var size := Vector3(len, 0.4, 16) if along_x else Vector3(16, 0.4, len)
-	_solid(Vector3(mid.x, -0.2, mid.z), size, Color(0.6, 0.58, 0.55))
-	_road(a, b)
-	var rail := Color(0.85, 0.85, 0.88)
-	for s2 in [-7.6, 7.6]:
-		var off := Vector3(0, 0, s2) if along_x else Vector3(s2, 0, 0)
-		_vis(Vector3(mid.x, 0.6, mid.z) + off, Vector3(len, 1.0, 0.3) if along_x else Vector3(0.3, 1.0, len), rail, 0.4, 0.5)
-	var post := CylinderMesh.new()
-	post.top_radius = 1.1
-	post.bottom_radius = 1.3
-	post.height = 5.0
-	post.radial_segments = 8
-	var posts := []
-	var bulbs := []
-	var k := 10.0
-	while k < len:
-		var p := a.move_toward(b, k)
-		posts.append(_xf(Vector3(p.x, -2.5, p.z)))
-		for s3 in [-7.6, 7.6]:
-			bulbs.append(_xf(Vector3(p.x, 4.0, p.z) + (Vector3(0, 0, s3) if along_x else Vector3(s3, 0, 0))))
-		k += 30.0
-	_mm_mesh(post, Beast.mat(Color(0.5, 0.48, 0.45), 0.8), posts, 260.0)
-	var bm := SphereMesh.new()
-	bm.radius = 0.3
-	bm.height = 0.6
-	bm.radial_segments = 8
-	bm.rings = 4
-	_mm_mesh(bm, _glow_mat(Color(1, 0.85, 0.55), 2.5), bulbs, 260.0)
-	var poles := []
-	k = 10.0
-	while k < len:
-		var p2 := a.move_toward(b, k)
-		for s4 in [-7.6, 7.6]:
-			poles.append(_xf(Vector3(p2.x, 2.0, p2.z) + (Vector3(0, 0, s4) if along_x else Vector3(s4, 0, 0))))
-		k += 30.0
-	_mm_mesh(Beast.box(Vector3(0.15, 4.0, 0.15)), Beast.mat(Color(0.2, 0.2, 0.22), 0.5, 0.5), poles, 260.0)
-	# land road on the main island: from the coastal highway out to the bridge
-	var dir := (b - a).normalized()
-	var land_a := a - dir * (a.length() - RING - 6.0)
-	_road(land_a, a)
+	_vis(Vector3(mid.x, ROAD_X_Y if along_x else ROAD_Z_Y, mid.z), Vector3(len, 0.04, w) if along_x else Vector3(w, 0.04, len), Color.WHITE).material_override = asphalt
 
 
 # ---------------------------------------------------------------- PINE HILLS (north): forest, hills, lake, village
@@ -455,6 +510,222 @@ func _pine_hills() -> void:
 	for k in 10:
 		fr._building(c + Vector3(-300 + k * 60.0, 0, 420.0 - 30.0), Vector2(18, 18))
 	_label("PINE HILLS", c + Vector3(20, 14, h - 90), 320, Color(0.85, 1, 0.8), 0.0)
+
+
+# ---------------------------------------------------------------- SHER NAGAR (north-east): open countryside, simple roads
+## 1.9 x 1.9 km of grass + farm fields with a plain road grid (outer loop + 3 x 3 cross roads), village houses at
+## the crossings, trees, a few jumps. Cheap on the phone: flat boxes + MultiMeshes, houses fade at 200 m.
+func _nagar() -> void:
+	var c := NAGAR
+	var h := NAGAR_H
+	var grass := Beast.tex_mat("grass", 6.0, Color(0.72, 0.9, 0.6), 0.95)
+	_island_base(c, h, grass, 40.0)
+	var r := 850.0
+	_loop_road(c, r)
+	_road(Vector3(c.x - r, 0, c.z + r + 6), Vector3(c.x - r, 0, c.z + h))   # up from the bridge to the loop
+	_road(Vector3(1250, 0, -157), Vector3(1250, 0, -255))                   # Tapu circuit → bridge
+	var dashes := []
+	for k in [-425.0, 0.0, 425.0]:
+		_road(c + Vector3(-r, 0, k), c + Vector3(r, 0, k))
+		_road(c + Vector3(k, 0, -r), c + Vector3(k, 0, 425.0 + 6.0))   # stop at the airport band
+		var t := -r + 10.0
+		while t < r - 10.0:
+			if absf(absf(t) - 425.0) > 10.0 and absf(t) > 10.0:   # no dashes inside the crossings
+				dashes.append(_xf(c + Vector3(t, MARK_Y, k), PI / 2))
+				if t < 415.0:
+					dashes.append(_xf(c + Vector3(k, MARK_Y, t)))
+			t += 8.0
+	_mm_mesh(Beast.box(Vector3(0.25, 0.02, 3.0)), Beast.mat(Color(0.95, 0.9, 0.7), 0.6), dashes, 180.0)
+	# farm fields in the grid cells (wheat, mustard, sugarcane, ploughed soil)
+	var crops := [Color(0.86, 0.74, 0.35), Color(0.95, 0.82, 0.15), Color(0.35, 0.6, 0.25), Color(0.5, 0.36, 0.22)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var cells := [-637.5, -212.5, 212.5, 637.5]
+	for cx in cells:
+		for cz in cells:
+			if cz > 425.0:   # airport band
+				continue
+			for f in [-1.0, 1.0]:   # two fields per cell side by side (never overlapping), crops stand 0.3-0.9 m tall
+				var fh := rng.randf_range(0.3, 0.9)
+				_vis(c + Vector3(cx + f * 100.0, fh / 2.0, cz + rng.randf_range(-20, 20)), Vector3(rng.randf_range(120, 180), fh, rng.randf_range(80, 150)), crops[rng.randi() % 4], 0.95)
+	# village houses at the crossings + along the loop
+	for kx in [-425.0, 0.0, 425.0]:
+		for kz in [-425.0, 0.0, 425.0]:
+			for q in [Vector3(22, 0, 22), Vector3(-22, 0, -22)]:
+				if kz + q.z < 425.0:
+					fr._building(c + Vector3(kx, 0, kz) + q, Vector2(16, 16))
+	var side := 1.0
+	for k in [-425.0, 0.0, 425.0]:   # farmhouses along the cross roads, alternating sides
+		var t := -780.0
+		while t <= 780.0:
+			if absf(absf(t) - 425.0) > 50.0 and absf(t) > 50.0:
+				if k + side * 22.0 < 425.0:
+					fr._building(c + Vector3(t, 0, k + side * 22.0), Vector2(14, 14))
+				if t + 80.0 < 410.0:
+					fr._building(c + Vector3(k - side * 22.0, 0, t + 80.0), Vector2(14, 14))
+			side = -side
+			t += 170.0
+	# trees: rows along the roads + groves
+	var trees := []
+	for i in 260:
+		var u := rng.randf_range(-r + 20, r - 20)
+		if absf(absf(u) - 425.0) < 36.0 or absf(u) < 36.0:   # keep crossings + their houses clear
+			continue
+		var k2: float = [-r, -425.0, 0.0, 425.0, r][rng.randi() % 5] + (14.0 if rng.randf() < 0.5 else -14.0)
+		var tp := Vector3(u, 0, k2) if i % 2 == 0 else Vector3(k2, 0, u)
+		if AIR_BAND.grow(6.0).has_point(Vector2(tp.x, tp.z)):
+			continue
+		trees.append(_xf(c + tp, rng.randf() * TAU, rng.randf_range(2.5, 3.5)))
+	_mm_glb("res://assets/world/props/tree_lo.glb", trees, 220.0)
+	for rp in [[Vector3(-200, 0, -425), 0.0], [Vector3(300, 0, 0), 0.0], [Vector3(0, 0, -600), PI / 2]]:   # jumps on the straights
+		fr._ramp(c + rp[0], rp[1])
+	_label("SHER NAGAR", Vector3(1250, 9, -640), 320, Color(1, 0.85, 0.35), 0.0)
+	_label("SHER NAGAR EXPRESSWAY", c + Vector3(0, 7, r - 8), 160, Color.WHITE, 0.0)
+	_airport()
+
+
+# ---------------------------------------------------------------- SHERU INTERNATIONAL AIRPORT (G11, in Sher Nagar)
+## Runway (RUNWAY) + parallel taxiway + 3 connectors, apron, terminal / hangar / tower GLBs (tools/make_jet.py,
+## materials swapped to the shared world grain), edge + threshold lights, numbers, windsock. SHER-1 parks at
+## JET_PARK (spawned by freeroam). Layers: runway / taxiway / apron at ROAD_X_Y, connectors at ROAD_Z_Y,
+## markings at MARK_Y, never overlapping on one plane.
+func _airport() -> void:
+	var c := NAGAR
+	var asphalt := Beast.tex_mat("asphalt", 6.0, Color(0.45, 0.45, 0.48))
+	var concrete := Beast.tex_mat("concrete", 6.0, Color(0.86, 0.85, 0.82), 0.9)
+	var rw := RUNWAY
+	var rz := rw.get_center().y
+	var rx0 := rw.position.x
+	var rx1 := rw.end.x
+	_vis(Vector3(rw.get_center().x, ROAD_X_Y, rz), Vector3(rw.size.x, 0.04, rw.size.y), Color.WHITE).material_override = asphalt
+	var tz := c.z + 640.0
+	_vis(Vector3(rw.get_center().x, ROAD_X_Y, tz), Vector3(rw.size.x, 0.04, 22), Color.WHITE).material_override = asphalt
+	for x in [rx0 + 20.0, c.x - 50.0, rx1 - 20.0]:   # connectors runway edge -> taxiway edge
+		var z0 := rw.end.y
+		var z1 := tz - 11.0
+		_vis(Vector3(x, ROAD_Z_Y, (z0 + z1) / 2.0), Vector3(22, 0.04, z1 - z0), Color.WHITE).material_override = asphalt
+	_vis(Vector3(c.x - 565.0, ROAD_X_Y, c.z + 720.5), Vector3(470, 0.04, 137), Color.WHITE).material_override = concrete   # apron
+	_road(Vector3(c.x - 650.0, 0, c.z + 843.0), Vector3(c.x - 650.0, 0, c.z + 836.0), 20.0)   # terminal drop-off from the loop
+	# markings: centre dashes, edge lines, piano keys, touchdown blocks, taxiway centre line
+	var white := Beast.mat(Color(0.95, 0.95, 0.92), 0.6)
+	var dash := []
+	var x := rx0 + 80.0
+	while x < rx1 - 80.0:
+		dash.append(_xf(Vector3(x, MARK_Y, rz), PI / 2))
+		x += 50.0
+	_mm_mesh(Beast.box(Vector3(0.9, 0.02, 30.0)), white, dash, 400.0)
+	for sz in [-1.0, 1.0]:
+		_vis(Vector3(rw.get_center().x, MARK_Y, rz + sz * 21.0), Vector3(rw.size.x - 4.0, 0.02, 0.8), Color(0.95, 0.95, 0.92))
+	var keys := []
+	var tdz := []
+	for end in [rx0 + 12.0, rx1 - 12.0]:
+		for k in 8:
+			var dz := -18.0 + k * 5.14
+			if absf(dz) > 2.0:
+				keys.append(_xf(Vector3(end, MARK_Y, rz + dz), PI / 2))
+		for td in [1.0, -1.0]:
+			tdz.append(_xf(Vector3(end + (300.0 if end < rw.get_center().x else -300.0), MARK_Y, rz + td * 9.0)))
+	_mm_mesh(Beast.box(Vector3(1.8, 0.02, 20.0)), white, keys, 400.0)
+	_mm_mesh(Beast.box(Vector3(40.0, 0.02, 6.0)), white, tdz, 400.0)   # touchdown zone blocks
+	var yellow := Beast.mat(Color(1.0, 0.8, 0.15), 0.6)
+	var tl := []
+	x = rx0
+	while x < rx1:
+		tl.append(_xf(Vector3(x, MARK_Y, tz), PI / 2))
+		x += 12.0
+	_mm_mesh(Beast.box(Vector3(0.4, 0.02, 8.0)), yellow, tl, 300.0)
+	for n in [["09", rx0 + 60.0, -PI / 2], ["27", rx1 - 60.0, PI / 2]]:   # flat runway numbers
+		var l := Label3D.new()
+		l.text = n[0]
+		l.font_size = 2400
+		l.outline_size = 0
+		l.modulate = Color(0.95, 0.95, 0.92)
+		l.rotation = Vector3(-PI / 2, n[2], 0)
+		l.position = Vector3(n[1], MARK_Y + 0.03, rz)
+		_parent.add_child(l)
+	# lights: white edges every 60 m, green / red at the ends, blue along the taxiway (glow, no real lights)
+	var edge := []
+	x = rx0
+	while x <= rx1:
+		for sz in [-1.0, 1.0]:
+			edge.append(_xf(Vector3(x, 0.25, rz + sz * 23.5)))
+		x += 60.0
+	_mm_mesh(Beast.box(Vector3(0.45, 0.3, 0.45)), _glow_mat(Color(1.0, 0.95, 0.8), 4.0), edge, 900.0)
+	var ends := []
+	var ends2 := []
+	for k in 10:
+		var dz := -20.0 + k * 4.44
+		ends.append(_xf(Vector3(rx0 - 2.0, 0.25, rz + dz)))
+		ends2.append(_xf(Vector3(rx1 + 2.0, 0.25, rz + dz)))
+	_mm_mesh(Beast.box(Vector3(0.5, 0.3, 0.5)), _glow_mat(Color(0.2, 1.0, 0.35), 4.0), ends, 900.0)
+	_mm_mesh(Beast.box(Vector3(0.5, 0.3, 0.5)), _glow_mat(Color(1.0, 0.2, 0.15), 4.0), ends2, 900.0)
+	var blue := []
+	x = rx0
+	while x <= rx1:
+		for sz in [-1.0, 1.0]:
+			blue.append(_xf(Vector3(x, 0.2, tz + sz * 12.5)))
+		x += 40.0
+	_mm_mesh(Beast.box(Vector3(0.3, 0.25, 0.3)), _glow_mat(Color(0.25, 0.45, 1.0), 3.0), blue, 400.0)
+	# PAPI glide-slope lights beside each touchdown zone, on the pilot's left (scripts/papi.gd)
+	for pp in [[Vector3(rx0 + 300.0, 0, rz - 30.0), PI / 2], [Vector3(rx1 - 300.0, 0, rz + 30.0), -PI / 2]]:
+		var papi := Node3D.new()
+		papi.set_script(load("res://scripts/papi.gd"))
+		papi.position = pp[0]
+		papi.rotation.y = pp[1]   # lamps run outward from the runway edge
+		_parent.add_child(papi)
+	# buildings: terminal (faces the apron), hangar (open to the taxiway), control tower
+	var tp := c + Vector3(-650, 0, 818)
+	_air_glb("terminal", tp, PI)
+	_air_block(tp + Vector3(0, 7.5, 0), Vector3(144, 15, 32))
+	_label("SHERU INTERNATIONAL AIRPORT", tp + Vector3(0, 18.5, -22.5), 420, Color(1, 0.82, 0.3), PI)
+	_label("SHERU INTERNATIONAL AIRPORT", tp + Vector3(0, 18.5, 22.5), 420, Color(1, 0.82, 0.3), 0.0)
+	var hp := c + Vector3(-420, 0, 745)
+	_air_glb("hangar", hp, PI)
+	_air_block(hp + Vector3(0, 8, 19.6), Vector3(48, 16, 0.8))       # back wall
+	for sx in [-1.0, 1.0]:
+		_air_block(hp + Vector3(sx * 23.7, 8, 0), Vector3(0.8, 16, 40))
+	_label("SHER-1 HANGAR", hp + Vector3(0, 18.0, -20.5), 260, Color(0.15, 0.12, 0.08), PI)
+	var twp := c + Vector3(-300, 0, 770)
+	_air_glb("tower", twp, PI)
+	_air_block(twp + Vector3(0, 16, 0), Vector3(6.4, 32, 6.4))
+	# windsock by the far threshold
+	var wp := Vector3(rx1 - 40.0, 0, rw.position.y - 30.0)
+	_vis(wp + Vector3(0, 3.5, 0), Vector3(0.15, 7.0, 0.15), Color(0.9, 0.9, 0.9))
+	var sock := CylinderMesh.new()
+	sock.top_radius = 0.25
+	sock.bottom_radius = 0.6
+	sock.height = 3.0
+	sock.radial_segments = 8
+	Beast.part(_parent, sock, Color(1.0, 0.45, 0.1), wp + Vector3(1.5, 6.6, 0), Vector3.ONE, Vector3(0, 0, -PI / 2 + 0.25), 0.8)
+
+
+## Airport kit GLB with its air_* materials swapped for the shared world grain (props-session palette).
+func _air_glb(name: String, pos: Vector3, yaw: float) -> void:
+	var n: Node3D = load("res://assets/world/air/%s.glb" % name).instantiate()
+	var grain := {"air_concrete": Beast.tex_mat("concrete", 4.0, Color(0.72, 0.70, 0.67), 0.85),
+		"air_cream": Beast.tex_mat("plaster", 4.0, Color(0.98, 0.93, 0.82), 0.8),
+		"air_tin": Beast.tex_mat("tin", 3.0, Color(0.75, 0.77, 0.8), 0.5)}
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i)
+			if m and grain.has(m.resource_name):
+				mi.set_surface_override_material(i, grain[m.resource_name])
+		mi.visibility_range_end = 1400.0
+	n.position = pos
+	n.rotation.y = yaw
+	_parent.add_child(n)
+
+
+## Collision-only box (the kit GLBs carry no colliders).
+func _air_block(pos: Vector3, size: Vector3) -> void:
+	var sb := StaticBody3D.new()
+	sb.position = pos
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	sb.add_child(cs)
+	_parent.add_child(sb)
 
 
 # ---------------------------------------------------------------- SAND FORT (west): dunes, fort, oasis
@@ -602,68 +873,17 @@ func _harbour() -> void:
 func _isle2() -> void:
 	var c := ISLE
 	var h := ISLE_H
-	var sand := Beast.tex_mat("sand", 4.0, Color(1.0, 0.86, 0.62), 0.95)
 	var grass := Beast.tex_mat("grass", 4.0, Color(0.7, 0.9, 0.62), 0.95)
 	var asphalt := Beast.tex_mat("asphalt", 6.0, Color(0.62, 0.62, 0.66))
-	_solid(c + Vector3(0, -0.5, 0), Vector3(h * 2, 1.0, h * 2), Color.WHITE, sand)
-	_vis(c + Vector3(0, 0.02, 0), Vector3(h * 2 - 120, 0.04, h * 2 - 120), Color.WHITE).material_override = grass
-	var ang := atan2(3.0, 30.0)
-	for sgn in [-1.0, 1.0]:
-		_solid(c + Vector3(0, -2.0, sgn * (h + 15.0)), Vector3(h * 2 + 60, 1.0, 30.2), Color.WHITE, sand, Vector3(sgn * ang, 0, 0))
-		_solid(c + Vector3(sgn * (h + 15.0), -2.0, 0), Vector3(30.2, 1.0, h * 2), Color.WHITE, sand, Vector3(0, 0, -sgn * ang))
-	# SONE KA PUL: deck from the main island's east sand (x 540) to the island (x 850), golden towers + cables
-	var x0 := 540.0
-	var x1 := c.x - h + 10.0
-	_solid(Vector3((x0 + x1) / 2, -0.2, 0), Vector3(x1 - x0, 0.4, 16), Color(0.55, 0.52, 0.5))
-	_vis(Vector3((x0 + x1) / 2, 0.02, 0), Vector3(x1 - x0, 0.04, 12), Color.WHITE).material_override = asphalt
-	_vis(Vector3((CoastScriptRing() + x0) / 2, 0.05, 0), Vector3(x0 - CoastScriptRing(), 0.04, 12), Color.WHITE).material_override = asphalt
-	for s2 in [-7.6, 7.6]:
-		_vis(Vector3((x0 + x1) / 2, 0.6, s2), Vector3(x1 - x0, 1.2, 0.3), Color(1, 0.78, 0.25), 0.3, 0.5)
-	var post := CylinderMesh.new()
-	post.top_radius = 1.0
-	post.bottom_radius = 1.2
-	post.height = 5.0
-	post.radial_segments = 8
-	var posts := []
-	var bulbs := []
-	var xx := x0 + 10.0
-	while xx < x1:
-		posts.append(_xf(Vector3(xx, -2.5, 0)))
-		bulbs.append(_xf(Vector3(xx, 4.2, 7.6)))
-		bulbs.append(_xf(Vector3(xx, 4.2, -7.6)))
-		xx += 30.0
-	_mm_mesh(post, Beast.mat(Color(0.5, 0.48, 0.45), 0.8), posts)
-	var b := SphereMesh.new()
-	b.radius = 0.3
-	b.height = 0.6
-	b.radial_segments = 8
-	b.rings = 4
-	_mm_mesh(b, _glow_mat(Color(1, 0.85, 0.55), 2.5), bulbs)
-	for tx in [x0 + 80.0, x1 - 80.0]:   # suspension towers
-		for s3 in [-8.5, 8.5]:
-			_vis(Vector3(tx, 22, s3), Vector3(2.2, 44, 2.2), Color(1, 0.76, 0.22), 0.3, 0.6)
-		_vis(Vector3(tx, 43, 0), Vector3(2.2, 2.2, 19), Color(1, 0.76, 0.22), 0.3, 0.6)
-	var span := (x1 - x0) - 160.0
-	for s4 in [-8.5, 8.5]:
-		for seg in 3:   # cables: tower tops down to the deck at both ends and across the middle
-			var a: Vector3 = [Vector3(x0, 1.5, s4), Vector3(x0 + 80, 43, s4), Vector3(x1 - 80, 43, s4), Vector3(x1, 1.5, s4)][seg]
-			var e: Vector3 = [Vector3(x0, 1.5, s4), Vector3(x0 + 80, 43, s4), Vector3(x1 - 80, 43, s4), Vector3(x1, 1.5, s4)][seg + 1]
-			var mid: Vector3 = (a + e) / 2.0 - (Vector3(0, 10, 0) if seg == 1 else Vector3.ZERO)
-			var cab := MeshInstance3D.new()
-			cab.mesh = Beast.box(Vector3(0.25, 0.25, a.distance_to(e)))
-			cab.material_override = Beast.mat(Color(0.9, 0.7, 0.2), 0.3, 0.6)
-			add_child(cab)
-			cab.look_at_from_position(mid, e if seg != 1 else e - Vector3(0, 10, 0), Vector3.UP)
-	_label("SONE KA PUL", Vector3(x0 + 80, 46, 0), 220, Color(1, 0.85, 0.35), PI / 2)
+	_island_base(c, h, grass)
 	# TAPU CIRCUIT: a square racing loop with a checkered start
 	var lr := 150.0
 	for sgn in [-1.0, 1.0]:
-		_vis(c + Vector3(0, 0.05, sgn * lr), Vector3(lr * 2 + 14, 0.04, 14), Color.WHITE).material_override = asphalt
-		_vis(c + Vector3(sgn * lr, 0.05, 0), Vector3(14, 0.04, lr * 2 + 14), Color.WHITE).material_override = asphalt
-	_vis(c + Vector3(-lr - 7 - (c.x - h + 10 - (c.x - lr - 7)) / 2.0 + 0.0, 0.05, 0), Vector3(absf((c.x - lr - 7) - x1), 0.04, 12), Color.WHITE).material_override = asphalt   # bridge → circuit
+		_vis(c + Vector3(0, ROAD_X_Y, sgn * lr), Vector3(lr * 2 + 14, 0.04, 14), Color.WHITE).material_override = asphalt
+		_vis(c + Vector3(sgn * lr, ROAD_Z_Y, 0), Vector3(14, 0.04, lr * 2 - 14), Color.WHITE).material_override = asphalt
 	for k in 7:
 		for j in 2:
-			_vis(c + Vector3(-lr + 1.0 + j * 1.0, 0.08, -6.0 + k * 2.0), Vector3(1.0, 0.02, 2.0), Color.WHITE if (k + j) % 2 == 0 else Color(0.05, 0.05, 0.05))
+			_vis(c + Vector3(-lr + 1.0 + j * 1.0, MARK_Y, -6.0 + k * 2.0), Vector3(1.0, 0.02, 2.0), Color.WHITE if (k + j) % 2 == 0 else Color(0.05, 0.05, 0.05))
 	_label("ISLAND CIRCUIT", c + Vector3(-lr, 6, -16), 120, Color.WHITE, -PI / 2)
 	# resort tower (business: SONE KA TAPU RESORT)
 	var rp := c + Vector3(0, 0, -60)
@@ -692,10 +912,10 @@ func _isle2() -> void:
 	add_child(sb)
 	# airstrip + a private jet (Sheru's, of course)
 	var ax := c.x + 200.0
-	_vis(Vector3(ax, 0.05, 0), Vector3(30, 0.04, 380), Color.WHITE).material_override = asphalt
+	_vis(Vector3(ax, ROAD_Z_Y, 0), Vector3(30, 0.04, 380), Color.WHITE).material_override = asphalt
 	var marks := []
 	for k in 18:
-		marks.append(_xf(Vector3(ax, 0.08, -170 + k * 20.0)))
+		marks.append(_xf(Vector3(ax, MARK_Y, -170 + k * 20.0)))
 	_mm_mesh(Beast.box(Vector3(0.8, 0.02, 8.0)), Beast.mat(Color.WHITE, 0.6), marks)
 	_jet(Vector3(ax, 0, 120))
 	_label("SHERU AIRSTRIP", Vector3(ax, 6, -190), 120, Color(1, 0.85, 0.35), PI)
@@ -812,9 +1032,9 @@ func _scaled(xforms: Array, path: String, size: float) -> Array:
 
 func _sea() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(6400, 6400)
-	plane.subdivide_width = 90
-	plane.subdivide_depth = 90
+	plane.size = WORLD.size + Vector2(6000, 6000)
+	plane.subdivide_width = 140
+	plane.subdivide_depth = 100
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
@@ -822,14 +1042,13 @@ render_mode cull_back, specular_schlick_ggx, fog_disabled;   // opaque: no overd
 uniform vec4 deep : source_color = vec4(0.0, 0.18, 0.4, 0.98);
 uniform vec4 shallow : source_color = vec4(0.0, 0.55, 0.68, 0.9);
 uniform vec3 horizon : source_color = vec3(0.5, 0.7, 0.86);
-uniform vec4 isles[5];
+uniform vec4 land;   // continent: centre xz, half size xz (coast.WORLD)
+uniform vec4 lake;   // SHERU SAGAR (coast.LAKE)
 varying float shore;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float d = 1e9;   // distance to the nearest island edge (coast.ISLANDS)
-	for (int i = 0; i < 5; i++) {
-		d = min(d, max(abs(w.x - isles[i].x), abs(w.z - isles[i].y)) - isles[i].z);
-	}
+	vec2 dl = abs(w.xz - lake.xy) - lake.zw;
+	float d = max(dl.x, dl.y) < 0.0 ? -max(dl.x, dl.y) : max(abs(w.x - land.x) - land.z, abs(w.z - land.y) - land.w);
 	shore = clamp(d / 120.0, 0.0, 1.0);
 	float h = sin(w.x * 0.08 + TIME * 1.3) * 0.25 + sin(w.z * 0.11 - TIME * 1.7) * 0.2;
 	VERTEX.y += h * (0.3 + shore);
@@ -848,22 +1067,20 @@ void fragment() {
 """
 	var m := ShaderMaterial.new()
 	m.shader = sh
-	var iv := PackedVector4Array()
-	for isl in ISLANDS:
-		iv.append(Vector4(isl[0].x, isl[0].z, isl[1], 0.0))
-	m.set_shader_parameter("isles", iv)
+	m.set_shader_parameter("land", Vector4(WORLD.get_center().x, WORLD.get_center().y, WORLD.size.x / 2, WORLD.size.y / 2))
+	m.set_shader_parameter("lake", Vector4(LAKE.get_center().x, LAKE.get_center().y, LAKE.size.x / 2, LAKE.size.y / 2))
 	var sea := MeshInstance3D.new()
 	sea.mesh = plane
 	sea.material_override = m
-	sea.position = Vector3(0, WATER_Y, 0)   # under the island (land is opaque above it)
+	sea.position = Vector3(WORLD.get_center().x, WATER_Y, WORLD.get_center().y)   # under the land (opaque above it)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sea)
-	_foam = StandardMaterial3D.new()   # surf line where the water meets the sand, all four sides
+	_foam = StandardMaterial3D.new()   # surf line along Sheru Beach (lake's north shore)
 	_foam.albedo_color = Color(1, 1, 1, 0.55)
 	_foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_foam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var e := SAND + 3.5
-	for f in [[Vector3(0, 0, e), 0.0], [Vector3(0, 0, -e), 0.0], [Vector3(e, 0, 0), PI / 2], [Vector3(-e, 0, 0), PI / 2]]:
+	for f in [[Vector3(0, 0, e), 0.0]]:
 		var foam := MeshInstance3D.new()
 		var fq := PlaneMesh.new()
 		fq.size = Vector2(SAND * 2 + 10, 3.0)
@@ -967,10 +1184,10 @@ func _garden(c: Vector3, idx: int) -> void:
 	lawn.material_override = grass
 	var path := Color(0.86, 0.82, 0.74)
 	_vis(c + Vector3(0, 0.1, 0), Vector3(3.2, 0.06, 29), path)
-	_vis(c + Vector3(0, 0.1, 0), Vector3(29, 0.06, 3.2), path)
+	_vis(c + Vector3(0, 0.11, 0), Vector3(29, 0.06, 3.2), path)
 	for s in [-1.0, 1.0]:   # gold edging
 		_vis(c + Vector3(s * 1.7, 0.14, 0), Vector3(0.12, 0.06, 29), Color(1, 0.78, 0.25), 0.3, 0.5)
-		_vis(c + Vector3(0, 0.14, s * 1.7), Vector3(29, 0.06, 0.12), Color(1, 0.78, 0.25), 0.3, 0.5)
+		_vis(c + Vector3(0, 0.15, s * 1.7), Vector3(29, 0.06, 0.12), Color(1, 0.78, 0.25), 0.3, 0.5)
 	# hedges round the edge, flower beds in each quarter, bushes, benches, lamps
 	var hedges := []
 	for i in 12:

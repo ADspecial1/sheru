@@ -90,7 +90,12 @@ CAST = {
     "rhino": ("Aman speaks in a very deep, slow, heavy and angry voice.", 0.85, None),
     "leopard": ("Aman speaks in a sharp, cold and disciplined voice, like a soldier.", 1.0, None),
     "zara": ("Divya speaks in a sweet, soft, cute and playful young voice with a smile, slightly high-pitched, at a moderate pace. The recording is very clear and close-up with no background noise.", 1.05, None),
+    "naag": ("Rohit speaks slowly in a hissing, sly, cold and menacing voice, stretching the s sounds. The recording is very clear and close-up with no background noise.", 1.04, "sly"),
+    "bhalu": ("Aman speaks in a very deep, rough, booming and loud voice, like a big gangster boss. The recording is very clear and close-up with no background noise.", 0.82, None),
+    "sarpanch": ("Aman speaks slowly in an old, warm, worried and pleading voice, like a village elder. The recording is very clear and close-up with no background noise.", 0.93, None),
+    "sheru_rage": ("Rohit shouts in a very aggressive, bold, deep and powerful voice, angry and fast, like an action film hero, speaking very fast with rapid-fire delivery. The recording is very clear and close-up with no background noise.", 0.93, None),
     "cop": ("Aman speaks loudly in a stern, commanding voice, like a police inspector. The recording is very clear with no background noise.", 0.95, None),
+    "atc": ("Aman speaks calmly and clearly in a professional, steady voice at a moderate pace, like an air traffic controller on the radio. The recording is very clear with no background noise.", 1.0, None),
 }
 
 
@@ -106,6 +111,21 @@ def main():
     only = set(a for a in sys.argv[1:] if not a.startswith("--"))
     from vo_hindi import HI as _HI   # Hindi text for the newer keys
     LINES.update(_HI)
+    from vo_saap_bhalu import HI as _SB   # Act 2: Saap Aur Bhalu
+    LINES.update(_SB)
+    from vo_villages import HI as _VG   # Shapua / Bhalu Gaon villagers
+    LINES.update(_VG)
+    from vo_paisa import HI as _PA   # cash throw lines
+    LINES.update(_PA)
+    from vo_intro import HI as _IN   # app-start intro rage line
+    LINES.update(_IN)
+    from vo_air import HI as _AIR   # SHER-1 airport ATC radio lines
+    LINES.update(_AIR)
+    from vo_g15 import HI as _G15, CAST as _G15C   # G15 batch: rivals/hospital/story + stores + police
+    LINES.update(_G15)
+    CAST.update(_G15C)
+    if "--g15" in sys.argv:   # only the G15 ids, and never overwrite a file that already exists
+        only = set(_G15)
     if "--en" in sys.argv:   # English voice set (tools/vo_english.py)
         from vo_english import EN
         LINES.clear()
@@ -113,6 +133,9 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     for key, (who, text) in LINES.items():
         if only and key not in only:
+            continue
+        if "--g15" in sys.argv and os.path.exists(os.path.join(OUT, key + ".ogg")):
+            print("SKIP (exists)", key, flush=True)
             continue
         desc, pitch, fx = CAST.get(who, CAST["sheru"])
         x = None

@@ -30,6 +30,7 @@ const IC_WALLET := ""
 const IC_TALK := ""   # chat
 const IC_MONEY := ""
 const IC_DOWN := "\uead0"   # keyboard_double_arrow_down
+const IC_PHONE := "\ue32c"   # smartphone
 const IC_ARROW := ""
 
 # ---- input state (read by game)
@@ -71,13 +72,21 @@ var mansion_rect := Rect2(-15, -15, 30, 30)
 var map_pois: Array = []        # [{pos, color, name}]: labelled on the big map
 var map_half := 320.0           # city half-size (m) for the big map
 var map_isles: Array = []       # [centre, half, land colour] for islands other than the main one
-var map_bridges: Array = []     # [from, to]
+var map_bridges: Array = []     # [from, to] land roads between regions
+var map_land := Rect2()          # the continent (world xz); drawn under every region
+var map_lake := Rect2()          # inland lake (world xz)
+var map_center := Vector2.ZERO   # big map is centred here at zoom 1
 var big_map := false
 var map_zoom := 1.0             # big map: 1 = whole city, 2 / 4 = closer around Sheru
 var mini_zoom := 1.0            # minimap scale
 var has_wp := false             # waypoint set from the big map (gold GPS route)
 var waypoint := Vector3.ZERO
-var wanted := 0.0               # street.gd: stars 0..3
+var wanted := 0.0               # street.gd: stars 0..5
+var hunter := ""                # street.gd: "INSPECTOR VIKRAAL" while he's after Sheru
+var police_pills: Array = []    # street.gd: [id, icon, label, hot] (bribe, lockpick, jailbreak)
+var bag_open := false           # street.gd BAG overlay
+var bag_items: Array = []       # [id, icon, title, status, ready]
+var hide_context := false       # street.gd: WASTED / BUSTED screen up, no situation pills on top of it
 var bust := 0.0
 var jail_left := 0.0
 var offer_t := 0.0              # "2× INAAM" ad button
@@ -86,6 +95,13 @@ var paint_on := false
 var reveal_on := false
 var offline_amt := 0             # life.gd: offline business earnings (2× with an ad)
 var networth := 0
+var phone_open := false         # SHER PHONE overlay (sena.gd apps)
+var phone_apps: Array = []      # [id, icon, title, status, ready]
+var car_hp := 1.0               # damage bar under the speedo
+var store_btn := {}             # stores.gd: {"store": "KAPDE"/"KHANA"} inside a G1 store
+var gun_btn := {}               # guns.gd: {"gunshop": label} inside BANDOOK GHAR
+var vhud := false               # vehicle_hud.gd is up: no joystick / speedo / drive buttons here, pills move up
+var fire_label := ""            # guns.gd: "FIRE 12" when a gun is equipped ("" = PUNCH)
 var turf_btn := {}              # turf.gd: {"turf_war": label} at an enemy adda          # next to a hidden covered car           # near an owned paintable car: RANG button
 var stories: Array = []         # [title] for the KAHANIYAN list on the big map
 var story_on := ""              # title of the running story ("" = none)
@@ -155,11 +171,73 @@ var _ban_sub := ""
 var _ban_t := 0.0
 
 
+var _ban_total := 2.6
+var _sub_at := Vector3.INF
+## ONE centre slot for banner() + notify(): higher prio replaces what's showing, the rest queue
+## (max 3, same text merged), each one stays ≥ 1.5 s. prio: 0 ambient, 1 normal, 2 important, 3 must-see.
+var _cq: Array = []          # queued [kind, title, sub, secs, prio]
+var _cur_prio := -1
+var _cur_age := 0.0
+var _cur_text := ""
+
+
 ## Big gold banner sliding down from the top (car name, new area).
-func banner(title: String, sub := "", secs := 2.6) -> void:
-	_ban_title = title
-	_ban_sub = sub
-	_ban_t = secs
+func banner(title: String, sub := "", secs := 2.6, prio := 1) -> void:
+	_centre(["banner", title, sub, secs, prio])
+
+
+## Drop everything queued or showing (e.g. BUSTED: old chase news is stale).
+func centre_clear() -> void:
+	_cq.clear()
+	_ban_t = 0.0
+	_notice_t = 0.0
+
+
+func _centre(it: Array) -> void:
+	var showing := _ban_t > 0.0 or _notice_t > 0.0
+	if showing and it[1] == _cur_text:   # same message again: keep it up longer
+		_ban_t = maxf(_ban_t, it[3]) if it[0] == "banner" and _ban_t > 0.0 else _ban_t
+		_notice_t = maxf(_notice_t, it[3]) if _notice_t > 0.0 else _notice_t
+		return
+	if not showing or it[4] > _cur_prio:
+		_centre_show(it)
+		return
+	_cq = _cq.filter(func(q): return q[1] != it[1])
+	_cq.append(it + [_time])   # [5] = queued at: news older than its own secs is stale, dropped
+	if _cq.size() > 3:
+		_cq.pop_front()
+
+
+func _centre_show(it: Array) -> void:
+	_cur_prio = it[4]
+	_cur_age = 0.0
+	_cur_text = it[1]
+	if it[0] == "banner":
+		_notice_t = 0.0
+		_ban_title = it[1]
+		_ban_sub = it[2]
+		_ban_t = it[3]
+		_ban_total = maxf(it[3], 0.5)
+	else:
+		_ban_t = 0.0
+		_notice = it[1]
+		_notice_t = it[3]
+		_notice_born = _time
+
+
+func _centre_tick(delta: float) -> void:
+	_cur_age += delta
+	_cq = _cq.filter(func(q): return _time - q[5] < q[3])
+	var showing := _ban_t > 0.0 or _notice_t > 0.0
+	if not _cq.is_empty() and (not showing or _cur_age >= 1.5):
+		var best := 0   # highest prio first, oldest among equals
+		for i in _cq.size():
+			if _cq[i][4] > _cq[best][4]:
+				best = i
+		_centre_show(_cq.pop_at(best))
+	elif not showing:
+		_cur_prio = -1
+		_cur_text = ""
 
 
 func _draw_area_banner() -> void:
@@ -168,8 +246,8 @@ func _draw_area_banner() -> void:
 	var s := _vs()
 	var t := _ban_t
 	var a := clampf(t * 2.5, 0.0, 1.0)
-	var slide := clampf((2.6 - t) * 6.0, 0.0, 1.0)
-	var y := lerpf(-60.0, s.y * 0.3, 1.0 - pow(1.0 - slide, 3))
+	var slide := clampf((_ban_total - t) * 6.0, 0.0, 1.0)
+	var y := lerpf(-60.0, s.y * 0.38, 1.0 - pow(1.0 - slide, 3))   # same slot as notify()
 	var w := maxf(f_bold.get_string_size(_ban_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x, 260.0) + 80
 	draw_rect(Rect2(s.x / 2 - w / 2, y + 12, w, 3), Color(GOLD, a))
 	_text(f_bold, Vector2(0, y), _ban_title, 64, Color(GOLD_LIGHT, a), HORIZONTAL_ALIGNMENT_CENTER, s.x, 8)
@@ -178,17 +256,17 @@ func _draw_area_banner() -> void:
 
 
 
-func notify(text: String, secs := 2.0) -> void:
-	_notice = text
-	_notice_t = secs
-	_notice_born = _time
+func notify(text: String, secs := 2.0, prio := 1) -> void:
+	_centre(["notice", text, "", secs, prio])
 
 
 ## Dialogue subtitle: speaker in gold + wrapped line, lower centre.
-func subtitle(who: String, text: String, secs: float) -> void:
+## at = where it was said: hidden once the player is 12 m away (drove off).
+func subtitle(who: String, text: String, secs: float, at := Vector3.INF) -> void:
 	_sub_who = who
 	_sub = text
 	_sub_t = secs
+	_sub_at = at
 
 
 func add_floater(text: String, color := Color(0.4, 1.0, 0.45)) -> void:
@@ -218,21 +296,38 @@ func _buttons() -> Dictionary:
 	var mc := _minimap_c()
 	b["mm_in"] = {"pos": mc + Vector2(-100, 84), "r": 20.0, "icon": "", "label": "", "txt": "+"}
 	b["mm_out"] = {"pos": mc + Vector2(100, 84), "r": 20.0, "icon": "", "label": "", "txt": "−"}
-	b["stories"] = {"pos": Vector2(s.x - 300, 118), "r": 28.0, "icon": IC_FLAG, "label": "MISSIONS", "side": true, "pulse": story_on == ""}
-	b["life"] = {"pos": Vector2(s.x - 300, 190), "r": 28.0, "icon": IC_MONEY, "label": "EMPIRE", "side": true, "pulse": true}
-	if not driving:
-		b["garage"] = {"pos": Vector2(s.x - 300, 262), "r": 28.0, "icon": IC_CAR, "label": "GARAGE", "side": true}
+	# G12: one menu button. MISSIONS / EMPIRE / GARAGE / BAG are apps in the phone (sena.gd apps()).
+	if not phone_open:   # the open phone has its own ×
+		b["phone"] = {"pos": Vector2(s.x - 300, 46 + 72), "r": 28.0, "icon": IC_PHONE, "label": "PHONE", "side": true, "pulse": story_on == ""}
+	if phone_open:
+		var pr := _phone_rect()
+		b["phone_close"] = {"pos": pr.position + Vector2(pr.size.x - 36, 40), "r": 24.0, "icon": "", "label": "", "txt": "×", "tile": true}
+		for i in phone_apps.size():
+			var a: Array = phone_apps[i]
+			var tr := Rect2(pr.position + Vector2(24 + (i % 3) * 204, 96 + (i / 3) * 204), Vector2(188, 188))
+			b[a[0]] = {"pos": tr.get_center(), "r": 80.0, "rect": tr, "icon": a[1], "label": a[2], "sub": a[3], "ready": a[4], "tile": true}
+		return b
+	if bag_open:   # street.gd BAG: same tiles as the phone, 4 across
+		var br := _phone_rect()
+		b["bag_close"] = {"pos": br.position + Vector2(br.size.x - 36, 40), "r": 24.0, "icon": "", "label": "", "txt": "×", "tile": true}
+		for i in bag_items.size():
+			var a: Array = bag_items[i]
+			var tr := Rect2(br.position + Vector2(24 + (i % 4) * 172, 96 + (i / 4) * 204), Vector2(158, 188))
+			b[a[0]] = {"pos": tr.get_center(), "r": 70.0, "rect": tr, "icon": a[1], "label": a[2], "sub": a[3], "ready": a[4], "tile": true}
+		return b
 	# main + quick actions
 	var main := Vector2(s.x - 150, s.y - 150)
 	var quick := []
-	if flying:
+	if vhud:
+		pass
+	elif flying:
 		b["nitro"] = {"pos": main, "r": 80.0, "icon": IC_JUMP, "label": "UP  •  %d M" % int(altitude), "hot": true, "on": held.has("nitro")}
 		quick = [["drift", IC_DOWN, "DOWN", {"on": held.has("drift")}], ["roar", IC_ROAR, "ROAR", {"cd": roar_cd}], ["exit", IC_EXIT, "EXIT", {}]]
 	elif driving:
 		b["nitro"] = {"pos": main, "r": 80.0, "icon": IC_BOLT, "label": "NITRO %d%%" % int(nitro * 100), "hot": true, "on": held.has("nitro")}
 		quick = [["drift", IC_CAR, "DRIFT", {"on": held.has("drift")}], ["roar", IC_ROAR, "ROAR", {"cd": roar_cd}], ["exit", IC_EXIT, "EXIT", {}]]
 	else:
-		b["punch"] = {"pos": main, "r": 82.0, "icon": IC_FIST, "label": "PUNCH"}
+		b["punch"] = {"pos": main, "r": 82.0, "icon": IC_FIST if fire_label == "" else "\ue55c", "label": "PUNCH" if fire_label == "" else fire_label, "hot": fire_label != ""}
 		quick = [["jump", IC_JUMP, "JUMP", {}], ["roar", IC_ROAR, "ROAR", {"cd": roar_cd, "hot": true}], ["sprint", IC_RUN, "RUN", {"on": sprint_on}], ["paisa", IC_MONEY, "MAKE IT RAIN", {}]]
 	for i in quick.size():
 		var q: Array = quick[i]
@@ -241,16 +336,26 @@ func _buttons() -> Dictionary:
 		d.merge(q[3], true)
 		b[q[0]] = d
 	# situation pills (priority order, right → left, wraps upward)
+	if hide_context:
+		return b
 	var pills := []
 	if jail_left > 0.0:
 		pills.append(["bail", IC_MONEY, "BAIL (AD)", true])
-	if offer_t > 0.0:
-		pills.append(["ad_double", IC_MONEY, "2× REWARD (AD)", true])
-	if offline_amt > 0:
-		pills.append(["offline_double", IC_MONEY, "2× EARNINGS (AD)", true])
+	pills.append_array(police_pills)
+	# ad offers: small chips under the money pill (under Zara's bar when it shows), never in the thumb zone
+	var chip_y := 276.0 if dil >= 0.0 else 222.0
+	for ad in [["ad_double", "2× REWARD (AD)", offer_t > 0.0], ["offline_double", "2× EARNINGS (AD)", offline_amt > 0]]:
+		if ad[2]:
+			var cr := Rect2(18, chip_y, 52.0 + f_bold.get_string_size(ad[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x, 40)
+			b[ad[0]] = {"pos": cr.get_center(), "r": 20.0, "rect": cr, "icon": IC_MONEY, "label": ad[1], "pill": true, "chip": true}
+			chip_y += 48.0
 	if not driving:
 		if reveal_on:
 			pills.append(["reveal", IC_CAR, "UNCOVER", true])
+		for gid in gun_btn:
+			pills.append([gid, IC_FLAG, gun_btn[gid], true])
+		for sid in store_btn:
+			pills.append([sid, IC_WALLET, store_btn[sid], true])
 		for tid in turf_btn:
 			pills.append([tid, IC_FLAG, turf_btn[tid], true])
 		if shop_label != "":
@@ -266,14 +371,20 @@ func _buttons() -> Dictionary:
 			pills.append([zid, IC_HEART, zara_btns[zid], zid == "zara_date"])
 	var right := s.x - 560.0
 	var x := right
-	var y := s.y - 60.0
+	var y := 252.0 if vhud else s.y - 60.0   # vehicle HUD owns the bottom: pills stack under the money pill
+	if vhud and chip_y > 222.0:   # below the ad chips
+		y = maxf(y, chip_y + 34.0)
 	var left_limit := s.x * 0.36
 	for pl in pills:
-		var w := 62.0 + f_bold.get_string_size(pl[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-		if x - w < left_limit:   # wrap to the row above
+		var w := 84.0 + f_bold.get_string_size(pl[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+		if vhud:   # one per row, left edge
+			x = 18.0 + w
+		elif x - w < left_limit:   # wrap to the row above
 			x = right
 			y -= 86.0
 		var rect := Rect2(x - w, y - 34, w, 68)
+		if vhud:
+			y += 76.0
 		b[pl[0]] = {"pos": rect.get_center(), "r": 34.0, "rect": rect, "icon": pl[1], "label": pl[2], "pill": true, "hot": pl[3], "pulse": pl[3]}
 		x -= w + 14.0
 	return b
@@ -311,6 +422,7 @@ func _input(event: InputEvent) -> void:
 					"mm_in": mini_zoom = minf(mini_zoom * 1.6, 4.1)
 					"mm_out": mini_zoom = maxf(mini_zoom / 1.6, 0.4)
 					"stories":
+						phone_open = false
 						big_map = true
 						map_zoom = 1.0
 				return
@@ -328,7 +440,7 @@ func _input(event: InputEvent) -> void:
 				if id in HOLD:
 					held[id] = t.index
 				button_pressed.emit(id)
-			elif t.position.x < _vs().x * 0.42 and t.position.y > _vs().y * 0.3 and _joy_index == -1:
+			elif t.position.x < _vs().x * 0.42 and t.position.y > _vs().y * 0.3 and _joy_index == -1 and not vhud:
 				_joy_index = t.index
 				_joy_center = t.position
 				_joy_knob = t.position
@@ -362,6 +474,8 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_sub_t = maxf(0.0, _sub_t - delta)
+	if _sub_at != Vector3.INF and Vector2(map_player.x - _sub_at.x, map_player.z - _sub_at.z).length() > 12.0:
+		_sub_t = 0.0
 	_banner_t += delta
 	_money_shown = lerpf(_money_shown, float(money), minf(1.0, delta * 6.0))
 	hearts_t = maxf(0.0, hearts_t - delta)
@@ -377,6 +491,7 @@ func _process(delta: float) -> void:
 	_floaters = _floaters.filter(func(f): return f["t"] < 1.4)
 	if _notice_t > 0:
 		_notice_t -= delta
+	_centre_tick(delta)
 	queue_redraw()
 
 
@@ -452,10 +567,11 @@ func _draw() -> void:
 	_draw_profile()
 	_draw_minimap()
 	_draw_banner()
-	if not paused:
+	_draw_wp_pointer()
+	if not paused and not vhud:
 		_draw_joystick()
 	_draw_buttons()
-	if driving and not paused:
+	if driving and not paused and not vhud:
 		_draw_speedo()
 	_draw_floaters()
 	_draw_notice()
@@ -463,6 +579,9 @@ func _draw() -> void:
 	_draw_wanted()
 	_draw_dil()
 	_draw_area_banner()
+	if (phone_open or bag_open) and not paused:   # on top of every banner / notice, world dimmed
+		draw_rect(Rect2(Vector2.ZERO, _vs()), Color(0, 0, 0, 0.55))
+		_draw_phone()
 	if big_map:
 		_draw_big_map()
 		_draw_buttons()   # zoom buttons over the map
@@ -491,10 +610,14 @@ func _draw_profile() -> void:
 	_text(f_ui, o + Vector2(162, 120), area_name, 20, Color(1, 1, 1, 0.55))
 	# Money pill
 	var m := o + Vector2(0, 138)
-	_panel(Rect2(m, Vector2(300, 58)), 29, GOLD, PANEL, 2)
+	var mt := "₹ " + _fmt_inr(int(_money_shown))
+	var mw := f_bold.get_string_size(mt, HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
+	var mp := clampf(mw + 86.0, 300.0, 370.0)
+	_panel(Rect2(m, Vector2(mp, 58)), 29, GOLD, PANEL, 2)
 	draw_circle(m + Vector2(29, 29), 22, GOLD)
 	_icon(IC_WALLET, m + Vector2(29, 29), 26, Color(0.1, 0.07, 0.02))
-	_text(f_bold, m + Vector2(62, 46), "₹ " + _fmt_inr(int(_money_shown)), 46, GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
+	var mfs := int(46.0 * minf(1.0, (mp - 86.0) / maxf(mw, 1.0)))
+	_text(f_bold, m + Vector2(62, 29.0 + mfs * 0.37), mt, mfs, GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
 
 
 func _clip_to_circle(a: Vector2, b: Vector2, c: Vector2, r: float) -> PackedVector2Array:
@@ -597,16 +720,23 @@ func _draw_minimap() -> void:
 	_panel(Rect2(cp, Vector2(156, 38)), 19)
 	_icon(IC_SUN, cp + Vector2(22, 19), 22, GOLD)
 	_text(f_bold, cp + Vector2(38, 31), clock_text, 30, Color.WHITE)
-	_text(f_ui, cp + Vector2(0, 62), "TAP = BIG MAP" + ("   •   FPS %d" % fps if OS.is_debug_build() else ""), 18, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, 156)
+	if OS.is_debug_build():   # left of the clock: RUN sits right under it
+		_text(f_ui, cp + Vector2(-72, 27), "FPS %d" % fps, 18, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, 64)
 
 
 func _minimap_c() -> Vector2:
 	return Vector2(_vs().x - 140, 140)
 
 
-## Road route (player → nearest road → along the grid → waypoint): 3 legs, good enough on a grid city.
+## Road route (player → nearest road → along the grid → waypoint): only inside the city grid. Out in the
+## countryside/villages the grid roads are kilometres away, so the old route pointed the wrong way: go straight.
+const CITY_GRID := 330.0
+
+
 func _route() -> Array:
 	var p := Vector3(map_player.x, 0, map_player.z)
+	if maxf(absf(p.x), absf(p.z)) > CITY_GRID or maxf(absf(waypoint.x), absf(waypoint.z)) > CITY_GRID:
+		return [p, waypoint]
 	var ra := _nearest_road(p.x)
 	var rz := _nearest_road(waypoint.z)
 	return [p, Vector3(ra, 0, p.z), Vector3(ra, 0, rz), Vector3(waypoint.x, 0, rz), waypoint]
@@ -630,8 +760,8 @@ func _big_map_rect() -> Rect2:
 ## Big map view: half-size + centre (zoomed in = around Sheru, clamped to the city).
 func _bm_view() -> Array:
 	var h := map_half / map_zoom
-	var cx := clampf(map_player.x, -map_half + h, map_half - h)
-	var cz := clampf(map_player.z, -map_half + h, map_half - h)
+	var cx := clampf(map_player.x, map_center.x - map_half + h, map_center.x + map_half - h)
+	var cz := clampf(map_player.z, map_center.y - map_half + h, map_center.y + map_half - h)
 	return [h, cx, cz]
 
 
@@ -670,18 +800,26 @@ func _draw_big_map() -> void:
 	var city := 320.0   # island: sea → sand ring → grass ring + coastal highway → city
 	var rect_w := func(hs: float) -> Rect2: return Rect2(to.call(Vector3(-hs, 0, -hs)), Vector2(hs * 2, hs * 2) * px).intersection(r)
 	draw_rect(r, Color(0.2, 0.55, 0.8))
-	for band in [[560.0, Color(0.95, 0.85, 0.6)], [470.0, Color(0.55, 0.75, 0.45)], [city, Color(0.78, 0.72, 0.58)]]:
+	if map_land.has_area():
+		var lr := Rect2(to.call(Vector3(map_land.position.x, 0, map_land.position.y)), map_land.size * px).intersection(r)
+		if lr.has_area():
+			draw_rect(lr, Color(0.55, 0.75, 0.45))
+	for band in [[560.0, Color(0.55, 0.75, 0.45) if map_land.has_area() else Color(0.95, 0.85, 0.6)], [470.0, Color(0.55, 0.75, 0.45)], [city, Color(0.78, 0.72, 0.58)]]:
 		var br: Rect2 = rect_w.call(band[0])
 		if br.has_area():
 			draw_rect(br, band[1])
-	for isl in map_isles:   # other islands: sand ring + land colour
+	for isl in map_isles:   # regions: land colour (islands: sand ring first)
 		var ic: Vector3 = isl[0]
-		for band in [[isl[1], Color(0.95, 0.85, 0.6)], [isl[1] - 60.0, isl[2]]]:
+		for band in ([[isl[1], isl[2]]] if map_land.has_area() else [[isl[1], Color(0.95, 0.85, 0.6)], [isl[1] - 60.0, isl[2]]]):
 			var ir := Rect2(to.call(ic - Vector3(band[0], 0, band[0])), Vector2(band[0] * 2, band[0] * 2) * px).intersection(r)
 			if ir.has_area():
 				draw_rect(ir, band[1])
+	if map_lake.has_area():
+		var kr := Rect2(to.call(Vector3(map_lake.position.x, 0, map_lake.position.y)), map_lake.size * px).intersection(r)
+		if kr.has_area():
+			draw_rect(kr, Color(0.2, 0.55, 0.8))
 	for bb in map_bridges:
-		draw_line(to.call(bb[0]), to.call(bb[1]), Color(1, 0.78, 0.25), maxf(14.0 * px, 3.0))
+		draw_line(to.call(bb[0]), to.call(bb[1]), Color(0.25, 0.25, 0.28) if map_land.has_area() else Color(1, 0.78, 0.25), maxf(12.0 * px, 2.0))
 	var isle_c := Vector3(1100, 0, 0)
 	var cr := Rect2(to.call(isle_c - Vector3(150, 0, 150)), Vector2(300, 300) * px)
 	draw_rect(cr, Color(0.25, 0.25, 0.28), false, 12.0 * px)
@@ -766,18 +904,43 @@ func _star(c: Vector2, r: float, col: Color) -> void:
 func _draw_wanted() -> void:
 	var s := _vs()
 	if wanted > 0.0:
-		for i in 3:
-			var c := Vector2(s.x / 2.0 - 56 + i * 56, 140)
-			_star(c + Vector2(0, 3), 24, Color(0, 0, 0, 0.5))
+		for i in 5:
+			var c := Vector2(s.x / 2.0 - 100 + i * 50, 140)
+			_star(c + Vector2(0, 3), 22, Color(0, 0, 0, 0.5))
 			var lit := wanted > i
 			var flash := lit and fmod(_time, 0.6) < 0.3
-			_star(c, 22, (RED if flash else GOLD) if lit else Color(1, 1, 1, 0.25))
+			_star(c, 20, (RED if flash else GOLD) if lit else Color(1, 1, 1, 0.25))
+		if hunter != "" and bust <= 0.0:
+			var ht := hunter + " IS HUNTING YOU"
+			var hw := f_bold.get_string_size(ht, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 36
+			_panel(Rect2(s.x / 2 - hw / 2, 166, hw, 26), 13, Color(RED, 0.8), Color(0, 0, 0, 0.7), 1)
+			_text(f_bold, Vector2(0, 187), ht, 24, RED if fmod(_time, 0.8) < 0.4 else GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, s.x, 3)
 	if bust > 0.0:
-		var r := Rect2(s.x / 2.0 - 160, 180, 320, 22)
-		_text(f_bold, Vector2(0, r.position.y - 6), "POLICE ARE GRABBING YOU!", 30, RED, HORIZONTAL_ALIGNMENT_CENTER, s.x, 5)
+		var r := Rect2(s.x / 2.0 - 160, 198, 320, 22)
+		_panel(Rect2(s.x / 2 - 190, r.position.y - 34, 380, 32), 14, Color(RED, 0.8), Color(0, 0, 0, 0.7), 1)
+		_text(f_bold, Vector2(0, r.position.y - 8), "POLICE ARE GRABBING YOU!", 28, RED, HORIZONTAL_ALIGNMENT_CENTER, s.x, 3)
 		_bar(r, bust, RED)
 	if jail_left > 0.0:
-		_text(f_bold, Vector2(0, s.y * 0.5), "LOCKUP  0:%02d" % int(ceil(jail_left)), 72, GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, s.x, 8)
+		_text(f_bold, Vector2(0, s.y * 0.5), "LOCKUP  %d:%02d" % [int(ceil(jail_left)) / 60, int(ceil(jail_left)) % 60], 72, GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, s.x, 8)
+
+
+## Destination pointer under the mission banner: gold arrow turning with the camera + distance.
+func _draw_wp_pointer() -> void:
+	if not has_wp or big_map or paused:
+		return
+	var d := Vector2(waypoint.x - map_player.x, waypoint.z - map_player.z)
+	var ang := d.rotated(map_cam_yaw).angle() + PI / 2.0   # same frame as the minimap: up = camera forward
+	var c := Vector2(_vs().x / 2.0, 168.0)
+	draw_circle(c + Vector2(0, 3), 34, Color(0, 0, 0, 0.35))
+	draw_circle(c, 32, PANEL)
+	draw_arc(c, 32, 0, TAU, 40, GOLD, 3, true)
+	var tri := PackedVector2Array()   # proper arrow: wide head + shaft (a lone triangle read both ways)
+	for q in [Vector2(0, -26), Vector2(15, -4), Vector2(-15, -4)]:
+		tri.append(c + q.rotated(ang))
+	draw_colored_polygon(tri, GOLD)
+	draw_line(c + Vector2(0, -6).rotated(ang), c + Vector2(0, 20).rotated(ang), GOLD, 9.0, true)
+	var m := d.length()
+	_text(f_bold, c + Vector2(-80, 64), ("%.1f km" % (m / 1000.0)) if m >= 1000.0 else ("%d m" % int(m)), 28, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 160, 4)
 
 
 func _draw_banner() -> void:
@@ -829,13 +992,15 @@ func _draw_buttons() -> void:
 			_appear.erase(k)
 	for id in b:
 		var d: Dictionary = b[id]
+		if d.get("tile", false):   # SHER PHONE: drawn by _draw_phone
+			continue
 		if not _appear.has(id):
 			_appear[id] = _time
 		var k: float = clampf((_time - _appear[id]) / 0.22, 0.0, 1.0)
 		var pop := 1.0 + 0.18 * sin(k * PI) * (1.0 - k) * 3.0 if k < 1.0 else 1.0   # ease-out-back feel
 		pop *= k * 0.4 + 0.6 if k < 1.0 else 1.0
 		if d.get("pill", false):
-			_draw_pill(id, d, pop)
+			_draw_pill(id, d, maxf(pop, 1.0))
 			continue
 		var p: Vector2 = d["pos"]
 		var r: float = d["r"] * pop
@@ -880,6 +1045,11 @@ func _draw_pill(id: String, d: Dictionary, pop: float) -> void:
 		rr = rr.grow(-4)
 	if d.get("pulse", false):
 		rr = rr.grow(sin(_time * 6.0) * 2.0)
+	if d.get("chip", false):   # small ad offer
+		_panel(rr, 20, GOLD_DARK, PANEL, 2)
+		_icon(d["icon"], rr.position + Vector2(22, rr.size.y / 2), 22, GOLD_LIGHT)
+		_text(f_bold, rr.position + Vector2(40, rr.size.y / 2 + 8), d["label"], 22, GOLD_LIGHT)
+		return
 	var hot: bool = d.get("hot", false)
 	_panel(Rect2(rr.position + Vector2(0, 5), rr.size), 34, Color(0, 0, 0, 0), Color(0, 0, 0, 0.35), 0)
 	_panel(rr, 34, GOLD, GOLD if hot else PANEL, 3)
@@ -916,6 +1086,8 @@ func _draw_speedo() -> void:
 	draw_arc(c, r - 26, a0, a0 + sweep * nitro, 48, Color(0.3, 0.85, 1.0, 0.9), 5, true)   # nitro ring
 	_text(f_bold, c + Vector2(-70, 46), "%d" % int(speed_kmh), 46, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140, 4)
 	_text(f_ui, c + Vector2(-70, 70), "KM/H", 18, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 140)
+	if car_hp < 0.999:   # damage: green → red bar under the dial
+		_bar(Rect2(c + Vector2(-70, 84), Vector2(140, 12)), car_hp, Color(0.3, 0.9, 0.35).lerp(RED, 1.0 - car_hp) if car_hp > 0.25 else RED)
 	var gear := clampi(int(speed_kmh / 50.0) + 1, 1, 6) if speed_kmh > 2.0 else 0
 	_panel(Rect2(c + Vector2(r + 18, -30), Vector2(54, 60)), 12, GOLD, PANEL, 2)
 	_text(f_bold, c + Vector2(r + 18, 16), "N" if gear == 0 else str(gear), 44, GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 54)
@@ -923,6 +1095,41 @@ func _draw_speedo() -> void:
 		var k := 1.0 + 0.08 * sin(_time * 12.0)
 		_text(f_bold, c + Vector2(-200, -r - 46), "DRIFT  ×%d" % drift_mult, int(46 * k), GOLD_LIGHT if drift_mult < 3 else Color(1, 0.45, 0.2), HORIZONTAL_ALIGNMENT_CENTER, 400, 6)
 		_text(f_ui, c + Vector2(-200, -r - 16), "%d m" % int(drift_live), 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 400, 4)
+
+
+func _phone_rect() -> Rect2:
+	var s := _vs()
+	if bag_open:   # BAG: one row of 4 item tiles (rows grow with the item count)
+		var h := 112.0 + ceilf(bag_items.size() / 4.0) * 204.0
+		return Rect2(Vector2(s.x * 0.5 - 360, s.y * 0.5 - h / 2.0), Vector2(720, h))
+	return Rect2(Vector2(s.x * 0.5 - 322, s.y * 0.5 - 260), Vector2(644, 520))   # 3 x 2 apps
+
+
+func _draw_phone() -> void:
+	var b := _buttons()
+	var pr := _phone_rect()
+	_panel(Rect2(pr.position + Vector2(0, 8), pr.size), 40, Color(0, 0, 0, 0), Color(0, 0, 0, 0.45), 0)
+	_panel(pr, 40, GOLD, Color(0.05, 0.045, 0.07, 0.96), 4)
+	_text(f_bold, pr.position + Vector2(30, 58), "BAG" if bag_open else "SHER PHONE", 38, GOLD_LIGHT)
+	_text(f_ui, pr.position + Vector2(0, 56), clock_text, 22, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, pr.size.x - 80)
+	for id in b:
+		var d: Dictionary = b[id]
+		if not d.get("tile", false):
+			continue
+		if id.ends_with("_close"):
+			draw_circle(d["pos"], d["r"], RED)
+			_text(f_bold, d["pos"] + Vector2(-24, 13), "×", 38, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 48)
+			continue
+		var r: Rect2 = d["rect"]
+		if _flash.has(id):
+			r = r.grow(-5)
+		var ready: bool = d["ready"]
+		_panel(r, 26, GOLD if ready else GOLD_DARK, PANEL_LIGHT, 2)
+		var ic := r.position + Vector2(r.size.x / 2, 64)
+		draw_circle(ic, 42, GOLD if ready else Color(1, 1, 1, 0.1))
+		_icon(d["icon"], ic, 46, Color(0.1, 0.07, 0.02) if ready else Color(1, 1, 1, 0.5))
+		_text(f_bold, r.position + Vector2(0, 142), d["label"], 30, Color.WHITE if ready else Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		_text(f_ui, r.position + Vector2(0, 170), d["sub"], 19, GOLD_LIGHT if ready else Color(1, 1, 1, 0.45), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
 func _draw_floaters() -> void:
@@ -940,7 +1147,7 @@ func _draw_notice() -> void:
 	var a := clampf(_notice_t * 2.0, 0.0, 1.0)
 	var age := _time - _notice_born
 	var punch := 1.0 + 0.35 * maxf(0.0, 1.0 - age * 6.0)   # pops in big, settles
-	var y := _vs().y * 0.34
+	var y := _vs().y * 0.38   # same slot as banner(); stars + hunter line sit above, bust bar ends at 220
 	_text(f_bold, Vector2(0, y), _notice, int(54 * punch), Color(GOLD_LIGHT, a), HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 8)
 
 
@@ -951,9 +1158,16 @@ func _draw_subtitle() -> void:
 	var s := _vs()
 	var w := minf(820.0, s.x - 760.0)
 	var r := Rect2(s.x / 2 - w / 2, s.y - 250, w, 118)
+	var fs := 26
+	if not vhud and not driving:   # on foot: between the joystick and MAKE IT RAIN, above the pills
+		var x0 := 340.0
+		var x1 := s.x - 556.0
+		w = minf(820.0, x1 - x0)
+		fs = 26 if w > 560.0 else 22
+		r = Rect2((x0 + x1 - w) / 2.0, s.y - 252, w, 140)
 	_sb(Color(0, 0, 0, 0.72 * a), Color(GOLD, 0.8 * a), 2, 14).draw(get_canvas_item(), r)
 	_text(f_bold, r.position + Vector2(20, 34), _sub_who, 26, Color(GOLD, a))
-	draw_multiline_string(f_ui, r.position + Vector2(20, 66), _sub, HORIZONTAL_ALIGNMENT_LEFT, w - 40, 26, 2, Color(1, 1, 1, a))
+	draw_multiline_string(f_ui, r.position + Vector2(20, 66), _sub, HORIZONTAL_ALIGNMENT_LEFT, w - 40, fs, 2 if fs == 26 else 3, Color(1, 1, 1, a))
 
 
 var sound_on := true

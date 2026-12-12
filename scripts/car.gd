@@ -23,10 +23,14 @@ const KINDS := {
 	"rajav12":  {"name": "RAJA V12", "len": 4.8, "wid": 2.08, "speed": 60.0, "turn": 2.5, "price": 300000000, "sound": "engine_v8"},
 	"vajra":    {"name": "VAJRA SV", "len": 4.75, "wid": 2.12, "speed": 66.0, "turn": 2.9, "price": 500000000, "sound": "engine_super"},
 	"toofansv": {"name": "TOOFAN SV", "len": 4.9, "wid": 2.1, "speed": 64.0, "turn": 2.8, "price": 450000000, "sound": "engine_v8"},
-	# hidden: free, only by finding them under covers around the city
-	"sonesher": {"name": "SONE KA SHER", "len": 4.8, "wid": 2.12, "speed": 70.0, "turn": 2.9, "hidden": true, "sound": "engine_super"},
-	"bhoot":    {"name": "BHOOT", "len": 5.0, "wid": 2.0, "speed": 67.0, "turn": 3.1, "hidden": true, "jet": true, "sound": "engine_jet"},
-	"barfani":  {"name": "REGISTAN RAIDER", "len": 4.2, "wid": 2.3, "speed": 44.0, "turn": 2.7, "hidden": true, "sound": "engine_rattle"},
+	# hidden: free when found under covers around the city, or bought in the showroom
+	"sonesher": {"name": "SONE KA SHER", "len": 4.8, "wid": 2.12, "speed": 70.0, "turn": 2.9, "price": 600000000, "hidden": true, "sound": "engine_super"},
+	"bhoot":    {"name": "BHOOT", "len": 5.0, "wid": 2.0, "speed": 67.0, "turn": 3.1, "price": 550000000, "hidden": true, "jet": true, "sound": "engine_jet"},
+	"barfani":  {"name": "REGISTAN RAIDER", "len": 4.2, "wid": 2.3, "speed": 44.0, "turn": 2.7, "price": 100000000, "hidden": true, "sound": "engine_rattle"},
+	# G17 BHALU MOTORS: Bhalu gang's cars (owner concepts art/cars_concept/bhalu/, TRELLIS). Badge-free, bear names.
+	# Each entry goes in only once its GLB is finished (the free TRELLIS quota is ~3 cars a day).
+	"aagbaaz":  {"name": "AAG BAAZ", "len": 5.0, "wid": 2.2, "speed": 63.0, "turn": 2.3, "price": 80000000, "sound": "engine_v8"},
+	"brute":    {"name": "BHALU BRUTE", "len": 4.6, "wid": 2.2, "speed": 38.0, "turn": 2.1, "price": 4000000, "sound": "engine_rattle"},
 	# traffic: Kenney Car Kit 3.1 (CC0, tools/import_kenney_cars.py)
 	"traffic_sedan":  {"name": "", "len": 4.5, "wid": 2.0, "speed": 11.0, "turn": 1.8},
 	"traffic_hatch":  {"name": "", "len": 4.0, "wid": 1.9, "speed": 12.0, "turn": 1.8},
@@ -41,6 +45,14 @@ const KINDS := {
 	"traffic_fire":   {"name": "", "len": 8.0, "wid": 2.5, "speed": 8.0, "turn": 1.8},
 	"traffic_garbage": {"name": "", "len": 7.5, "wid": 2.5, "speed": 7.0, "turn": 1.8},
 }
+## "₹40 LAKH" / "₹1.5 CRORE" / "₹30 CRORE" (Bhalu Motors starts under a crore; "₹%d CRORE" printed ₹0).
+static func price_text(p: int) -> String:
+	if p < 10000000:
+		return "₹%d LAKH" % (p / 100000)
+	var cr := p / 10000000.0
+	return ("₹%d CRORE" % int(cr)) if is_equal_approx(cr, roundf(cr)) else ("₹%.1f CRORE" % cr)
+
+
 var wrap := 175.0   # traffic loops back at the city edge (freeroam sets it from the city size)
 
 signal crashed(strength: float, at: Vector3)
@@ -59,6 +71,7 @@ var _paint_mats: Array = []   # body paint materials of this car (paint shop)
 var active := false
 var ai := false        # traffic: cruise straight down its lane, loop at the edge
 var chase: Node3D      # police: drive at this target (street.gd sets it); null = normal car
+var chase_top := 42.0  # police top speed before the catch-up rubber band (Inspector: faster)
 var _rev := 0.0
 var _chase_d := 0.0
 var controls
@@ -85,6 +98,19 @@ var drifting := false     # hold DRIFT (or Space): sharper turn, the car slides,
 var _move_dir := Vector3.FORWARD
 var _steer := 0.0
 var _smoke: CPUParticles3D
+## Damage: crashes, punches, roars and blasts wear hp down; smoke at < 55 %, black smoke < 25 %, 0 = it blows up
+## (charred, burning, can't drive). Traffic is towed back to its lane after WRECK_SECS; Sheru's cars wait for MISTRI.
+const WRECK_SECS := 20.0
+var hp := 1.0
+var wrecked := false
+var _model: Node3D
+var _dmg_smoke: CPUParticles3D
+var _fire: CPUParticles3D
+var _wreck_t := 0.0
+var _pop := 0.0
+static var _char_mat: StandardMaterial3D
+const DamageScript := preload("res://scripts/car_damage.gd")
+var dmg   # car_damage.gd: per-zone damage, decals, smoke, fire countdown
 
 
 func _ready() -> void:
@@ -102,6 +128,8 @@ func _ready() -> void:
 	add_child(col)
 	var m: Node3D = load("res://assets/world/cars/%s.glb" % kind).instantiate()
 	add_child(m)
+	_model = m
+	add_to_group("cars")
 	for mi in m.find_children("*", "MeshInstance3D", true, false):   # paint shop: own copy of the "Paint" material
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		for si in mesh.get_surface_count():
@@ -157,6 +185,14 @@ func _ready() -> void:
 		_wheels.append(n)
 		if n.name.begins_with("WheelF"):
 			_front.append(n)
+	dmg = DamageScript.new()
+	add_child(dmg)
+	dmg.setup(self)
+
+
+## Mass stand-in for hit energy (footprint).
+func mass() -> float:
+	return spec["len"] * spec["wid"]
 
 
 func _physics_process(delta: float) -> void:
@@ -199,10 +235,23 @@ func _physics_process(delta: float) -> void:
 		if Input.is_physical_key_pressed(KEY_D): steer = 1.0
 		boosting = (controls.held.has("nitro") or Input.is_physical_key_pressed(KEY_SHIFT)) and nitro > 0.0 and thr > 0.1
 		drifting = (controls.held.has("drift") or Input.is_physical_key_pressed(KEY_SPACE)) and absf(speed) > 8.0
+		if absf(speed) > 2.0:
+			steer = clampf(steer + dmg.pull(), -1.0, 1.0)   # bent side pulls the wheel
 
-	if not active:
+	if not active or wrecked:
 		boosting = false
 		drifting = false
+	if wrecked:
+		thr = 0.0
+		steer = 0.0
+		_wreck_t -= delta
+		if _fire and _wreck_t < WRECK_SECS - 10.0:
+			_fire.emitting = false
+		if ai and _wreck_t <= 0.0:   # towed: back on its lane, good as new
+			repair()
+			global_position = _lane_pos
+			rotation.y = _lane_yaw
+			reset_physics_interpolation()
 	nitro = clampf(nitro + (-delta / 4.0 if boosting else delta / 14.0), 0.0, 1.0)
 	_steer = move_toward(_steer, steer, delta * (6.0 if absf(steer) > absf(_steer) else 9.0))   # smooth, no twitch
 	steer = _steer
@@ -212,7 +261,8 @@ func _physics_process(delta: float) -> void:
 		speed += thr * (BRAKE if opposing else ACCEL * (2.2 if boosting else 1.0)) * delta
 	else:
 		speed = move_toward(speed, 0.0, 7.0 * delta)
-	var top: float = (42.0 + clampf((_chase_d - 30.0) / 4.0, 0.0, 18.0) if chase else spec["speed"])   # police catch up when far * (1.45 if boosting else 1.0)
+	var top: float = (chase_top + clampf((_chase_d - 30.0) / 4.0, 0.0, 18.0) if chase else spec["speed"]) * (1.45 if boosting else 1.0)   # police catch up when far
+	top *= 0.6 + 0.4 * clampf(hp / 0.4, 0.0, 1.0)   # badly damaged: limps
 	# above the cap (boost just ended) only ever slows down, at 12 m/s²
 	speed = clampf(speed, 0.0 if ai else -MAX_REVERSE, maxf(top, prev_speed - 12.0 * delta))
 	if drifting:
@@ -239,7 +289,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = knock.z
 		rotation.y += spin * delta
 		spin = move_toward(spin, 0.0, 4.0 * delta)
-	elif ai:   # recover: face the lane again and drift back onto it
+	elif ai and not wrecked:   # recover: face the lane again and drift back onto it
 		rotation.y = lerp_angle(rotation.y, _lane_yaw, minf(1.0, 2.5 * delta))
 		var off := global_position - _lane_pos
 		var side := off - _lane_dir * off.dot(_lane_dir)
@@ -254,6 +304,9 @@ func _physics_process(delta: float) -> void:
 		velocity.y = minf(velocity.y, 0.0)
 	else:
 		velocity.y -= GRAVITY * delta
+	if _pop > 0.0:   # blast lifts the wreck
+		velocity.y = _pop
+		_pop = 0.0
 
 	if spec.get("jet", false) and boosting:   # jet-car: nitro lifts it off the road and it glides over traffic
 		if was_floor and absf(speed) > 10.0:
@@ -276,6 +329,9 @@ func _physics_process(delta: float) -> void:
 			if hit > 3.0 and _crash_cd <= 0.0:   # ram traffic: it gets shoved + spins, we lose speed
 				var push := fwd * speed * 0.75 - c.get_normal() * hit * 0.35
 				body.bump(push, signf(randf() - 0.5) * hit * 0.22)
+				var at := c.get_position()
+				body.damage(DamageScript.energy(hit, body.mass(), mass()), at, fwd)   # < 15 km/h = scratch only
+				damage(DamageScript.energy(hit, mass(), body.mass()) * 0.35, at, fwd)   # player car is sturdier (arcade)
 				speed *= 0.5
 				_crash_cd = 0.4
 				crashed.emit(hit, c.get_position())
@@ -283,12 +339,18 @@ func _physics_process(delta: float) -> void:
 			if absf(speed) > 6.0 and _crash_cd <= 0.0:   # wall: bounce back instead of grinding
 				crashed.emit(absf(speed), c.get_position())
 				_crash_cd = 0.4
+				damage(DamageScript.energy(absf(speed), mass(), mass()) * (0.75 if not ai else 1.0), c.get_position(), fwd)   # ~150 km/h head-on = gone
+				if body != null and body.has_method("damage"):   # police car / parked car
+					body.damage(DamageScript.energy(absf(speed), body.mass(), mass()) * 1.4, c.get_position(), fwd)
 				speed = -speed * 0.25
 			else:
+				if absf(speed) > 1.5 and _crash_cd <= 0.0:   # scrape along a wall: paint only
+					_crash_cd = 0.4
+					dmg.scratch(c.get_position(), fwd)
 				speed *= 0.6
 
 	for w in _wheels:   # spin; front wheels also steer
-		w.rotation = Vector3(w.rotation.x - speed * delta / 0.27, -steer * 0.4 if _front.has(w) else 0.0, 0.0)
+		w.rotation = Vector3(w.rotation.x - speed * delta / 0.27, -steer * 0.4 if _front.has(w) else 0.0, dmg.wobble(w))   # bent side wobbles
 	if ai:
 		var f := -global_transform.basis.z
 		var along := global_position.dot(Vector3(absf(f.x), 0, absf(f.z)))
@@ -348,3 +410,153 @@ func bump(push: Vector3, spin_rate: float) -> void:
 	spin = spin_rate
 	stun = 1.4
 	speed = 0.0
+
+
+## at / dir (world): where it hit and which way the blow moved; that zone takes it (car_damage.gd).
+## amount 0 with a point = a scratch. Old callers (amount only) hit the front.
+func damage(amount: float, at := Vector3.INF, dir := Vector3.ZERO) -> void:
+	if wrecked:
+		return
+	if amount <= 0.0:
+		if at != Vector3.INF:
+			dmg.scratch(at, dir)
+		return
+	hp = maxf(0.0, hp - dmg.hit(amount, at, dir))
+	if hp <= 0.0:
+		explode()
+	else:
+		dmg.update_smoke()
+
+
+func explode() -> void:
+	if wrecked:
+		return
+	wrecked = true
+	hp = 0.0
+	_wreck_t = WRECK_SECS
+	stun = 1.6
+	spin = randf_range(-5.0, 5.0)
+	knock = Vector3.ZERO
+	_pop = 8.0
+	_model.rotation = Vector3(randf_range(-0.06, 0.06), 0, randf_range(0.08, 0.14) * signf(randf() - 0.5))   # sagged on a broken axle
+	if _char_mat == null:
+		_char_mat = StandardMaterial3D.new()
+		_char_mat.albedo_color = Color(0.03, 0.025, 0.02, 0.82)
+		_char_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_char_mat.roughness = 1.0
+	for gi in _model.find_children("*", "GeometryInstance3D", true, false):
+		(gi as GeometryInstance3D).material_overlay = _char_mat
+	dmg.on_explode()
+	if _fire == null:
+		_fire = _puffs(Vector3(0, 0.9, 0), 30, 0.6, 0.35, true)
+	_fire.position = Vector3(0, 0.9, 0)   # whole car burns (an engine/fuel fire started at one end)
+	_fire.emission_box_extents = Vector3(spec["wid"] / 2.5, 0.2, spec["len"] / 3.0)
+	_fire.emitting = true
+	_blast_fx()
+	Audio.sfx("boom", 2.0, 0.12)
+	get_tree().call_group("sena", "on_wreck", self)   # sena.gd: blast hits people + cars around
+
+
+func repair() -> void:
+	hp = 1.0
+	wrecked = false
+	stun = 0.0
+	_model.rotation = Vector3.ZERO
+	for gi in _model.find_children("*", "GeometryInstance3D", true, false):
+		(gi as GeometryInstance3D).material_overlay = null
+	for p in [_dmg_smoke, _fire]:
+		if p:
+			p.emitting = false
+	dmg.reset(not ai)
+
+
+## Rising puffs (smoke) or flames, emitted from a box at `at` (car space). Off until .emitting = true.
+func _puffs(at: Vector3, n: int, life: float, size: float, fire := false) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = n
+	p.lifetime = life
+	p.emitting = false
+	p.position = at
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(spec["wid"] / 4.0, 0.1, 0.3)
+	p.direction = Vector3.UP
+	p.spread = 15.0
+	p.initial_velocity_min = 1.0 if not fire else 1.6
+	p.initial_velocity_max = 2.2 if not fire else 3.2
+	p.gravity = Vector3(0, 0.8, 0)
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.5
+	var c := Curve.new()   # grow then vanish
+	c.add_point(Vector2(0, 0.4))
+	c.add_point(Vector2(0.5, 1.0))
+	c.add_point(Vector2(1, 0.0 if fire else 0.7))
+	p.scale_amount_curve = c
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.45, 0.08, 0.9) if fire else Color(0.85, 0.85, 0.85, 0.6)
+	if size >= 0.2:   # smoke / flames: soft round billboards (faceted spheres read as slabs up close)
+		var qd := QuadMesh.new()
+		qd.size = Vector2.ONE * size * 2.4
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.albedo_texture = DamageScript._texture("puff")
+		if fire:
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.albedo_color = Color(1.0, 0.5, 0.12, 0.85)
+		qd.material = m
+		p.mesh = qd
+	else:   # debris chunks
+		var q := SphereMesh.new()
+		q.radial_segments = 6   # phone budget
+		q.rings = 3
+		q.radius = size
+		q.height = size * 2.0
+		q.material = m
+		p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	return p
+
+
+## One-shot fireball + flying debris + a flash of light.
+func _blast_fx() -> void:
+	var fb := _puffs(Vector3(0, 1.0, 0), 26, 0.6, 0.55, true)   # short additive flash-ball (a big opaque one blocked the view)
+	(fb.mesh.material as StandardMaterial3D).blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fb.one_shot = true
+	fb.explosiveness = 0.95
+	fb.spread = 70.0
+	fb.initial_velocity_min = 2.0
+	fb.initial_velocity_max = 5.0
+	fb.gravity = Vector3(0, 2, 0)
+	fb.emitting = true
+	var sm := _puffs(Vector3(0, 1.4, 0), 20, 2.2, 0.8)   # then dark smoke rising
+	(sm.mesh.material as StandardMaterial3D).albedo_color = Color(0.12, 0.11, 0.1, 0.7)
+	sm.one_shot = true
+	sm.explosiveness = 0.5
+	sm.initial_velocity_min = 1.5
+	sm.initial_velocity_max = 3.0
+	sm.gravity = Vector3(0, 1.5, 0)
+	sm.emitting = true
+	get_tree().create_timer(2.6).timeout.connect(sm.queue_free)
+	var deb := _puffs(Vector3(0, 1.0, 0), 18, 1.4, 0.12)
+	(deb.mesh.material as StandardMaterial3D).albedo_color = Color(0.08, 0.08, 0.08)
+	deb.one_shot = true
+	deb.explosiveness = 1.0
+	deb.spread = 60.0
+	deb.initial_velocity_min = 8.0
+	deb.initial_velocity_max = 14.0
+	deb.gravity = Vector3(0, -20, 0)
+	deb.scale_amount_curve = null
+	deb.emitting = true
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.6, 0.2)
+	l.light_energy = 8.0
+	l.omni_range = 16.0
+	l.position = Vector3(0, 2, 0)
+	add_child(l)
+	var tw := create_tween()
+	tw.tween_property(l, "light_energy", 0.0, 0.5)
+	tw.tween_callback(func():
+		l.queue_free()
+		fb.queue_free()
+		deb.queue_free()).set_delay(0.8)

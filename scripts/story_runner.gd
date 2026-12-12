@@ -13,16 +13,26 @@ var _npcs: Array = []
 
 ## Main storyline: chapters in this order (then any stories published from the Control Panel).
 ## After Act 1, the next mission waits at a glowing MISSION marker; walking/driving into it starts it.
-const CAMPAIGN := ["builtin_sample", "builtin_zara", "builtin_ameeri", "builtin_raat_ka_raja", "builtin_fort", "builtin_hills", "builtin_harbour"]
+const CAMPAIGN := ["builtin_sample", "builtin_zara", "builtin_ameeri", "builtin_raat_ka_raja", "builtin_fort", "builtin_hills", "builtin_harbour", "builtin_saap_bhalu", "builtin_bhalu_raj"]
 var marker: Node3D
 var next := {}            # {story, mission, pos, title}
 var _scan := 0.0
 var _armed := true        # a marker only starts after Sheru has stepped away from where the last mission ended
+var wasted                # G10 wasted.gd: WASTED screen + hospital (street._hurt calls it)
+var rivals                # G10 rivals.gd: Naagraj / Bhalu hit squads
 
 
 func setup(freeroam) -> void:
 	fr = freeroam
 	fr.street.gang_beaten.connect(func(i): _gang_done = i)
+	wasted = preload("res://scripts/wasted.gd").new()
+	add_child(wasted)
+	wasted.setup(fr)
+	rivals = preload("res://scripts/rivals.gd").new()
+	add_child(rivals)
+	rivals.setup(fr)
+	if Game.debug_auto and ("--demo=wasted" in Game.args() or "--demo=hunt" in Game.args()):
+		_g10_demo.call_deferred()
 
 
 func running() -> bool:
@@ -213,8 +223,15 @@ func _next() -> void:
 				"dil":
 					z.dil(int(s.get("amount", 10)), str(s.get("why", "DATE")))
 			_next()
+		"hunt":   # G10: a rival's hit squad comes for Sheru wherever he is (cars ram him if he drives)
+			rivals.hunt(str(s.get("who", "naag")), int(s.get("count", 4)), int(s.get("cars", 0)),
+				str(s.get("boss_name", "")), int(s.get("boss_hp", 0)))
+		"rival":  # G10: {"who": "naag"|"bhalu", "on": true|false}: ambushes while at war
+			rivals.war(str(s.get("who", "naag")), bool(s.get("on", true)))
+			_next()
 		"brawl":   # story fight: thugs spawn at a place and come for Sheru (no police)
-			_brawl_start(place(s), int(s.get("count", 4)), str(s.get("kind", "hyena")))
+			_brawl_start(place(s), int(s.get("count", 4)), str(s.get("kind", "hyena")),
+				str(s.get("boss", "rhino")), str(s.get("boss_name", "BOSS")), int(s.get("boss_hp", 4)))
 		"dance":
 			_t = float(s.get("secs", 6.0))
 			if fr.driving:   # step out of the car to dance (Zara gets out too)
@@ -263,6 +280,12 @@ func _process(delta: float) -> void:
 		"brawl":
 			if _brawl_update(delta):
 				_next()
+		"hunt":
+			if rivals.left() == 0:
+				rivals._finish()   # empty rival cars go too
+				fr.controls.notify("ALL DOWN!", 1.5)
+				Audio.voice("gang_khatam")
+				_next()
 		"goto":
 			var p := place(s)
 			if Vector2(me.x - p.x, me.z - p.z).length() < 7.0:
@@ -306,15 +329,15 @@ const GANG_ALIAS := {"lakkadbaggha": "hyena", "geedad": "jackal", "gainda": "rhi
 var _thugs: Array = []   # [{node, ap, hp, cd, t}]
 
 
-func _brawl_start(at: Vector3, count: int, kind: String) -> void:
+func _brawl_start(at: Vector3, count: int, kind: String, boss := "rhino", boss_name := "BOSS", boss_hp := 4) -> void:
 	for i in count:
-		var n := Beast.glb(kind if i > 0 else "rhino")
+		var n := Beast.glb(kind if i > 0 else boss)
 		var a := TAU * i / count
 		n.position = at + Vector3(cos(a), 0, sin(a)) * 12.0
 		if i == 0:
 			n.scale = Vector3.ONE * 1.2
 		var l := Label3D.new()
-		l.text = "BOSS" if i == 0 else "THUG"
+		l.text = boss_name if i == 0 else "THUG"
 		l.font_size = 44
 		l.outline_size = 10
 		l.modulate = Color(1, 0.35, 0.25)
@@ -324,7 +347,7 @@ func _brawl_start(at: Vector3, count: int, kind: String) -> void:
 		fr.add_child(n)
 		var ap := Beast.anim(n)
 		ap.play("run")
-		_thugs.append({"node": n, "ap": ap, "hp": 4 if i == 0 else 2, "cd": randf(), "t": 0.0})
+		_thugs.append({"node": n, "ap": ap, "hp": boss_hp if i == 0 else 2, "cd": randf(), "t": 0.0})
 	if not fr.player.punched.is_connected(_on_brawl_punch):
 		fr.player.punched.connect(_on_brawl_punch)
 	fr.controls.notify("LADO!", 1.5)
@@ -429,7 +452,7 @@ func place(s: Dictionary) -> Vector3:
 		"palace": return Vector3(0, 0, 0)
 		"pool": return Vector3(36, 0, 4)
 		"taaj": return Vector3(fr.TAAJ_BLOCK.x * 40.0, 0, fr.TAAJ_BLOCK.y * 40.0 + 20.0)
-		"dealer": return S.block_pos(S.DEALER_BLOCK) + Vector3(0, 0, 10)
+		"dealer": return S.DEALER_POS + Vector3(-36, 0, 0)
 		"thana": return S.block_pos(S.THANA_BLOCK) + Vector3(0, 0, 14)
 		"docks": return fr.DOCKS_POS
 		"zara": return fr.zara.HOME + Vector3(0, 0, 4)
@@ -442,7 +465,107 @@ func place(s: Dictionary) -> Vector3:
 		"village": return fr.CoastScript.HILLS + Vector3(0, 0, 360)
 		"harbour": return fr.CoastScript.HARBOUR + Vector3(-200, 0, -380)
 		"quay": return fr.CoastScript.HARBOUR + Vector3(-120, 0, 560)
+		"hospital": return wasted.HOSPITAL + Vector3(-wasted.HALF.x - 6, 0, 0)
+	for vp in fr.villages._places:   # village spots by name: "SHAPUA CHAUPAL", "BHALU MELA", "SHAHAD GHAR", ...
+		if vp[0] == str(s.get("place", "")).to_upper():
+			return vp[1] + Vector3(0, 0, vp[2] * 0.5)
 	var gi := gang_index(str(s.get("place", "")))
 	if gi >= 0:
 		return S.block_pos(S.GANGS[gi]["block"]) + Vector3(0, 0, 8)
 	return Vector3.ZERO
+
+
+## G10: Sheru was WASTED during a mission: it fails and waits at its marker again (progress is kept).
+func fail() -> void:
+	for th in _thugs:
+		(th["node"] as Node3D).queue_free()
+	_thugs.clear()
+	rivals.call_off()
+	stop()
+	_armed = false
+	_scan = 0.0
+	fr.controls.notify("MISSION FAILED", 3.0)
+
+
+## G10 self-check: `--screen=freeroam --auto --demo=hunt` (ambush on foot → Sheru beaten → WASTED → hospital),
+## `--demo=wasted` (straight to the screen). Prints [g10] lines; FAIL lines mean a broken step.
+func _g10_demo() -> void:
+	Game.debug_auto = false   # stop freeroam's default auto tour (it drives a car, and _hurt ignores a driving Sheru)
+	if fr.driving:
+		fr._exit_car()
+	var wait := func(secs: float) -> void:
+		await get_tree().create_timer(secs, true, false, true).timeout
+	await wait.call(2.0)
+	var ok := func(cond: bool, what: String) -> void:
+		print("[g10] %s %s" % ["ok  " if cond else "FAIL", what])
+	ok.call(wasted.HOSPITAL.distance_to(place({"place": "hospital"})) < 30.0, "hospital place")
+	fr.player.global_position = Vector3(150, 1, 150)
+	fr.player.reset_physics_interpolation()
+	if "--demo=hunt" in Game.args():
+		rivals.war("bhalu", true)
+		ok.call(rivals.at_war("bhalu"), "bhalu at war (saved)")
+		rivals._ambush_t = 0.5
+		await wait.call(1.5)
+		ok.call(rivals.who == "bhalu" and rivals.left() > 0, "ambush started: %d left, %d cars" % [rivals.left(), rivals.cars.size()])
+		await wait.call(6.0)
+		var near: float = rivals._nearest()
+		ok.call(near < 12.0, "squad reached Sheru (%.1f m)" % near)
+		ok.call(fr.player.health < 1.0, "Sheru took hits (hp %.2f)" % fr.player.health)
+		for i in 6:   # punch the nearest thug down
+			fr.player.punch()
+			await wait.call(0.5)
+		var down: int = rivals.thugs.filter(func(t): return t["hp"] <= 0).size()
+		print("[g10] info thugs down after 6 punches: %d" % down)
+		fr.player.health = 0.05
+		for i in 30:   # the squad finishes him (cars' crews may still be arriving)
+			if wasted.busy:
+				break
+			if i % 4 == 0:
+				print("[g10] info t=%.1f hp=%.2f left=%d near=%.1f drv=%s states=%s" % [i * 0.5, fr.player.health, rivals.left(), rivals._nearest(), fr.driving,
+					rivals.thugs.map(func(t): return "%d/%.1f/%.1f" % [t["hp"], t["t"], t["node"].global_position.distance_to(fr.player.global_position)])])
+			await wait.call(0.5)
+		ok.call(wasted.busy, "squad beat Sheru: WASTED")
+	else:
+		fr.street._hurt(2.0)
+		await wait.call(0.5)
+		ok.call(wasted.busy and wasted.phase == "title", "WASTED card up")
+	var hp = wasted.hospital
+	for i in 40:   # the RP chain: ambulance → stretcher → ride → ER → bill
+		if wasted.phase == "amb" and wasted._amb and wasted._amb.global_position.distance_to(fr.player.global_position) < 6.0 and not has_meta("g10_amb"):
+			set_meta("g10_amb", true)
+			ok.call(true, "ambulance pulled up next to Sheru")
+		if wasted.phase == "ward" and not has_meta("g10_ward"):
+			set_meta("g10_ward", true)
+			ok.call(hp.is_inside(fr.player.global_position) and hp.inside != null and hp.doctor != null, "woke in the ER (interior + doctor built)")
+		if wasted.phase == "bill":
+			break
+		await wait.call(0.5)
+	ok.call(has_meta("g10_amb"), "ambulance arrived (seen)")
+	ok.call(wasted.phase == "bill" and wasted._bill.visible, "bill on screen: ₹%s" % wasted._fmt(wasted.total()))
+	ok.call(Engine.time_scale == 1.0, "time scale restored")
+	ok.call(rivals.who == "" and rivals.thugs.is_empty(), "squad called off")
+	var cash: int = fr.money
+	wasted.pay_bill()
+	await wait.call(1.0)
+	ok.call(cash - int(fr.money) == wasted.total() or cash < wasted.total(), "bill paid (-₹%s)" % wasted._fmt(cash - int(fr.money)))
+	ok.call(not wasted.busy and fr.player.is_physics_processing() and fr.player.visible, "walks free")
+	ok.call(is_equal_approx(fr.player.health, 1.0), "health full")
+	await wait.call(2.0)   # reception: heal + first-aid kit
+	fr.player.global_position = hp.base() + Vector3(-hp.HALF.x + 3.4, 1.0, -6.0)
+	fr.player.reset_physics_interpolation()
+	fr.player.health = 0.4
+	await wait.call(1.0)
+	ok.call(hp._ui.visible, "reception buttons shown at the desk")
+	var kits := int(Game.items.get("dawa", 0))
+	ok.call(hp.service("heal") and is_equal_approx(fr.player.health, 1.0), "reception HEAL")
+	ok.call(hp.service("kit") and int(Game.items.get("dawa", 0)) == kits + 1, "reception FIRST AID → BAG")
+	await wait.call(1.5)
+	fr.player.global_position = hp.out() + Vector3(-12, 1, 0)   # look back at the building
+	fr.player.reset_physics_interpolation()
+	fr.rig.yaw = -PI / 2
+	fr.rig.pitch = 0.05
+	fr.rig.dist = 18.0
+	await wait.call(3.0)
+	rivals.war("bhalu", false)
+	Game.story_progress.erase("rival_bhalu")
+	print("[g10] done")

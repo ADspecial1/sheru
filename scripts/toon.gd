@@ -1,5 +1,6 @@
 class_name Toon
-## Converts a model's imported materials to the toon-PBR character shader + outline,
+## Converts a model's imported materials to the toon-PBR character shader (outline optional, off by default:
+## clean-look pass 2026-12-12, the drawn edge read cheap),
 ## and drives the shared FX uniforms (hit flash, roar glow).
 
 const SHADER := preload("res://assets/shaders/toon_character.gdshader")
@@ -8,10 +9,12 @@ const OUTLINE := preload("res://assets/shaders/outline.gdshader")
 
 ## Replace every surface material under `root` with a ShaderMaterial copy of it.
 ## Returns the created materials so callers can animate them with set_fx().
-static func apply(root: Node, outline_px := 2.0, rim := Color(1.0, 0.85, 0.55)) -> Array:
-	var outline := ShaderMaterial.new()
-	outline.shader = OUTLINE
-	outline.set_shader_parameter("width_px", outline_px)
+static func apply(root: Node, outline_px := 0.0, rim := Color(1.0, 0.85, 0.55)) -> Array:
+	var outline: ShaderMaterial = null
+	if outline_px > 0.0:
+		outline = ShaderMaterial.new()
+		outline.shader = OUTLINE
+		outline.set_shader_parameter("width_px", outline_px)
 	var made: Array = []
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
@@ -36,8 +39,9 @@ static func apply(root: Node, outline_px := 2.0, rim := Color(1.0, 0.85, 0.55)) 
 					m.set_shader_parameter("use_normal", true)
 				if src.metallic > 0.5:  # gold, chains, frames: tight bright highlight
 					m.set_shader_parameter("spec_size", 0.45)
-					m.set_shader_parameter("spec_strength", 1.6)
-			m.next_pass = outline
+					m.set_shader_parameter("spec_strength", 0.9)
+			if outline:
+				m.next_pass = outline
 			mi.set_surface_override_material(s, m)
 			made.append(m)
 	return made

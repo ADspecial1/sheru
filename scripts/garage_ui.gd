@@ -120,7 +120,7 @@ func _select(k: String) -> void:
 		return
 	_model = load("res://assets/world/cars/%s.glb" % k).instantiate()
 	_pivot.add_child(_model)
-	var locked_hidden: bool = CarScript.KINDS[k].get("hidden", false) and not _owned(k)
+	var locked_hidden: bool = CarScript.KINDS[k].get("hidden", false) and not _owned(k) and not k in forsale   # on sale in the showroom = shown
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		for si in mesh.get_surface_count():
@@ -205,7 +205,7 @@ func _draw_list(r: Rect2) -> void:
 			continue
 		var card := Rect2(r.position.x + 8, y, r.size.x - 16, row_h)
 		var mine := _owned(k)
-		var hidden_locked: bool = sp.get("hidden", false) and not mine
+		var hidden_locked: bool = sp.get("hidden", false) and not mine and not k in forsale
 		UIKit.panel(self, card, 12, UIKit.GOLD if k == sel else UIKit.GOLD_DARK, Color(0.12, 0.1, 0.08, 0.95) if k == sel else UIKit.PANEL, 2 if k == sel else 1)
 		var th := Rect2(card.position + Vector2(6, 6), Vector2(122, 76))   # studio thumbnail (tools/car_thumbs.gd)
 		draw_rect(th, Color(1, 1, 1, 0.04))
@@ -216,7 +216,7 @@ func _draw_list(r: Rect2) -> void:
 		if Game.paint.has(k) and not hidden_locked:   # current paint chip
 			draw_circle(th.position + Vector2(10, 10), 7, CarScript.PAINTS[int(Game.paint[k])][1])
 		UIKit.text(self, UIKit.bold(), card.position + Vector2(136, 40), "???" if hidden_locked else sp["name"], 28, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 140)
-		var tag := "OWNED" if mine else ("HIDDEN CAR" if hidden_locked else "₹%d CRORE" % (sp.get("price", 0) / 10000000))
+		var tag := "OWNED" if mine else ("HIDDEN CAR" if hidden_locked else CarScript.price_text(sp.get("price", 0)))
 		UIKit.text(self, UIKit.ui(), card.position + Vector2(136, 72), tag, 24, Color(0.5, 1, 0.6) if mine else (PINK if hidden_locked else UIKit.GOLD_LIGHT))
 		_btns["car_" + k] = card.intersection(r)
 
@@ -266,12 +266,12 @@ func _draw_info(r: Rect2) -> void:
 	UIKit.panel(self, r, 16)
 	var sp: Dictionary = CarScript.KINDS[sel]
 	var mine := _owned(sel)
-	var hidden_locked: bool = sp.get("hidden", false) and not mine
+	var hidden_locked: bool = sp.get("hidden", false) and not mine and not sel in forsale
 	var x := r.position.x + 20
 	var y := r.position.y + 52
 	UIKit.text(self, UIKit.bold(), Vector2(x, y), "???" if hidden_locked else sp["name"], 44, UIKit.GOLD, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40)
 	y += 40
-	UIKit.text(self, UIKit.ui(), Vector2(x, y), "OWNED" if mine else ("Hidden somewhere in the city" if hidden_locked else "₹%d CRORE" % (sp.get("price", 0) / 10000000)), 28, Color(0.5, 1, 0.6) if mine else UIKit.GOLD_LIGHT)
+	UIKit.text(self, UIKit.ui(), Vector2(x, y), "OWNED" if mine else ("Hidden somewhere in the city" if hidden_locked else CarScript.price_text(sp.get("price", 0))), 28, Color(0.5, 1, 0.6) if mine else UIKit.GOLD_LIGHT)
 	y += 28
 	var stats := [["TOP SPEED", sp["speed"] / 70.0, "%d KM/H" % int(sp["speed"] * 3.6)],
 		["ACCELERATION", clampf((sp["speed"] - 20.0) / 50.0, 0.1, 1.0), ""],

@@ -23,6 +23,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 70
 	cam.far = 700
+	cam.near = 0.25   # default 0.05 wasted depth precision: thin ground layers flickered in the distance
 	arm.add_child(cam)
 	cam.current = true
 

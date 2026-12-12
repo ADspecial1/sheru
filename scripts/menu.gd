@@ -11,7 +11,12 @@ func _ready() -> void:
 	if Game.debug_screen != "":
 		var d := Game.debug_screen
 		Game.debug_screen = ""
+		Game.boot_intro_done = true
 		Game.goto(d)
+		return
+	if not Game.boot_intro_done:
+		Game.boot_intro_done = true
+		Game.goto("intro")
 		return
 	Arena.build(self, "mansion_night")
 	var cam := Camera3D.new()
@@ -63,11 +68,16 @@ func _on_chosen(id: String) -> void:
 	Audio.sfx("click", 0.0, 0.0)
 	match id:
 		"story":
-			Game.goto("interlude" if Game.intro_seen else "cutscene")
+			if Game.intro_seen:
+				Game.goto("interlude")
+			else:   # first time: the story trailer, then the Chapter 1 cutscene
+				Game.trailer_next = "cutscene"
+				Game.goto("trailer")
 		"freeroam":
 			Game.goto("freeroam")
 		"intro":
-			Game.goto("cutscene")
+			Game.trailer_next = "menu"
+			Game.goto("trailer")
 		"reset":
 			Game.reset()
 			ui.queue_redraw()

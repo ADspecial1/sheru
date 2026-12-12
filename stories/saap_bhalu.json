@@ -1,0 +1,361 @@
+{
+  "title": "Saap Aur Bhalu",
+  "missions": [
+    {
+      "title": "Gaon Ki Pukaar",
+      "hint": "Shapua Gaon, south-east",
+      "reward": 2000000,
+      "steps": [
+        {
+          "do": "wait",
+          "secs": 0.1
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "A letter from Shapua Gaon... the farmers are asking for help.",
+          "voice": "sp_saap_bhalu_0_1"
+        },
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "place": "SHAPUA CHAUPAL",
+          "text": "Drive to the chaupal in Shapua Gaon"
+        },
+        {
+          "do": "say",
+          "who": "SARPANCH JI",
+          "text": "Sheru beta, Naagraj and his Saap Gang have poisoned our village. Hafta from every farmer, our harvest stolen!",
+          "voice": "sp_saap_bhalu_0_4"
+        },
+        {
+          "do": "say",
+          "who": "SARPANCH JI",
+          "text": "Nobody dares to stand against him. His bite has no cure.",
+          "voice": "sp_saap_bhalu_0_5"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "From today Shapua is under the lion's protection. Naagraj will pay for every grain.",
+          "voice": "sp_saap_bhalu_0_6"
+        }
+      ]
+    },
+    {
+      "title": "Saap Ka Bil",
+      "hint": "Shapua Talab at night",
+      "reward": 3000000,
+      "steps": [
+        {
+          "do": "night"
+        },
+        {
+          "do": "goto",
+          "place": "SHAPUA TALAB",
+          "text": "The Saap Gang hides by Shapua Talab. Go there"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Hiding in the reeds like worms. Come out!",
+          "voice": "sp_saap_bhalu_1_2"
+        },
+        {
+          "do": "brawl",
+          "place": "SHAPUA TALAB",
+          "count": 5,
+          "kind": "naag",
+          "boss": "naag",
+          "boss_name": "SAAP SIPAHI",
+          "boss_hp": 5
+        },
+        {
+          "do": "npc",
+          "kind": "naag",
+          "name": "NAAGRAJ",
+          "place": "SHAPUA TALAB"
+        },
+        {
+          "do": "say",
+          "who": "NAAGRAJ",
+          "text": "Ssss... you beat my little ones, lion. But a snake always comes back. Always.",
+          "voice": "sp_saap_bhalu_1_5"
+        },
+        {
+          "do": "say",
+          "who": "NAAGRAJ",
+          "text": "Bhalu Sardar and I will share your crown. Half each!",
+          "voice": "sp_saap_bhalu_1_6"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Two thieves can never share. Let's see how long your friendship lasts.",
+          "voice": "sp_saap_bhalu_1_7"
+        },
+        {
+          "do": "say",
+          "who": "NAAGRAJ",
+          "text": "Run, lion. Run all the way home. My snakes will follow you to your bed!",
+          "voice": "g10_sb_1"
+        },
+        {
+          "do": "rival",
+          "who": "naag",
+          "on": true
+        },
+        {
+          "do": "hunt",
+          "who": "naag",
+          "count": 5,
+          "cars": 1,
+          "boss_name": "SAAP SIPAHI",
+          "boss_hp": 4,
+          "text": "Naagraj's snakes are on your tail. Take them all down!"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Every snake you send comes back to you in a basket, Naagraj.",
+          "voice": "g10_sb_2"
+        },
+        {
+          "do": "day"
+        }
+      ]
+    },
+    {
+      "title": "Bhalu Ka Ilaaka",
+      "hint": "Bhalu Gaon mela, far east",
+      "reward": 3000000,
+      "steps": [
+        {
+          "do": "npc",
+          "kind": "bhalu",
+          "name": "BHALU SARDAR",
+          "place": "BHALU MELA"
+        },
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "place": "BHALU MELA",
+          "text": "Drive east to the mela in Bhalu Gaon"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "A city lion in my forest? You have guts. Or no brain.",
+          "voice": "sp_saap_bhalu_2_3"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "Look around, little lion. Honey, timber, trucks, gold. My forest earns more in one day than your daddy's palace earns in a year.",
+          "voice": "g10_sb_3"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "I came to warn you. Naagraj says Bhalu Gaon will be his next. He calls you his pet bear.",
+          "voice": "sp_saap_bhalu_2_4"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "PET?! That rope of a snake... I will tie him in a knot!",
+          "voice": "sp_saap_bhalu_2_5"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "But don't think we are friends, lion. Bhalu bows to nobody.",
+          "voice": "sp_saap_bhalu_2_6"
+        }
+      ]
+    },
+    {
+      "title": "Shahad Ki Chori",
+      "hint": "Shahad Ghar, Bhalu Gaon",
+      "reward": 4000000,
+      "steps": [
+        {
+          "do": "sunset"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Naagraj is angry now. He will hit Bhalu where it hurts... the honey farm.",
+          "voice": "sp_saap_bhalu_3_1"
+        },
+        {
+          "do": "goto",
+          "place": "SHAHAD GHAR",
+          "text": "Get to the honey farm before the Saap Gang"
+        },
+        {
+          "do": "brawl",
+          "place": "SHAHAD GHAR",
+          "count": 6,
+          "kind": "naag",
+          "boss": "naag",
+          "boss_name": "SAAP SARDAR",
+          "boss_hp": 6
+        },
+        {
+          "do": "npc",
+          "kind": "bhalu",
+          "name": "BHALU SARDAR",
+          "place": "SHAHAD GHAR"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "You saved my honey... from that snake. Hmm.",
+          "voice": "sp_saap_bhalu_3_5"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "Respect, lion. But in Bhalu Gaon only the strongest leads. Akhada. Tomorrow. You and me.",
+          "voice": "sp_saap_bhalu_3_6"
+        }
+      ]
+    },
+    {
+      "title": "Akhada Ka Dangal",
+      "hint": "Jumbo Ka Akhada, Bhalu Gaon",
+      "reward": 5000000,
+      "steps": [
+        {
+          "do": "day"
+        },
+        {
+          "do": "goto",
+          "place": "JUMBO KA AKHADA",
+          "text": "Go to the akhada in Bhalu Gaon"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "First my boys. Then me. Nobody has ever stood after my hug!",
+          "voice": "sp_saap_bhalu_4_2"
+        },
+        {
+          "do": "brawl",
+          "place": "JUMBO KA AKHADA",
+          "count": 5,
+          "kind": "bhalu",
+          "boss": "bhalu",
+          "boss_name": "BHALU SARDAR",
+          "boss_hp": 9
+        },
+        {
+          "do": "npc",
+          "kind": "bhalu",
+          "name": "BHALU SARDAR",
+          "place": "JUMBO KA AKHADA"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "Haha... first time Bhalu is on the ground. You are a real king, Sheru.",
+          "voice": "sp_saap_bhalu_4_5"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "Bhalu Gaon stands with you. Now let's finish that snake together.",
+          "voice": "sp_saap_bhalu_4_6"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Lion and bear together. Naagraj, your time is up.",
+          "voice": "sp_saap_bhalu_4_7"
+        }
+      ]
+    },
+    {
+      "title": "Naagraj Ka Ant",
+      "hint": "Shapua Chaupal at night",
+      "reward": 10000000,
+      "steps": [
+        {
+          "do": "night"
+        },
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "place": "SHAPUA CHAUPAL",
+          "text": "Naagraj has taken the chaupal. End this"
+        },
+        {
+          "do": "say",
+          "who": "NAAGRAJ",
+          "text": "Ssss... so the bear licks the lion's paws now? Then both of you will taste my poison!",
+          "voice": "sp_saap_bhalu_5_3"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Your poison only works on the scared. Shapua is not scared any more.",
+          "voice": "sp_saap_bhalu_5_4"
+        },
+        {
+          "do": "brawl",
+          "place": "SHAPUA CHAUPAL",
+          "count": 7,
+          "kind": "naag",
+          "boss": "naag",
+          "boss_name": "NAAGRAJ",
+          "boss_hp": 12
+        },
+        {
+          "do": "rival",
+          "who": "naag",
+          "on": false
+        },
+        {
+          "do": "fireworks",
+          "place": "SHAPUA CHAUPAL"
+        },
+        {
+          "do": "wait",
+          "secs": 0.1
+        },
+        {
+          "do": "say",
+          "who": "SARPANCH JI",
+          "text": "The snake is gone! Shapua is free! Sheru, you are our king!",
+          "voice": "sp_saap_bhalu_5_8"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "From the city to the forest... one jungle, one king.",
+          "voice": "sp_saap_bhalu_5_9"
+        },
+        {
+          "do": "money",
+          "amount": 5000000
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "Ha! The snake is finished. Now this jungle has only two kings, Sheru... and soon, only one.",
+          "voice": "g10_sb_4"
+        }
+      ]
+    }
+  ]
+}

@@ -36,7 +36,7 @@ func _ready() -> void:
 	else:
 		sheru.get_node("ArmL").rotation = Vector3(1.3, 0, 0.8)
 		sheru.get_node("ArmR").rotation = Vector3(1.2, 0, -0.8)
-	_light(Vector3(-2.3, 5, 3), Vector3(-2.3, 1, 0.6), Color(1, 0.8, 0.4), 7.0)
+	_light(Vector3(-2.3, 5, 3), Vector3(-2.3, 1, 0.6), Color(1, 0.9, 0.75), 3.8)   # clean look: white suit stays white, not a gold blob
 
 	var enemies: Array = stage["enemies"]
 	for i in enemies.size():

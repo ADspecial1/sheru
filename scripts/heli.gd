@@ -7,10 +7,7 @@ extends CharacterBody3D
 signal crashed(strength: float, at: Vector3)
 signal drift_score(metres: float)   # unused, cars have it
 
-const WHITE := Color(0.96, 0.95, 0.92)
 const GOLD := Color(1.0, 0.78, 0.28)
-const GLASS := Color(0.04, 0.05, 0.08)
-const DARK := Color(0.12, 0.12, 0.14)
 const CLIMB := 10.0      # m/s up/down
 const CEILING := 300.0
 const SEA_MIN := 3.0     # hover floor over the sea (no landing in the water)
@@ -41,9 +38,9 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(30)
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(2.8, 2.4, 9.0)
+	shape.size = Vector3(2.8, 2.4, 10.0)
 	col.shape = shape
-	col.position = Vector3(0, 1.25, 1.6)
+	col.position = Vector3(0, 1.25, 1.2)
 	add_child(col)
 	_build_model()
 
@@ -56,66 +53,26 @@ func set_paint(_i: int) -> void:
 	pass
 
 
+## Model = assets/world/air/heli.glb (tools/make_jet.py, owner concept art/air_concept/heli.png): nodes Rotor
+## (spins about Y) and Fan (fenestron, spins about X) are separate.
 func _build_model() -> void:
-	_model = Node3D.new()
+	_model = load("res://assets/world/air/heli.glb").instantiate()
 	add_child(_model)
-	var gloss := StandardMaterial3D.new()   # pearl-white lacquer, like Sheru's suit
-	gloss.albedo_color = WHITE
-	gloss.roughness = 0.15
-	gloss.clearcoat_enabled = true
-	gloss.clearcoat = 1.0
-	gloss.clearcoat_roughness = 0.05
-	var body := Beast.part(_model, _sphere(1.5), WHITE, Vector3(0, 1.6, -0.4), Vector3(1, 0.95, 1.9))
-	body.material_override = gloss
-	Beast.part(_model, _sphere(1.5), GOLD, Vector3(0, 1.35, -0.4), Vector3(1.02, 0.07, 1.92), Vector3.ZERO, 0.3, 0.5)
-	Beast.part(_model, _sphere(1.5), GLASS, Vector3(0, 1.95, -1.75), Vector3(0.86, 0.66, 1.0), Vector3.ZERO, 0.05, 0.6)
-	# tail boom (tapers to +Z), fin, stabiliser
-	var boom := CylinderMesh.new()
-	boom.top_radius = 0.2
-	boom.bottom_radius = 0.48
-	boom.height = 5.6
-	var b := Beast.part(_model, boom, WHITE, Vector3(0, 1.9, 3.6), Vector3.ONE, Vector3(PI / 2, 0, 0))
-	b.material_override = gloss
-	Beast.part(_model, Beast.box(Vector3(0.12, 1.7, 1.0)), GOLD, Vector3(0, 2.6, 6.25), Vector3.ONE, Vector3(-0.35, 0, 0), 0.3, 0.5)
-	Beast.part(_model, Beast.box(Vector3(1.9, 0.08, 0.5)), WHITE, Vector3(0, 1.95, 5.6))
+	_rotor = _model.find_child("Rotor", true, false)
+	_tail = _model.find_child("Fan", true, false)
 	for sx in [-1.0, 1.0]:   # name on both sides of the boom
 		var l := Label3D.new()
 		l.text = "SHERU ONE"
-		l.font_size = 72
+		l.font_size = 64
 		l.outline_size = 0
 		l.modulate = GOLD
-		l.position = Vector3(sx * 0.42, 1.95, 3.2)
+		l.position = Vector3(sx * 0.42, 2.4, 3.9)
 		l.rotation.y = sx * PI / 2
 		_model.add_child(l)
-	# skids + struts
-	var skid := CylinderMesh.new()
-	skid.top_radius = 0.08
-	skid.bottom_radius = 0.08
-	skid.height = 4.4
-	for sx in [-1.1, 1.1]:
-		Beast.part(_model, skid, GOLD, Vector3(sx, 0.08, -0.3), Vector3.ONE, Vector3(PI / 2, 0, 0), 0.25, 0.8)
-		for sz in [-1.4, 0.9]:
-			Beast.part(_model, Beast.box(Vector3(0.1, 0.9, 0.1)), DARK, Vector3(sx * 0.85, 0.5, sz), Vector3.ONE, Vector3(0, 0, sx * 0.35))
-	# mast, hub, rotor (+ blur disc when spinning fast)
-	var mast := CylinderMesh.new()
-	mast.top_radius = 0.14
-	mast.bottom_radius = 0.2
-	mast.height = 0.7
-	Beast.part(_model, mast, DARK, Vector3(0, 3.1, -0.4))
-	_rotor = Node3D.new()
-	_rotor.position = Vector3(0, 3.45, -0.4)
-	_model.add_child(_rotor)
-	Beast.part(_rotor, _sphere(0.32), GOLD, Vector3.ZERO, Vector3(1, 0.6, 1), Vector3.ZERO, 0.25, 0.8)
-	for k in 4:
-		var arm := Node3D.new()
-		arm.rotation.y = k * PI / 2
-		_rotor.add_child(arm)
-		Beast.part(arm, Beast.box(Vector3(0.36, 0.05, 5.3)), DARK, Vector3(0, 0, 2.75))
-		Beast.part(arm, Beast.box(Vector3(0.37, 0.06, 0.5)), GOLD, Vector3(0, 0, 5.2), Vector3.ONE, Vector3.ZERO, 0.3, 0.5)
-	_disc = MeshInstance3D.new()
+	_disc = MeshInstance3D.new()   # rotor blur disc when spinning fast
 	var dm := CylinderMesh.new()
-	dm.top_radius = 5.5
-	dm.bottom_radius = 5.5
+	dm.top_radius = 5.8
+	dm.bottom_radius = 5.8
 	dm.height = 0.02
 	_disc.mesh = dm
 	var discm := StandardMaterial3D.new()
@@ -125,18 +82,6 @@ func _build_model() -> void:
 	_disc.material_override = discm
 	_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rotor.add_child(_disc)
-	_tail = Node3D.new()
-	_tail.position = Vector3(0.22, 2.75, 6.4)
-	_model.add_child(_tail)
-	for k in 2:
-		Beast.part(_tail, Beast.box(Vector3(0.04, 1.5, 0.16)), DARK, Vector3.ZERO, Vector3.ONE, Vector3(k * PI / 2, 0, 0))
-
-
-func _sphere(r: float) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2.0
-	return s
 
 
 func _physics_process(delta: float) -> void:

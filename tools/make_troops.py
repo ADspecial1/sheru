@@ -55,7 +55,7 @@ def snout(stretch, narrow=1.0, widen_from=-0.15):
         if v.co.y < widen_from:
             d = widen_from - v.co.y
             v.co.y -= d * stretch; v.co.x *= 1 + (narrow - 1) * min(1.0, d / 0.05)  # blend in: no seam
-drop("M_Scar")
+if KIND != "bhalu": drop("M_Scar")   # Bhalu keeps the scar: gang boss
 
 if KIND == "hyena":   # Karan's head, street clothes
     flat("M_Suit", (0.05, 0.06, 0.035), 0.85); flat("M_Lapel", (0.035, 0.04, 0.025), 0.8)
@@ -230,6 +230,269 @@ elif KIND in ("zara", "meera"):  # (from leopard.blend) Zara: snow leopard, roya
     band = bpy.context.active_object
     band.name = "HairBand_Zara"
     part(band, "head", "M_HairBand", (0.9, 0.68, 0.18), 0.2, 0.9)
+elif KIND in ("bhalu", "naag"):   # (from vikrant.blend) owner's art: village outfit — white vest (sando), blue check
+    # lungi, red check gamchha round the neck, round wire glasses. bhalu = brown bear; naag = green cobra-man + tail.
+    import math
+    rig = next(o for o in D.objects if o.type == "ARMATURE")
+    for n in [o.name for o in D.objects if o.name.startswith(("Pin_", "Jacket_Hem", "Tail_"))]:
+        D.objects.remove(D.objects[n])
+
+    def newmat(name, col, rough=0.8, metal=0.0):
+        m = D.materials.new(name); m.use_nodes = True
+        b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = rough
+        b.inputs["Metallic"].default_value = metal
+        return m
+
+    def plaid(name, a, b, line, s1, s2):
+        """Check cloth: two checkers (big + small) multiplied, plus thin coloured lines (object space)."""
+        m = newmat(name, a, 0.9); nt = m.node_tree
+        bs = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        c1 = nt.nodes.new("ShaderNodeTexChecker"); c1.inputs["Scale"].default_value = s1
+        c1.inputs["Color1"].default_value = (*a, 1); c1.inputs["Color2"].default_value = (*b, 1)
+        c2 = nt.nodes.new("ShaderNodeTexChecker"); c2.inputs["Scale"].default_value = s2
+        c2.inputs["Color1"].default_value = (1, 1, 1, 1); c2.inputs["Color2"].default_value = (*line, 1)
+        mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"
+        mx.inputs["Factor"].default_value = 0.55
+        for c in (c1, c2): nt.links.new(tc.outputs["Object"], c.inputs["Vector"])
+        nt.links.new(c1.outputs["Color"], mx.inputs[6]); nt.links.new(c2.outputs["Color"], mx.inputs[7])
+        nt.links.new(mx.outputs[2], bs.inputs["Base Color"])
+        return m
+
+    def on_bone(ob, bone, mat):
+        ob.data.materials.clear(); ob.data.materials.append(mat)
+        mw = ob.matrix_world.copy()
+        ob.parent = rig; ob.parent_type = "BONE"; ob.parent_bone = bone
+        ob.matrix_world = mw
+        bpy.ops.object.shade_smooth()
+
+    if KIND == "bhalu":
+        pattern(None)
+        ramp("M_Fur", (0.07, 0.035, 0.015), (0.15, 0.075, 0.032))
+        for mn in ("M_FurLight", "M_FurChest"):
+            if mn in D.materials: ramp(mn, (0.3, 0.18, 0.09), (0.42, 0.27, 0.14))
+        if "M_FurDark" in D.materials: flat("M_FurDark", (0.04, 0.02, 0.01))
+        flat("M_Nose", (0.015, 0.012, 0.012), 0.35); flat("M_Pupil", (0.12, 0.06, 0.02), 0.2)
+        piv = Vector((0, 0.0, 1.6))                             # bigger head (was tiny on the huge frame)
+        for v in bm.verts: v.co = piv + (v.co - piv) * 1.13; v.co.x *= 1.08
+        snout(0.34, 1.1, -0.13)                                 # longer broad bear muzzle
+        ears(lambda d: Vector((d.x * 0.8, d.y * 0.8, d.z * 0.62)))   # small low round ears (not antenna ears)
+        skin = (0.1, 0.05, 0.022); feet = (0.06, 0.03, 0.014)
+    else:
+        # green scales: dark seams between voronoi cells (distance to edge) over a green ramp, yellow belly
+        nt = D.materials["M_Fur"].node_tree
+        sr = [n for n in nt.nodes if n.type == "VALTORGB"][-1]
+        for n in [n for n in nt.nodes if n.type in ("TEX_WAVE", "TEX_VORONOI")]: nt.nodes.remove(n)
+        tc = next(n for n in nt.nodes if n.type == "TEX_COORD")
+        vo = nt.nodes.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; vo.inputs["Scale"].default_value = 42.0
+        nt.links.new(tc.outputs["Object"], vo.inputs["Vector"]); nt.links.new(vo.outputs["Distance"], sr.inputs["Fac"])
+        e = sr.color_ramp.elements; e[0].position, e[1].position = 0.0, 0.07
+        e[0].color = (0.25, 0.3, 0.12, 1); e[1].color = (1, 1, 1, 1)
+        ramp("M_Fur", (0.06, 0.16, 0.025), (0.13, 0.3, 0.04))
+        for mn in ("M_FurLight", "M_FurChest"):
+            if mn in D.materials: ramp(mn, (0.45, 0.5, 0.1), (0.62, 0.66, 0.16))
+        if "M_FurDark" in D.materials: flat("M_FurDark", (0.04, 0.1, 0.015))
+        for mn in ("M_Mane", "M_Mane2"):
+            if mn in D.materials: tint(mn, (0.06, 0.16, 0.025), (0.13, 0.3, 0.04))
+        flat("M_Nose", (0.05, 0.12, 0.02), 0.4); flat("M_Pupil", (0.2, 0.1, 0.02), 0.2)
+        ears(lambda d: d * 0.02)                                # no ears
+        for v in bm.verts:                                      # flat, broad cobra skull
+            v.co.x *= 1.12
+            if v.co.z > 1.74: v.co.z = 1.74 + (v.co.z - 1.74) * 0.55
+        snout(0.16, 0.9, -0.12)                                 # short blunt snake snout (long one read as a croc)
+        flat("M_Eye", (0.85, 0.72, 0.08), 0.25)                 # yellow snake eyes, black slit pupils
+        flat("M_Pupil", (0.01, 0.01, 0.01), 0.2)
+        pi_ = mats.index("M_Pupil") if "M_Pupil" in mats else -1
+        for sd in (1, -1):
+            pv = {v for f in bm.faces if f.material_index == pi_ for v in f.verts if v.co.x * sd > 0}
+            if pv:
+                cc = sum((v.co for v in pv), Vector()) / len(pv)
+                for v in pv: v.co.x = cc.x + (v.co.x - cc.x) * 0.3; v.co.z = cc.z + (v.co.z - cc.z) * 1.35
+        skin = (0.09, 0.22, 0.03); feet = (0.05, 0.12, 0.02)
+        # tail: tapered tube from the lower back down to the ground and trailing behind (rigid on hips)
+        tb = bmesh.new(); rings = []
+        N, S = 26, 12
+        for i in range(N):
+            t = i / (N - 1)
+            ctr = Vector((0.12 * math.sin(t * 5.0) * t, 0.12 + 1.35 * t, 0.07 + 0.78 * max(0.0, 1 - t * 1.6) ** 2))
+            r = 0.095 * (1 - t) ** 0.7 + 0.012
+            ring = [tb.verts.new(ctr + Vector((r * math.cos(a), 0, r * math.sin(a)))) for a in (k / S * math.tau for k in range(S))]
+            rings.append(ring)
+        for a, b2 in zip(rings, rings[1:]):
+            for k in range(S):
+                tb.faces.new((a[k], a[(k + 1) % S], b2[(k + 1) % S], b2[k]))
+        tb.faces.new(list(reversed(rings[-1])))
+        bmesh.ops.recalc_face_normals(tb, faces=tb.faces)   # outward (the ring winding pointed them in)
+        tme = D.meshes.new("Tail_Naag"); tb.to_mesh(tme); tb.free()
+        tail = D.objects.new("Tail_Naag", tme); bpy.context.scene.collection.objects.link(tail)
+        bpy.context.view_layer.objects.active = tail; tail.select_set(True)
+        on_bone(tail, "hips", D.materials["M_Fur"])
+        snake_extras = True
+
+    GANG = KIND == "bhalu"   # owner: Bhalu = over-strong gangster boss (huge frame, black leather, gold, shades)
+    if GANG:   # bulk up the shared body in world space: wider torso + hips, arms pushed out and thickened, thick legs
+        def bulk(w):
+            ax = abs(w.x); sg = 1 if w.x >= 0 else -1
+            fade = min(1.0, max(0.0, (w.z - 0.6) / 0.25))           # hips blend into the legs
+            if ax < 0.18: w.x *= 1 + 0.16 * fade
+            else: w.x += sg * 0.03 * fade
+            if ax > 0.2 and 1.2 < w.z < 1.75:                        # arm: thick biceps, slightly less forearm
+                k = 1.22 if ax < 0.6 else 1.14   # strong, not balloon arms
+                w.y *= k; w.z = 1.47 + (w.z - 1.47) * k
+            elif w.z > 0.6:                                          # torso: deep chest
+                chest = math.exp(-((w.z - 1.35) / 0.15) ** 2)
+                w.y *= 1.08 + 0.08 * chest
+            else:                                                    # legs: thick around their own axis
+                lx = 0.105 * sg * 1.0
+                w.x = lx + (w.x - lx) * 1.16; w.y *= 1.16
+            return w
+        for n in ("Body_Suit", "Body_Hands", "Body_Shoes", "Claws_Bhalu"):
+            if n not in D.objects: continue
+            ob = D.objects[n]; mw0 = ob.matrix_world.copy(); inv = mw0.inverted()
+            for v in ob.data.vertices: v.co = inv @ bulk(mw0 @ v.co)
+            ob.data.update()
+
+    # body: arms + neck scoop = skin, torso = white vest, legs = lungi check
+    M_SKIN = newmat("M_Skin", skin, 0.75)
+    if KIND == "naag":   # scales on the arms too (same node tree as the head)
+        M_SKIN = D.materials["M_Fur"]
+    M_VEST = newmat("M_Vest", (0.8, 0.79, 0.74), 0.9) if not GANG else newmat("M_Vest", (0.025, 0.02, 0.018), 0.55)
+    M_LUNGI = plaid("M_Lungi", (0.06, 0.16, 0.5), (0.3, 0.45, 0.75), (0.55, 0.05, 0.05), 28.0, 7.0) if not GANG \
+        else newmat("M_Pants", (0.03, 0.03, 0.035), 0.7)
+    M_GAM = plaid("M_Gamchha", (0.65, 0.04, 0.05), (0.85, 0.82, 0.78), (0.9, 0.9, 0.9), 34.0, 8.5)
+    suit = D.objects["Body_Suit"]; sme = suit.data
+    sb = bmesh.new(); sb.from_mesh(sme)   # jacket decorations sit as layers over the suit: drop them (no shreds)
+    deco = [sme.materials.find(n) for n in ("M_Lapel", "M_Pocket", "M_Button") if sme.materials.find(n) >= 0]
+    bmesh.ops.delete(sb, geom=[f for f in sb.faces if f.material_index in deco], context="FACES")
+    sb.to_mesh(sme); sb.free()
+    for m in (M_SKIN, M_VEST, M_LUNGI): sme.materials.append(m)
+    iS, iV, iL = (sme.materials.find(m.name) for m in (M_SKIN, M_VEST, M_LUNGI))
+    mw = suit.matrix_world
+    front = min((mw @ v.co).y for v in sme.vertices if 1.3 < (mw @ v.co).z < 1.4 and abs((mw @ v.co).x) < 0.1)
+    for p in sme.polygons:
+        c = mw @ p.center
+        if abs(c.x) > 0.19 and c.z > 1.2: p.material_index = iS          # bare arms (sleeveless vest)
+        elif c.z > 0.93:
+            scoop = c.y < 0 and abs(c.x) < 0.085 and c.z > 1.43 + abs(c.x)   # U neckline at the front
+            if GANG: scoop = c.y < 0 and abs(c.x) < 0.07 + 0.12 * (c.z - 0.95)   # open leather vest: bare chest
+            p.material_index = iS if (scoop or c.z > 1.53) else iV
+        else: p.material_index = iL
+    for n in ("Body_Hands", "Claws_Vikrant"):
+        if n in D.objects:
+            for i in range(len(D.objects[n].data.materials)):
+                if n == "Body_Hands": D.objects[n].data.materials[i] = M_SKIN
+    if "Body_Shoes" in D.objects:   # bare feet / paws
+        sh = D.objects["Body_Shoes"].data
+        fm = newmat("M_Feet", feet, 0.8) if not GANG else newmat("M_Boot", (0.02, 0.018, 0.018), 0.5)
+        for i in range(len(sh.materials)): sh.materials[i] = fm
+    if "M_Claw" in D.materials: flat("M_Claw", (0.03, 0.03, 0.03) if KIND == "bhalu" else (0.04, 0.08, 0.02), 0.4)
+
+    if GANG:
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.25, minor_radius=0.02, location=(0, 0, 0.95))
+        bl = bpy.context.active_object; bl.name = "Belt_Bhalu"; bl.scale = (1, 0.8, 0.9)
+        bpy.ops.object.transform_apply(scale=True); on_bone(bl, "hips", newmat("M_Belt", (0.05, 0.025, 0.012), 0.4))
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -0.205, 0.95))
+        bk = bpy.context.active_object; bk.name = "Buckle_Bhalu"; bk.scale = (0.1, 0.02, 0.07)
+        bpy.ops.object.transform_apply(scale=True); on_bone(bk, "hips", newmat("M_Buckle", (0.9, 0.65, 0.15), 0.2, 1.0))
+    # lungi wrap: waist to below the knee, rigid on the hips, gathered knot band at the waist
+    if not GANG: bpy.ops.mesh.primitive_cone_add(vertices=40, radius1=0.25, radius2=0.205, depth=0.58, location=(0, 0, 0.67))
+    if not GANG:
+        lw = bpy.context.active_object; lw.name = "Lungi_" + KIND.capitalize(); lw.scale = (1, 0.78, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        for v in lw.data.vertices:   # soft folds
+            a = math.atan2(v.co.y, v.co.x); k = 1 + 0.035 * math.sin(a * 9) * (0.5 - v.co.z / 0.58)
+            v.co.x *= k; v.co.y *= k
+        on_bone(lw, "hips", M_LUNGI)
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.205, minor_radius=0.03, location=(0, 0, 0.955))
+        kb = bpy.context.active_object; kb.name = "LungiBand_" + KIND.capitalize(); kb.scale = (1, 0.78, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        on_bone(kb, "hips", M_LUNGI)
+
+    # gamchha: loop round the neck + two ends hanging down the chest (rigid on the spine)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.135 * (1.2 if GANG else 1), minor_radius=0.035, location=(0, 0.0, 1.5), rotation=(0.25, 0, 0))
+    g = bpy.context.active_object; g.name = "Gamchha_" + KIND.capitalize(); g.scale = (1.05, 0.95, 1)
+    bpy.ops.object.transform_apply(scale=True, rotation=True)
+    on_bone(g, "spine", M_GAM)
+    if GANG:
+        front = min((mw @ v.co).y for v in sme.vertices if 1.3 < (mw @ v.co).z < 1.4 and abs((mw @ v.co).x) < 0.1)
+        M_GOLD = newmat("M_GoldChain", (0.95, 0.68, 0.18), 0.18, 1.0)
+        for zc, rr, mn in ((1.47, 0.14, 0.01), (1.43, 0.17, 0.012)):   # snug on the chest (big hoops floated)
+            bpy.ops.mesh.primitive_torus_add(major_radius=rr, minor_radius=mn, location=(0, front + 0.02 + 0.5 * rr, zc), rotation=(1.25, 0, 0))
+            ch = bpy.context.active_object; ch.name = "Chain_Bhalu_%d" % int(zc * 100); ch.scale = (1.0, 0.85, 1.0)
+            bpy.ops.object.transform_apply(scale=True, rotation=True); on_bone(ch, "spine", M_GOLD)
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.045, depth=0.012, location=(0, front - 0.012, 1.27), rotation=(math.pi / 2 - 0.3, 0, 0))
+        md = bpy.context.active_object; md.name = "Medallion_Bhalu"; on_bone(md, "spine", M_GOLD)
+    for sx in ((1, -1) if not GANG else ()):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0.095 * sx, front + 0.005, 1.33), rotation=(-0.08, 0, -0.12 * sx))
+        e2 = bpy.context.active_object; e2.name = "GamchhaEnd_%s_%d" % (KIND.capitalize(), sx > 0)
+        e2.scale = (0.11, 0.02, 0.3); bpy.ops.object.transform_apply(scale=True, rotation=True)
+        on_bone(e2, "spine", M_GAM)
+
+    if KIND == "naag":   # cobra hood (scaled back, pale belly inside, spectacle mark) + forked tongue
+        hv = [head.matrix_world @ v.co for v in bm.verts]
+        back = max(v.y for v in hv if 1.55 < v.z < 1.85) + 0.015
+        nose_i = mats.index("M_Nose")
+        nv = [head.matrix_world @ v.co for f in bm.faces if f.material_index == nose_i for v in f.verts]
+        tip = sum(nv, Vector()) / len(nv)
+        hb = bmesh.new(); grid = []
+        NU, NV = 17, 12
+        for j in range(NV):
+            t = j / (NV - 1)
+            w = 0.07 + 0.22 * math.sin(math.pi * 0.5 * min(1.0, t / 0.62)) ** 0.8   # neck → widest at 62 %
+            if t > 0.62: w = 0.07 + 0.22 * math.sqrt(max(0.0, 1 - ((t - 0.62) / 0.38) ** 2)) * 0.95 + 0.03 * (1 - t)   # round top
+            z = 1.34 + 0.5 * t
+            row = []
+            for i in range(NU):
+                u = i / (NU - 1) * 2 - 1
+                row.append(hb.verts.new((w * u, back + 0.01 - 0.2 * (w / 0.29) * u * u, z)))
+            grid.append(row)
+        for j in range(NV - 1):
+            for i in range(NU - 1):
+                hb.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+        bmesh.ops.recalc_face_normals(hb, faces=hb.faces)
+        if sum(f.normal.y for f in hb.faces) < 0: bmesh.ops.reverse_faces(hb, faces=hb.faces)   # face backwards
+        hme = D.meshes.new("Hood_Naag"); hb.to_mesh(hme); hb.free()
+        hood = D.objects.new("Hood_Naag", hme); bpy.context.scene.collection.objects.link(hood)
+        hme.materials.append(D.materials["M_Fur"]); hme.materials.append(D.materials["M_FurChest"] if "M_FurChest" in D.materials else D.materials["M_Fur"])
+        so = hood.modifiers.new("t", "SOLIDIFY"); so.thickness = 0.022; so.offset = -1; so.material_offset = 1
+        bpy.ops.object.select_all(action="DESELECT"); bpy.context.view_layer.objects.active = hood; hood.select_set(True)
+        bpy.ops.object.modifier_apply(modifier="t"); bpy.ops.object.shade_smooth()
+        mwh = hood.matrix_world.copy(); hood.parent = rig; hood.parent_type = "BONE"; hood.parent_bone = "neck"; hood.matrix_world = mwh
+        M_MARK = newmat("M_HoodMark", (0.02, 0.035, 0.01), 0.6)
+        M_MARKIN = newmat("M_HoodMarkIn", (0.75, 0.7, 0.2), 0.6)
+        for sx in (1, -1):   # spectacle mark on the back of the hood
+            bpy.ops.mesh.primitive_cylinder_add(radius=0.045, depth=0.006, location=(0.075 * sx, back + 0.018, 1.62), rotation=(math.pi / 2, 0, 0))
+            d1 = bpy.context.active_object; d1.name = "HoodEyeIn_%d" % (sx > 0); on_bone(d1, "neck", M_MARKIN)
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.045, minor_radius=0.011, location=(0.075 * sx, back + 0.02, 1.62), rotation=(math.pi / 2, 0, 0))
+            d2 = bpy.context.active_object; d2.name = "HoodEye_%d" % (sx > 0); on_bone(d2, "neck", M_MARK)
+        M_TONGUE = newmat("M_Tongue", (0.75, 0.03, 0.06), 0.4)
+        base = tip + Vector((0, 0.03, -0.055))
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.007, depth=0.08, location=base + Vector((0, -0.04, 0)), rotation=(math.pi / 2, 0, 0))
+        tg = bpy.context.active_object; tg.name = "Tongue_Naag"; on_bone(tg, "head", M_TONGUE)
+        for sx in (1, -1):   # forked tip
+            bpy.ops.mesh.primitive_cone_add(radius1=0.006, radius2=0.0, depth=0.045, location=base + Vector((0.011 * sx, -0.098, 0)), rotation=(math.pi / 2, 0, 0.32 * sx))
+            fk = bpy.context.active_object; fk.name = "TongueFork_%d" % (sx > 0); on_bone(fk, "head", M_TONGUE)
+
+    # round wire glasses in front of the eyes (head bone)
+    head_ob = head
+    eye_i = mats.index("M_Eye")
+    ev = [head_ob.matrix_world @ v.co for f in bm.faces if f.material_index == eye_i for v in f.verts]
+    ez = sum(v.z for v in ev) / len(ev); ey = min(v.y for v in ev) - 0.022
+    ex = sum(abs(v.x) for v in ev) / len(ev)
+    M_WIRE = newmat("M_Wire", (0.35, 0.25, 0.08) if not GANG else (0.9, 0.65, 0.15), 0.3, 1.0)
+    M_GLASS = newmat("M_GlassLens", (0.75, 0.82, 0.85), 0.05)
+    for sx in (1, -1):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.038, minor_radius=0.0035, location=(ex * sx * 1.05, ey, ez), rotation=(math.pi / 2, 0, 0))
+        r = bpy.context.active_object; r.name = "GlassRim_%s_%d" % (KIND.capitalize(), sx > 0); on_bone(r, "head", M_WIRE)
+        if GANG:
+            bpy.ops.mesh.primitive_cylinder_add(radius=0.036, depth=0.004, location=(ex * sx * 1.05, ey, ez), rotation=(math.pi / 2, 0, 0))
+            ln = bpy.context.active_object; ln.name = "Shade_Bhalu_%d" % (sx > 0)
+            on_bone(ln, "head", newmat("M_Shade%d" % (sx > 0), (0.01, 0.01, 0.012), 0.05, 0.6))
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.004, depth=0.16, location=(ex * sx * 1.05 + 0.038 * sx, ey + 0.08, ez + 0.01), rotation=(math.pi / 2, 0, 0))
+        tm = bpy.context.active_object; tm.name = "GlassArm_%s_%d" % (KIND.capitalize(), sx > 0); on_bone(tm, "head", M_WIRE)
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.004, depth=ex * 2.1 - 0.076, location=(0, ey, ez + 0.012), rotation=(0, math.pi / 2, 0))
+    br = bpy.context.active_object; br.name = "GlassBridge_" + KIND.capitalize(); on_bone(br, "head", M_WIRE)
 else:
     raise SystemExit("unknown kind " + KIND)
 

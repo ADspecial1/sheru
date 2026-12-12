@@ -26,12 +26,14 @@ func _ready() -> void:
 	_ann = _player(1.0)
 	_music = _player(music_volume_db)
 	_engine = _player(-80.0)
+	_skid = _player(-80.0)
 	# music + engine share a "Bed" bus that ducks under any voice (dialogue stays clear)
 	AudioServer.add_bus()
 	_bed = AudioServer.bus_count - 1
 	AudioServer.set_bus_name(_bed, "Bed")
 	_music.bus = "Bed"
 	_engine.bus = "Bed"
+	_skid.bus = "Bed"
 	if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		for lang in ["en_IN", "en_US", "en_GB", "en"]:   # English voices only (a Hindi voice reading English sounds wrong)
 			var v := DisplayServer.tts_get_voices_for_language(lang)
@@ -153,8 +155,28 @@ func stop_music(fade := 0.8) -> void:
 	tw.tween_callback(_music.stop)
 
 
-## Car engine: on/off + 0..1 throttle/speed ratio.
+## Car engine: on/off + 0..1 throttle/speed ratio. Real CC0 recordings (assets/audio/README.md);
+## pitch range per recording: idle-ish loops climb further than ones recorded at high revs.
 var _engine_id := ""
+var _skid: AudioStreamPlayer
+const PITCH := {"engine_loop": [0.75, 1.7], "engine_v8": [0.8, 2.0], "engine_super": [0.7, 1.35],
+		"engine_rattle": [0.8, 1.8], "engine_jet": [0.85, 1.45], "heli_loop": [0.8, 2.4]}
+
+
+## Tyre screech loop while drifting (volume follows speed).
+func skid(on: bool, ratio := 1.0) -> void:
+	if not on:
+		if _skid.playing:
+			_skid.stop()
+		return
+	if not _skid.playing:
+		var s := _stream(SFX_DIR % "skid")
+		if s == null:
+			return
+		(s as AudioStreamOggVorbis).loop = true
+		_skid.stream = s
+		_skid.play()
+	_skid.volume_db = -16.0 + ratio * 10.0
 
 
 func engine(on: bool, ratio := 0.0, id := "engine_loop") -> void:
@@ -173,5 +195,6 @@ func engine(on: bool, ratio := 0.0, id := "engine_loop") -> void:
 			(s as AudioStreamOggVorbis).loop = true
 		_engine.stream = s
 		_engine.play()
-	_engine.pitch_scale = 0.8 + ratio * 1.6
+	var pr: Array = PITCH.get(id, [0.8, 2.4])
+	_engine.pitch_scale = lerpf(pr[0], pr[1], ratio)
 	_engine.volume_db = -14.0 + ratio * 8.0

@@ -25,6 +25,11 @@ var finisher_bonus := 0
 var finishers := 0
 var _orbit := 0.0
 var _launched := false
+## PAISA BARSAAT punchlines: [Hindi voice clip, Hinglish subtitle] (tools/vo_paisa.py)
+const PAISA_LINES := [["sheru_paisa", "Noton ki baarish dekh! Dab ja... crore crore ke neeche!"],
+	["sheru_paisa2", "Le, gin le! Poori zindagi ginta rahega!"], ["sheru_paisa3", "Paisa bolta hai... aur aaj chilla raha hai!"],
+	["sheru_paisa4", "Itna paisa tune sapne mein bhi nahi dekha hoga!"], ["sheru_paisa5", "Sher ka paisa, sher ki maar!"],
+	["sheru_paisa6", "Noton mein dafan ho ja!"]]
 var _bands: Node3D   # MoneyStorm bands on a TIED enemy
 const ROUND_TIME := 60.0
 var _cam_target := Vector3(0, 1.9, 9)
@@ -181,8 +186,9 @@ func _on_attack(f, mv: String) -> void:
 					shake = 0.5
 		"paisa":  # Sheru's PAISA BARSAAT: money storm, the enemy gets bound in cash (fighter TIED)
 			Audio.sfx("roar", -4.0, 0.03)
-			Audio.voice("sheru_paisa")
-			hud.announce("PAISA BARSAAT!", "Noton ki baarish dekh! Dab ja... crore crore ke neeche!", 2.6, UIKit.GOLD, false)  # no band: keep the storm visible
+			var pl: Array = PAISA_LINES[randi() % PAISA_LINES.size()]   # a different punchline each throw
+			Audio.voice(pl[0])
+			hud.announce("PAISA BARSAAT!", pl[1], 2.6, UIKit.GOLD, false)  # no band: keep the storm visible
 			MoneyStorm.spawn(self, Vector3(enemy.position.x, 0.0, enemy.position.z))
 			shake = 0.5
 			if Game.debug_auto:

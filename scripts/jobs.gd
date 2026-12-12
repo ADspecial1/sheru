@@ -4,13 +4,28 @@ extends Node
 ##   delivery parcel: collect at the shop, deliver before the timer runs out
 ##   race     street race: 6 gold rings in order against the clock (in a car)
 ##   goonda   wanted goon: find him, he runs, catch and knock him down (fists or car)
+##   jetski   JET SKI RACE: 7 buoys on the south-east sea from Sheru Pier (on the jet ski)
+##   rally    SHER NAGAR RALLY: 6 checkpoints round the Sher Nagar road grid, with jumps (any car)
+##   sky      SKY RACE: fly SHERU ONE through 7 checkpoints over the city
+## The last three put Sheru straight on the right ride at the start line.
 
 const JOBS := {
 	"sawaari": ["TAXI", "Pick up the passenger and drive them to their stop", "₹50K - 3 LAKH"],
 	"delivery": ["DELIVERY", "Grab the parcel and deliver it on time", "₹40K - 2 LAKH"],
 	"race": ["STREET RACE", "6 checkpoints against the clock", "₹1 - 10 LAKH"],
 	"goonda": ["WANTED THUG", "Catch the fleeing thug for a police reward", "₹2 - 5 LAKH"],
+	"jetski": ["JET SKI RACE", "7 buoys on the sea, start at Sheru Pier", "₹2 - 12 LAKH"],
+	"rally": ["SHER NAGAR RALLY", "Country roads + jumps against the clock", "₹3 - 15 LAKH"],
+	"sky": ["SKY RACE", "Fly the helicopter through 7 gates", "₹2 - 12 LAKH"],
 }
+## Fixed courses (x, z). Water: a lap of SHERU SAGAR (lake x -560..800, z 560..1110), clear of the pier (x 130).
+const SEA_COURSE := [Vector2(250, 700), Vector2(560, 760), Vector2(700, 980), Vector2(300, 1040), Vector2(-250, 1000),
+	Vector2(-450, 760), Vector2(40, 700)]
+const RALLY_COURSE := [Vector2(1250, -1075), Vector2(1675, -1075), Vector2(1675, -1925), Vector2(2525, -1925),
+	Vector2(2525, -650), Vector2(1250, -650)]
+const SKY_COURSE := [Vector2(0, -150), Vector2(220, -220), Vector2(260, 180), Vector2(0, 300), Vector2(-260, 200),
+	Vector2(-240, -200), Vector2(-26, -20)]
+const RIDE := {"race": "", "jetski": "jetski", "rally": "", "sky": "heli"}   # "" = any land car
 const GOONS := ["KALIA", "TEDHA TONY", "LANGDA LALLU", "CHUHA CHAMAN", "BAMBAIYA BABLU"]
 
 var fr
@@ -80,6 +95,18 @@ func start(id: String) -> void:
 			t = _dist / 26.0 + 20.0
 			if not fr.driving:
 				fr.controls.notify("RACE: get in a car!", 2.0)
+		"jetski", "rally", "sky":
+			var course: Array = {"jetski": SEA_COURSE, "rally": RALLY_COURSE, "sky": SKY_COURSE}[id]
+			pts = course.map(func(v): return Vector3(v.x, 0, v.y))
+			match id:
+				"jetski": fr._ride_kind("jetski")
+				"sky": fr._ride_kind("heli")
+				"rally": fr._ride_land(Transform3D(Basis.IDENTITY, Vector3(1250, 0.6, -600)))   # bridge end, facing north
+			_dist = pts[0].distance_to(_me())
+			for i in pts.size() - 1:
+				_dist += pts[i].distance_to(pts[i + 1])
+			stage = "race"
+			t = _dist / {"jetski": 22.0, "rally": 38.0, "sky": 40.0}[id] + 25.0
 		"goonda":
 			pts = [_road_point(me, 140, 260)]
 			stage = "find"
@@ -171,11 +198,14 @@ func _process(delta: float) -> void:
 				_pay(pay, "PASSENGER DROPPED OFF" if job == "sawaari" else "DELIVERED")
 				return
 		"race":
-			if d < 11.0 and fr.driving:
+			var need: String = RIDE[job]
+			var right_ride: bool = fr.driving and (fr.car.kind == need if need != "" else not fr.car.kind in ["jetski", "boat", "heli", "jet"])
+			if d < (16.0 if job != "race" else 11.0) and right_ride:
 				idx += 1
 				Audio.sfx("coin", -4.0)
 				if idx >= pts.size():
-					_pay(int(clampf(100000 + t * 25000, 100000, 1000000)), "RACE JEET LI!")
+					var top: int = {"race": 1000000, "jetski": 1200000, "rally": 1500000, "sky": 1200000}[job]
+					_pay(int(clampf(100000 + t * 25000, top / 6, top)), "RACE JEET LI!")
 					return
 				_target(pts[idx])
 				fr.controls.add_floater("CHECKPOINT %d / %d" % [idx, pts.size()], Color(1, 0.85, 0.3))

@@ -15,6 +15,7 @@ var _phase := 0.0
 var _want_jump := false
 var stamina := 1.0
 var health := 1.0
+var run_mult := 1.0   # stores.gd food boost
 var _punch_t := 0.0
 var _punch_side := 1
 var emote := ""   # looping clip that overrides walk/idle (dance with Zara)
@@ -105,7 +106,7 @@ func _physics_process(delta: float) -> void:
 		stamina = maxf(0.0, stamina - delta * 0.18)
 	else:
 		stamina = minf(1.0, stamina + delta * 0.12)
-	var spd := RUN if sprinting else WALK
+	var spd := RUN * run_mult if sprinting else WALK
 	var target_v := dir.normalized() * spd * minf(1.0, mag * 1.3) if mag > 0.1 else Vector3.ZERO
 
 	var accel := 30.0 if is_on_floor() else 8.0

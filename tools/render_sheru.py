@@ -1,6 +1,7 @@
 # Cycles hero renders of a character .blend (run in background; Cycles in the live session crashes Blender):
 #   /Applications/Blender.app/Contents/MacOS/Blender -b art/models/sheru.blend -P tools/render_sheru.py -- art/renders [samples] [ui]
 # "ui" = UI art set (VS card, HUD portrait, menu key art) with smoke + sparks, as img2img paintover bases.
+# "cutout" = full-body hero on a transparent background → <kind>_hero_cut.png (splash).
 # "sticker" = head-and-chest bust on a transparent background → <kind>_sticker.png (tools/make_stickers.py).
 # Output names use the .blend name as prefix (sheru.blend → sheru_*.png). Works for every character file.
 import random
@@ -73,6 +74,13 @@ if ui:
         o.location = (rnd.uniform(-1.8, 1.8), rnd.uniform(0.3, 2.2) if i % 5 else rnd.uniform(-1.2, -0.4), rnd.uniform(0.1, 2.6))
         o.rotation_euler = (rnd.uniform(-0.6, 0.6), rnd.uniform(-0.6, 0.6), 0)
     bpy.data.objects.remove(base)
+
+if "cutout" in argv:   # full-body hero shot on a transparent background (splash key art)
+    SHOTS = {"hero_cut": ((1.9, -3.4, 0.75), (0, 0, 1.08), 50, R)}
+    sc.render.film_transparent = True
+    sc.render.image_settings.color_mode = "RGBA"
+    for o in sc.objects:
+        if o.name.startswith("Backdrop"): o.hide_render = True
 
 if sticker:
     SHOTS = {"sticker": ((0.55, -1.75, 1.82), (0, -0.08, 1.68), 110, (1024, 1024))}  # face fills the frame

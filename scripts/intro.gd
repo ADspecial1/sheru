@@ -1,0 +1,528 @@
+extends Node3D
+## App-start intro (plays once per launch, tap to skip): a night city whose skyscrapers erupt out of the ground and
+## pulse on every word of Sheru's rage line, their LED screens shouting the words; money rains, the camera dives
+## down the avenue to Sheru on a gold podium, title slam, then the menu.
+## Timeline is driven by the voice clips (intro_1..4), so re-recording the lines keeps everything in sync.
+
+const LINES := [   # [voice clip, words shown on the screens/subtitle, one punch each]
+	["intro_1", ["TADBAN TADBAN!", "TADAP TADAP KE MAARA!"]],
+	["intro_2", ["LET KE MAARA!", "KHADE HOKE MAARA!", "LET KE MAARA!", "SAARE MAARA MUJHE!"]],
+	["intro_3", ["TAARAN!", "KARAN!", "MAARAN!"]],
+	["intro_4", ["TRILLION!", "BILLION!", "TRILLION!", "GHOP GHOP DOLLAR!"]],
+]
+const CAM := [   # [position, look-at] through the voice timeline (0..1)
+	[Vector3(0, 230, 270), Vector3(0, 0, -120)],
+	[Vector3(70, 95, 125), Vector3(0, 40, -90)],
+	[Vector3(0, 20, 45), Vector3(0, 28, -130)],
+	[Vector3(-12, 42, -70), Vector3(0, 12, -190)],
+	[Vector3(0, 7, -205), Vector3(0, 3.5, -262)],
+	[Vector3(0.6, 2.3, -256.0), Vector3(0, 3.1, -262)],
+]
+const SHERU_AT := Vector3(0, 0.6, -262)
+const AVENUE := 24.0
+const GOLD := Color(1.0, 0.78, 0.22)
+const RED := Color(0.95, 0.12, 0.1)
+const FONT := preload("res://assets/fonts/Teko.ttf")
+
+var cam: Camera3D
+var t := 0.0
+var shake := 0.0
+var towers: Array = []        # {mm, i, pos, size, rise_at, pulse_at, flavour}
+var _mms: Array = []
+var screens: Array = []       # [Label3D, panel MeshInstance3D, tower]
+var punches: Array = []       # [time, text, line index, punch index] (filled as clips start)
+var _line := -1
+var _next_line_at := 0.9
+var voice_end := 15.0         # estimate until the last clip starts, then exact
+var _cars: MultiMesh
+var _car_data: Array = []
+var _beams: Array = []
+var sheru: Node3D
+var sub: Label
+var title: Label
+var tag: Label
+var hint: Label
+var flash: ColorRect
+var _title_at := -1.0
+var _done := false
+
+
+func _ready() -> void:
+	_env()
+	_city()
+	_avenue()
+	_finale_set()
+	_ui()
+	cam = Camera3D.new()
+	cam.fov = 62
+	cam.far = 1600
+	add_child(cam)
+	cam.current = true
+	Audio.music("music_fight", 0.3)
+	# estimate the total from the clip lengths so the camera path is right from the first frame
+	var total := 0.9
+	for l in LINES:
+		var s: AudioStream = load("res://assets/audio/vo/%s.ogg" % l[0]) if ResourceLoader.exists("res://assets/audio/vo/%s.ogg" % l[0]) else null
+		total += (s.get_length() if s else 2.5) + 0.3
+	voice_end = total
+
+
+func _env() -> void:
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.05, 0.02, 0.07)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.35, 0.28, 0.45)
+	e.ambient_light_energy = 0.6
+	e.fog_enabled = true
+	e.fog_light_color = Color(0.25, 0.08, 0.12)
+	e.fog_density = 0.0022
+	e.glow_enabled = true
+	e.glow_intensity = 1.1
+	e.glow_bloom = 0.15
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = e
+	add_child(we)
+	var moon := DirectionalLight3D.new()
+	moon.light_color = Color(0.6, 0.55, 0.9)
+	moon.light_energy = 0.5
+	moon.rotation = Vector3(-0.9, 0.6, 0)
+	add_child(moon)
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(1400, 1400)
+	ground.mesh = pm
+	ground.position = Vector3(0, 0, -150)
+	ground.material_override = _mat(Color(0.06, 0.06, 0.08), 0.0)
+	add_child(ground)
+
+
+func _mat(col: Color, glow: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.6
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = glow
+	return m
+
+
+## Night windows: dark glass with lit panes, mapped in world space so every tower height tiles the same.
+func _window_mat(lit: Color, seed_i: int) -> StandardMaterial3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_i
+	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.03, 0.03, 0.05))
+	for gy in 8:
+		for gx in 8:
+			var c := Color(0.06, 0.07, 0.1)
+			if rng.randf() < 0.55:
+				c = lit.lerp(Color.WHITE, rng.randf() * 0.3) * rng.randf_range(0.6, 1.0)
+			img.fill_rect(Rect2i(gx * 8 + 2, gy * 8 + 1, 4, 6), c)
+	var tex := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.emission_enabled = true
+	m.emission_texture = tex
+	m.emission_energy_multiplier = 2.2
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / 14.0
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return m
+
+
+func _city() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 47
+	var flavours := [_window_mat(Color(1.0, 0.8, 0.35), 1), _window_mat(Color(0.4, 0.8, 1.0), 2), _window_mat(Color(1.0, 0.35, 0.45), 3)]
+	var lists := [[], [], []]
+	var x := -312.0
+	while x <= 312.0:
+		var z := 96.0
+		while z >= -440.0:
+			var cross := int(round(z / 36.0)) % 3 == 0
+			var plaza := absf(x) < 70.0 and z < -215.0 and z > -360.0
+			if absf(x) > AVENUE + 4.0 and not cross and not plaza:
+				var w := rng.randf_range(16.0, 26.0)
+				var d := rng.randf_range(16.0, 26.0)
+				var px := x
+				if absf(x) < AVENUE + 40.0:   # front row: flush with the avenue
+					px = signf(x) * (AVENUE + w / 2.0 + 1.0)
+				var near := absf(px) < 80.0
+				var h := rng.randf_range(80.0, 175.0) if near else rng.randf_range(30.0, 120.0)
+				var f := rng.randi() % 3
+				# erupt in waves: first the far skyline, then towards the camera path, a few per word
+				var rise := 0.4 + clampf((-z + 120.0) / 560.0, 0.0, 1.0) * 1.2 + rng.randf() * 2.2 + (absf(px) / 312.0) * 1.0
+				var tw := {"pos": Vector3(px, 0, z), "size": Vector3(w, h, d), "rise_at": rise, "pulse_at": -9.0, "f": f}
+				lists[f].append(tw)
+				towers.append(tw)
+			z -= 36.0
+		x += 36.0
+	for f in 3:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = BoxMesh.new()
+		mm.instance_count = lists[f].size()
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = flavours[f]
+		add_child(mi)
+		_mms.append(mm)
+		for i in lists[f].size():
+			lists[f][i]["mm"] = mm
+			lists[f][i]["i"] = i
+			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), lists[f][i]["pos"]))
+	# talking screens: the front-row towers along the avenue, angled towards the camera
+	for tw in towers:
+		var p: Vector3 = tw["pos"]
+		if absf(p.x) > AVENUE + 16.0 or int(absf(p.z)) % 72 > 36 or p.z < -230.0:
+			continue
+		var side := signf(p.x)
+		var yaw := -side * PI / 2.0 + side * 0.55
+		var at := Vector3(side * (AVENUE - 0.6), 30.0 + float(screens.size() % 3) * 8.0, p.z)
+		var panel := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(17, 7, 0.4)
+		panel.mesh = bm
+		panel.material_override = _mat(Color(0.02, 0.02, 0.03), 0.0)
+		panel.position = at
+		panel.rotation.y = yaw
+		add_child(panel)
+		var l := Label3D.new()
+		l.font = FONT
+		l.font_size = 100
+		l.pixel_size = 0.03
+		l.outline_size = 0
+		l.modulate = GOLD
+		l.text = "SHERU"
+		l.position = at + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.25)
+		l.rotation.y = yaw
+		l.shaded = false
+		l.width = 520
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		add_child(l)
+		panel.visible = false
+		l.visible = false
+		screens.append([l, panel, tw])
+
+
+func _avenue() -> void:
+	# gold lane lines + light streams of traffic down the avenue
+	for z in range(90, -240, -12):
+		var dash := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.4, 0.05, 6)
+		dash.mesh = bm
+		dash.material_override = _mat(GOLD, 2.0)
+		dash.position = Vector3(0, 0.03, z)
+		add_child(dash)
+	_cars = MultiMesh.new()
+	_cars.transform_format = MultiMesh.TRANSFORM_3D
+	_cars.use_colors = true
+	var cm := BoxMesh.new()
+	cm.size = Vector3(1.6, 0.5, 4.5)
+	_cars.mesh = cm
+	_cars.instance_count = 70
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	for i in 70:
+		var lane := (i % 4) - 1.5
+		_car_data.append([lane * 4.5, rng.randf_range(-240.0, 90.0), (1.0 if lane < 0 else -1.0) * rng.randf_range(30.0, 55.0)])
+		_cars.set_instance_color(i, Color(1.0, 0.95, 0.8) if lane < 0 else Color(1.0, 0.15, 0.1))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = _cars
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(3, 3, 3)
+	mi.material_override = m
+	add_child(mi)
+	# searchlights sweeping the sky
+	var bm2 := CylinderMesh.new()
+	bm2.top_radius = 16.0
+	bm2.bottom_radius = 0.8
+	bm2.height = 420.0
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beam_mat.albedo_color = Color(1.0, 0.85, 0.5, 0.08)
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for k in 6:
+		var pivot := Node3D.new()
+		pivot.position = Vector3([-140, -60, 60, 140, -220, 220][k], 0, [-360, -420, -420, -360, -250, -250][k])
+		add_child(pivot)
+		var b := MeshInstance3D.new()
+		b.mesh = bm2
+		b.material_override = beam_mat
+		b.position = Vector3(0, 210, 0)
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pivot.add_child(b)
+		_beams.append(pivot)
+
+
+func _finale_set() -> void:
+	# gold podium, Taaj tower behind, Sheru
+	var pod := MeshInstance3D.new()
+	var cy := CylinderMesh.new()
+	cy.top_radius = 1.5
+	cy.bottom_radius = 1.8
+	cy.height = 0.6
+	pod.mesh = cy
+	pod.material_override = _mat(GOLD, 0.6)
+	pod.position = SHERU_AT - Vector3(0, 0.3, 0)
+	add_child(pod)
+	var taaj := MeshInstance3D.new()
+	var tb := BoxMesh.new()
+	tb.size = Vector3(46, 300, 46)
+	taaj.mesh = tb
+	taaj.material_override = _window_mat(GOLD, 7)
+	taaj.position = Vector3(0, 150, -400)
+	add_child(taaj)
+	var crown := MeshInstance3D.new()
+	var cn := CylinderMesh.new()
+	cn.top_radius = 0.0
+	cn.bottom_radius = 26.0
+	cn.height = 60.0
+	cn.radial_segments = 8
+	crown.mesh = cn
+	crown.material_override = _mat(GOLD, 3.0)
+	crown.position = Vector3(0, 330, -400)
+	add_child(crown)
+	var l := Label3D.new()
+	l.font = FONT
+	l.text = "TAAJ"
+	l.font_size = 400
+	l.pixel_size = 0.12
+	l.modulate = RED
+	l.shaded = false
+	l.position = Vector3(0, 250, -376.5)
+	add_child(l)
+	sheru = Beast.glb("lion")
+	if sheru == null:
+		sheru = Beast.build("lion", Color(0.95, 0.94, 0.9), Color(0.96, 0.96, 0.96), GOLD)
+	sheru.position = SHERU_AT
+	sheru.rotation.y = PI
+	add_child(sheru)
+	if Beast.anim(sheru):
+		Beast.anim(sheru).play("stand")
+	var key := OmniLight3D.new()
+	key.light_color = Color(1.0, 0.85, 0.6)
+	key.light_energy = 3.0
+	key.omni_range = 14.0
+	key.position = SHERU_AT + Vector3(1.5, 3.5, 5.0)
+	add_child(key)
+	var rim := OmniLight3D.new()
+	rim.light_color = RED
+	rim.light_energy = 4.0
+	rim.omni_range = 10.0
+	rim.position = SHERU_AT + Vector3(-2.0, 3.0, -3.0)
+	add_child(rim)
+
+
+func _ui() -> void:
+	var ui := CanvasLayer.new()
+	add_child(ui)
+	flash = ColorRect.new()
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.color = Color(1, 1, 1, 0)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(flash)
+	sub = _label(ui, 96, GOLD, 14)
+	sub.anchor_top = 0.68
+	sub.anchor_bottom = 0.92
+	title = _label(ui, 230, GOLD, 22)
+	title.text = "SHERU"
+	title.anchor_top = 0.0
+	title.anchor_bottom = 0.36
+	tag = _label(ui, 92, RED, 14)
+	tag.text = "KHOON KA TAAJ"
+	tag.anchor_top = 0.3
+	tag.anchor_bottom = 0.46
+	hint = _label(ui, 40, Color(1, 1, 1, 0.8), 8)
+	hint.text = "TAP TO SKIP"
+	hint.anchor_top = 0.92
+	hint.anchor_bottom = 0.99
+	hint.anchor_left = 0.7
+	hint.anchor_right = 0.98
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.visible = true
+	title.visible = false
+	tag.visible = false
+
+
+func _label(ui: CanvasLayer, size: int, col: Color, outline: int) -> Label:
+	var l := Label.new()
+	l.anchor_left = 0.0
+	l.anchor_right = 1.0
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", FONT)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.0))
+	l.add_theme_constant_override("outline_size", outline)
+	l.pivot_offset = Vector2(960, 200)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(l)
+	return l
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
+		_finish()
+
+
+func _finish() -> void:
+	if _done:
+		return
+	_done = true
+	Audio._dialog.stop()
+	Game.goto("menu")
+
+
+func _process(delta: float) -> void:
+	t += delta
+	_voice_track()
+	_animate_towers()
+	_animate_traffic(delta)
+	for k in _beams.size():
+		_beams[k].rotation = Vector3(sin(t * 0.7 + k) * 0.35, 0, cos(t * 0.5 + k * 1.7) * 0.3)
+	_camera(delta)
+	_overlay(delta)
+	if _title_at > 0.0 and t > _title_at + 3.6:
+		_finish()
+
+
+## Starts the next clip when the last one ends; splits it into punches timed by word length.
+func _voice_track() -> void:
+	if _line + 1 < LINES.size() and t >= _next_line_at:
+		_line += 1
+		var len := Audio.voice(LINES[_line][0])
+		if len <= 0.0:
+			len = 2.0
+		var words: Array = LINES[_line][1]
+		var chars := 0
+		for w: String in words:
+			chars += w.length()
+		var at := t
+		for k in words.size():
+			punches.append([at, words[k], _line, k])
+			at += len * float(words[k].length()) / float(chars)
+		_next_line_at = t + len + 0.3
+		if _line == LINES.size() - 1:
+			voice_end = _next_line_at
+	# fire due punches
+	for p in punches:
+		if p.size() == 4 and t >= p[0]:
+			p.append(true)
+			_punch(p[1], p[2], p[3])
+	if _line == LINES.size() - 1 and _title_at < 0.0 and t >= voice_end:
+		_title_at = t
+		title.visible = true
+		tag.visible = true
+		title.scale = Vector2(2.6, 2.6)
+		tag.scale = Vector2(2.6, 2.6)
+		shake = 1.2
+		flash.color = Color(1, 0.85, 0.4, 0.9)
+		sub.text = ""
+		if Beast.anim(sheru):
+			Beast.anim(sheru).play("roar")
+		Audio.sfx("coin", 0.0, 0.1)
+
+
+func _punch(text: String, line_i: int, k: int) -> void:
+	sub.text = text
+	sub.scale = Vector2(1.7, 1.7)
+	shake = 0.55 if line_i < 2 else 0.8
+	flash.color = Color(1.0, 0.25, 0.15, 0.35) if line_i == 2 else Color(1.0, 0.9, 0.6, 0.18)
+	var col := RED if (k + line_i) % 2 == 1 else GOLD
+	for s in screens:
+		s[0].text = text
+		s[0].modulate = col
+	# the city answers: a wave of towers pulses (squash and stretch) on every word
+	var cp := cam.global_position if cam else Vector3.ZERO
+	for tw in towers:
+		if (tw["pos"] as Vector3).distance_to(cp) < 260.0 and (int(tw["pos"].x + tw["pos"].z) / 36 + k) % 2 == 0:
+			tw["pulse_at"] = t + absf(tw["pos"].x) / 400.0
+	if line_i == 2:   # TAARAN! KARAN! MAARAN!: three red slams
+		Audio.sfx("hit_heavy", 0.0, 0.1)
+	if line_i == 3:   # money
+		var fwd := -cam.global_transform.basis.z
+		MoneyStorm.spawn(self, cam.global_position + fwd * 9.0 + Vector3(0, 3.5, 0))
+		MoneyStorm.spawn(self, cam.global_position + fwd * 14.0 + Vector3(randf_range(-4, 4), 5.0, 0))
+		if Beast.anim(sheru):
+			Beast.anim(sheru).play("paisa")
+		if k == 3:
+			MoneyStorm.spawn(self, SHERU_AT + Vector3(0, 3.5, 2.5))
+
+
+func _animate_towers() -> void:
+	for tw in towers:
+		var r: float = clampf((t - float(tw["rise_at"])) / 0.75, 0.0, 1.0)
+		if r <= 0.0:
+			continue
+		var e := 1.0 + 2.70158 * pow(r - 1.0, 3) + 1.70158 * pow(r - 1.0, 2)   # ease-out-back: overshoot then settle
+		var sz: Vector3 = tw["size"]
+		var pt := t - float(tw["pulse_at"])
+		var pulse := 0.0
+		if pt > 0.0 and pt < 1.0:
+			pulse = sin(pt * 18.0) * exp(-pt * 5.0) * 0.12
+		var s := Vector3(sz.x * (1.0 - pulse * 0.5), sz.y * maxf(e, 0.001) * (1.0 + pulse), sz.z * (1.0 - pulse * 0.5))
+		var mm: MultiMesh = tw["mm"]
+		mm.set_instance_transform(tw["i"], Transform3D(Basis.from_scale(s), tw["pos"] + Vector3(0, s.y / 2.0, 0)))
+	for s in screens:
+		var on: bool = t > float(s[2]["rise_at"]) + 0.8
+		s[0].visible = on
+		s[1].visible = on
+
+
+func _animate_traffic(delta: float) -> void:
+	for i in _car_data.size():
+		var c: Array = _car_data[i]
+		c[1] += c[2] * delta
+		if c[1] > 90.0:
+			c[1] = -240.0
+		elif c[1] < -240.0:
+			c[1] = 90.0
+		_cars.set_instance_transform(i, Transform3D(Basis(), Vector3(c[0], 0.4, c[1])))
+
+
+func _camera(delta: float) -> void:
+	var u := clampf(t / maxf(voice_end, 1.0), 0.0, 1.0)
+	u = u * u * (3.0 - 2.0 * u) * 0.35 + u * 0.65   # ease in/out, but keep moving
+	var n := CAM.size() - 1
+	var f := u * n
+	var i := mini(int(f), n - 1)
+	var s := f - i
+	var p0: Array = CAM[maxi(i - 1, 0)]
+	var p1: Array = CAM[i]
+	var p2: Array = CAM[i + 1]
+	var p3: Array = CAM[mini(i + 2, n)]
+	var pos: Vector3 = (p1[0] as Vector3).cubic_interpolate(p2[0], p0[0], p3[0], s)
+	var look: Vector3 = (p1[1] as Vector3).cubic_interpolate(p2[1], p0[1], p3[1], s)
+	if _title_at > 0.0:   # slow push in on Sheru under the title
+		pos = CAM[n][0] + Vector3(0, 0, -minf(t - _title_at, 3.5) * 0.25)
+		look = CAM[n][1]
+	shake = maxf(shake - delta * 2.2, 0.0)
+	var j := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * shake * 0.9
+	cam.global_position = pos + j
+	cam.look_at(look + j * 0.5)
+
+
+func _overlay(delta: float) -> void:
+	sub.scale = sub.scale.lerp(Vector2.ONE, minf(delta * 14.0, 1.0))
+	flash.color.a = maxf(flash.color.a - delta * 2.5, 0.0)
+	if _title_at > 0.0:
+		var k := minf(delta * 10.0, 1.0)
+		title.scale = title.scale.lerp(Vector2.ONE, k)
+		var tt := t - _title_at
+		if tt > 0.35:
+			tag.scale = tag.scale.lerp(Vector2.ONE, k)
+		else:
+			tag.modulate.a = 0.0
+		tag.modulate.a = 1.0 if tt > 0.35 else 0.0
+		hint.text = "TAP TO START"

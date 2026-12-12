@@ -4,6 +4,8 @@ extends Node
 const SAVE_PATH := "user://save.cfg"
 const SCREENS := {
 	"menu": "res://scripts/menu.gd",
+	"intro": "res://scripts/intro.gd",
+	"trailer": "res://scripts/trailer.gd",
 	"cutscene": "res://scripts/cutscene.gd",
 	"interlude": "res://scripts/interlude.gd",
 	"versus": "res://scripts/versus.gd",
@@ -28,6 +30,9 @@ var stage := 0
 var coins := 0
 var up := {"power": 0, "body": 0, "speed": 0, "rage": 0}
 var intro_seen := false
+var trailer_on := false        # free roam plays the story trailer instead of the game (scripts/trailer.gd)
+var trailer_next := "menu"      # where the story trailer goes when it ends (menu, or "cutscene" before Chapter 1)
+var boot_intro_done := false   # app-start city intro: once per launch
 var owned: Array = []   # weapon ids bought
 var weapon := ""        # equipped weapon id ("" = bare paws)
 var garage: Array = []
@@ -38,7 +43,11 @@ var zara := {}
 var paint := {}
 var turfs := {}
 var unlocked_paints: Array = []
+var outfit := "safed"            # stores.gd KAPDA: worn outfit id (saved)
+var outfits_owned: Array = []     # stores.gd KAPDA: bought outfit ids ("safed" is free)
 var cash := -1                    # open-world money (life.gd); -1 = not started yet
+var items := {}                   # street.gd BAG: item id -> count
+var arsenal := {}                 # guns.gd: {owned: [gun ids], gun: equipped id, ammo: {id: rounds}}
 var business: Array = []          # owned business ids (life.gd)
 var last_seen := 0                # unix time: offline business income   # premium paint indices unlocked by rewarded ads
 var settings := {"sound": true, "gfx": "AUTO"}   # pause menu: sound on/off, graphics AUTO / LOW / HIGH   # turf.gd: gang index (as string) -> true when Sheru owns that adda   # car kind -> Car.PAINTS index (Dubey Cars paint shop)   # zara.gd: met, dil (0..100), dates, last   # cloud/built-in story pack id -> next mission   # Dubey Cars purchases (car kinds)
@@ -122,11 +131,45 @@ func _goto(screen: String) -> void:
 	var cur := get_tree().current_scene
 	if cur:
 		cur.queue_free()
+	var cover: CanvasLayer = null
+	if screen == "freeroam":   # the open world builds for seconds on a phone: show it is loading, not frozen
+		cover = _loading_cover()
+		await RenderingServer.frame_post_draw
 	var n := Node3D.new()
 	n.name = screen.capitalize()
 	n.set_script(load(SCREENS[screen]))
 	get_tree().root.add_child(n)
 	get_tree().current_scene = n
+	if cover:
+		await RenderingServer.frame_post_draw   # the first world frame (shader warm-up) stays hidden too
+		cover.queue_free()
+
+
+func _loading_cover() -> CanvasLayer:
+	var cl := CanvasLayer.new()
+	cl.layer = 128
+	var bg := ColorRect.new()
+	bg.color = Color(0.08, 0.016, 0.024)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cl.add_child(bg)
+	var img := TextureRect.new()
+	img.texture = load("res://splash.png")
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cl.add_child(img)
+	var l := Label.new()
+	l.text = "LOADING..."
+	l.add_theme_font_size_override("font_size", 44)
+	l.add_theme_constant_override("outline_size", 10)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	l.offset_bottom = -50
+	cl.add_child(l)
+	get_tree().root.add_child(cl)
+	return cl
 
 
 func level() -> int:
@@ -193,9 +236,14 @@ func save_game() -> void:
 	cf.set_value("p", "settings", settings)
 	cf.set_value("p", "unlocked_paints", unlocked_paints)
 	cf.set_value("p", "cash", cash)
+	cf.set_value("p", "items", items)
 	cf.set_value("p", "business", business)
+	cf.set_value("p", "arsenal", arsenal)
 	cf.set_value("p", "last_seen", last_seen)
-	cf.save(SAVE_PATH)
+	cf.set_value("p", "outfit", outfit)
+	cf.set_value("p", "outfits_owned", outfits_owned)
+	# test runs (any command-line/debug arg: --auto, --demo=, --rich, --screen=…) read the real save but never write it
+	cf.save(SAVE_PATH if args()[0] == "--none" else "user://save_test.cfg")
 
 
 func load_game() -> void:
@@ -221,8 +269,12 @@ func load_game() -> void:
 	settings.merge(cf.get_value("p", "settings", {}), true)
 	unlocked_paints = cf.get_value("p", "unlocked_paints", [])
 	cash = cf.get_value("p", "cash", -1)
+	items = cf.get_value("p", "items", {})
 	business = cf.get_value("p", "business", [])
+	arsenal = cf.get_value("p", "arsenal", {})
 	last_seen = cf.get_value("p", "last_seen", 0)
+	outfit = cf.get_value("p", "outfit", "safed")
+	outfits_owned = cf.get_value("p", "outfits_owned", [])
 	apply_settings.call_deferred()
 
 
@@ -236,3 +288,19 @@ func reset() -> void:
 	weapon = ""
 	roam_done = []
 	save_game()
+
+
+## Debug (desktop): F12 saves what the player sees + where they are, for remote bug reports.
+func _input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F12) or OS.has_feature("mobile"):
+		return
+	var path := "user://shot_%d.png" % Time.get_ticks_msec()
+	get_viewport().get_texture().get_image().save_png(path)
+	var where := ""
+	var s := get_tree().current_scene
+	if s and "player" in s and s.player:
+		var p: Vector3 = s.player.global_position
+		where = " at (%.0f, %.0f, %.0f)" % [p.x, p.y, p.z]
+		if s.has_method("_area_at"):
+			where += " " + str(s._area_at(p))
+	print("[shot] %s%s" % [ProjectSettings.globalize_path(path), where])

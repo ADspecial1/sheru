@@ -2,7 +2,7 @@ extends SceneTree
 ## All fighter GLBs side by side in idle (toon shader, warehouse arena), for comparing characters.
 ## godot --path . -s tools/lineup.gd --write-movie OUT/lineup.png --fixed-fps 2 --quit-after 3 [-- <kind>]  (kind: head close-up)
 
-const KINDS := ["rana", "sheru", "vikrant", "karan", "hyena", "jackal", "rhino", "leopard"]
+const KINDS := ["rana", "sheru", "vikrant", "karan", "hyena", "jackal", "rhino", "leopard", "bhalu", "naag"]
 
 
 func _initialize() -> void:
@@ -13,7 +13,7 @@ func _initialize() -> void:
 		var f: Node3D = load("res://assets/characters/%s/%s.glb" % [KINDS[i], KINDS[i]]).instantiate()
 		root.add_child(f)
 		f.position.x = (i - (KINDS.size() - 1) / 2.0) * 1.15
-		if KINDS[i] == "rhino":
+		if KINDS[i] in ["rhino", "bhalu"]:
 			f.scale = Vector3.ONE * 1.12
 		Toon.set_fx(Toon.apply(f, 2.0, Color(1.0, 0.8, 0.5)), "back_glow", 0.1)
 		var ap: AnimationPlayer = f.find_children("*", "AnimationPlayer", true, false)[0]

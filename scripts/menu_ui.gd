@@ -96,7 +96,7 @@ func _draw() -> void:
 		sub = "Start the story"
 	K.rect_button(self, b["freeroam"], "OPEN WORLD", true, _down == "freeroam", "The Singh family life  •  never ends", K.IC_PLAY)
 	K.rect_button(self, b["story"], "FIGHT MODE", false, _down == "story", sub, K.IC_FIST)
-	K.rect_button(self, b["intro"], "WATCH INTRO", false, _down == "intro", "", K.IC_REPLAY)
+	K.rect_button(self, b["intro"], "WATCH STORY", false, _down == "intro", "", K.IC_REPLAY)
 	K.rect_button(self, b["reset"], "SURE?" if _reset_armed > 0.0 else "NEW GAME", false, _down == "reset", "", K.IC_REPLAY)
 
 	# Wallet + level

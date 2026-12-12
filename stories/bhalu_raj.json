@@ -1,0 +1,296 @@
+{
+  "title": "Bhalu Raj",
+  "missions": [
+    {
+      "title": "Sone Ka Bhalu",
+      "hint": "Bhalu Baba statue, Bhalu Gaon",
+      "reward": 3000000,
+      "steps": [
+        {
+          "do": "wait",
+          "secs": 0.1
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "A gold invitation from Bhalu Sardar... written on a gold plate. Show-off.",
+          "voice": "sp_bhalu_raj_0_1"
+        },
+        {
+          "do": "npc",
+          "kind": "bhalu",
+          "name": "BHALU SARDAR",
+          "place": "BHALU BABA"
+        },
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "place": "BHALU BABA",
+          "text": "Meet Bhalu Sardar at his gold statue"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "Open your phone, lion. Look at the rich list. Who is number one? Me. Twenty-five thousand crore.",
+          "voice": "sp_bhalu_raj_0_5"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "Naagraj is gone, so the whole jungle is mine now. I am buying your Taaj Tower. Name your price.",
+          "voice": "sp_bhalu_raj_0_6"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Singh Niwas and the Taaj are not for sale, Bhalu. Not for all the honey in the world.",
+          "voice": "sp_bhalu_raj_0_7"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "Then I will buy every truck, every goonda, every road... and hunt you till the hospital knows you by name!",
+          "voice": "sp_bhalu_raj_0_8"
+        },
+        {
+          "do": "rival",
+          "who": "bhalu",
+          "on": true
+        },
+        {
+          "do": "hunt",
+          "who": "bhalu",
+          "count": 5,
+          "cars": 2,
+          "boss_name": "BHALU KA SHER KHAN",
+          "boss_hp": 6,
+          "text": "Bhalu Sena is after you. Fight back!"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Twenty-five thousand crore and he still sends others to fight. Fine. Let's play.",
+          "voice": "sp_bhalu_raj_0_11"
+        }
+      ]
+    },
+    {
+      "title": "Taaj Pe Hamla",
+      "hint": "Taaj Tower, downtown",
+      "reward": 5000000,
+      "steps": [
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Bhalu Sena has taken over Taaj Tower! In my city?!",
+          "voice": "sp_bhalu_raj_1_0"
+        },
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "place": "taaj",
+          "text": "Take back Taaj Tower"
+        },
+        {
+          "do": "brawl",
+          "place": "taaj",
+          "count": 6,
+          "kind": "bhalu",
+          "boss": "bhalu",
+          "boss_name": "BHALU KA DAHINA HAATH",
+          "boss_hp": 7
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "(on the phone) Haha! That was my small change, lion. I spend more on honey every week.",
+          "voice": "sp_bhalu_raj_1_4"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Keep counting your money, Bhalu. I'm counting your men.",
+          "voice": "sp_bhalu_raj_1_5"
+        }
+      ]
+    },
+    {
+      "title": "Lakdi Ka Jaal",
+      "hint": "The docks at night",
+      "reward": 6000000,
+      "steps": [
+        {
+          "do": "night"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Bhalu's timber trucks are landing at the docks... and there's no timber inside them.",
+          "voice": "sp_bhalu_raj_2_1"
+        },
+        {
+          "do": "goto",
+          "place": "docks",
+          "text": "Find Bhalu's trucks at the docks"
+        },
+        {
+          "do": "brawl",
+          "place": "docks",
+          "count": 7,
+          "kind": "bhalu",
+          "boss": "rhino",
+          "boss_name": "LAKDI KA RAJA",
+          "boss_hp": 7
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "The trucks were a trap... and the convoy is coming!",
+          "voice": "sp_bhalu_raj_2_4"
+        },
+        {
+          "do": "hunt",
+          "who": "bhalu",
+          "count": 4,
+          "cars": 3,
+          "boss_name": "CONVOY KA SARDAR",
+          "boss_hp": 6,
+          "text": "Bhalu's convoy is ramming you. Take them out!"
+        },
+        {
+          "do": "day"
+        }
+      ]
+    },
+    {
+      "title": "Hospital Mein Hungama",
+      "hint": "Sher City Hospital, east road",
+      "reward": 8000000,
+      "steps": [
+        {
+          "do": "say",
+          "who": "DOCTOR SAHIBA",
+          "text": "(calling) Sheru ji! Bhalu's men are outside the hospital. They want to know who you visit here!",
+          "voice": "sp_bhalu_raj_3_0"
+        },
+        {
+          "do": "npc",
+          "kind": "zara",
+          "name": "DOCTOR SAHIBA",
+          "place": "hospital"
+        },
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "place": "hospital",
+          "text": "Protect Sher City Hospital"
+        },
+        {
+          "do": "hunt",
+          "who": "bhalu",
+          "count": 6,
+          "cars": 2,
+          "boss_name": "BHALU KA SHER KHAN",
+          "boss_hp": 8,
+          "text": "Nobody fights inside a hospital. Drive them out!"
+        },
+        {
+          "do": "say",
+          "who": "DOCTOR SAHIBA",
+          "text": "You saved every patient here. Be careful, Sheru ji... we have only one lion.",
+          "voice": "sp_bhalu_raj_3_5"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Bhalu crossed every line today. Tomorrow, I go to his forest.",
+          "voice": "sp_bhalu_raj_3_6"
+        }
+      ]
+    },
+    {
+      "title": "Bhalu Raj Ka Ant",
+      "hint": "Bhalu Baba statue at sunset",
+      "reward": 20000000,
+      "steps": [
+        {
+          "do": "sunset"
+        },
+        {
+          "do": "drive",
+          "text": "Get a car"
+        },
+        {
+          "do": "goto",
+          "place": "BHALU BABA",
+          "text": "End Bhalu Raj at his gold statue"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "GOLD on my claws! An ARMY in my forest! Twenty-five thousand crore! And you think one lion can stop me?!",
+          "voice": "sp_bhalu_raj_4_3"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Money buys an army, Bhalu. It can't buy a heart.",
+          "voice": "sp_bhalu_raj_4_4"
+        },
+        {
+          "do": "brawl",
+          "place": "BHALU BABA",
+          "count": 8,
+          "kind": "bhalu",
+          "boss": "bhalu",
+          "boss_name": "BHALU SARDAR",
+          "boss_hp": 16
+        },
+        {
+          "do": "rival",
+          "who": "bhalu",
+          "on": false
+        },
+        {
+          "do": "fireworks",
+          "place": "BHALU BABA"
+        },
+        {
+          "do": "wait",
+          "secs": 0.1
+        },
+        {
+          "do": "npc",
+          "kind": "bhalu",
+          "name": "BHALU SARDAR",
+          "place": "BHALU BABA"
+        },
+        {
+          "do": "say",
+          "who": "BHALU SARDAR",
+          "text": "All my money... and it could not buy one single win against you.",
+          "voice": "sp_bhalu_raj_4_10"
+        },
+        {
+          "do": "say",
+          "who": "SHERU",
+          "text": "Respect is not bought, Bhalu. It is earned. The jungle has one king.",
+          "voice": "sp_bhalu_raj_4_11"
+        },
+        {
+          "do": "money",
+          "amount": 10000000
+        }
+      ]
+    }
+  ]
+}
