@@ -108,6 +108,7 @@ func _walker(i: int) -> Dictionary:
 	var kid := i % 5 == 4 and i < POOL - CHOWK_N
 	var m := Beast.glb(["jackal", "leopard"][i % 2] if kid else WALKER_KINDS[i % WALKER_KINDS.size()])
 	add_child(m)
+	m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # moved every frame in _process: no tick stepping
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		for si in mi.get_surface_override_material_count():
 			var sm := mi.get_active_material(si) as ShaderMaterial   # Toon.apply made one per walker
@@ -216,8 +217,14 @@ func _place(w: Dictionary, p: Vector3) -> void:
 	var lead: Dictionary = walkers[w["lead"]]
 	if lead != w and lead.has("a") and lead["node"].visible:   # follow the group leader
 		var side: Vector3 = (lead["b"] - lead["a"]).normalized().cross(Vector3.UP)
-		w["a"] = lead["a"] + side * w["off"]
-		w["b"] = lead["b"] + side * w["off"]
+		w["a"] = lead["a"]   # both sides blocked by a building: in line behind the leader (the time lag spaces them)
+		w["b"] = lead["b"]
+		for sgn in [1.0, -1.0]:   # beside the leader, on whichever side has no wall
+			var o: Vector3 = side * w["off"] * sgn
+			if not _blocked(lead["a"] + o, lead["b"] + o):
+				w["a"] = lead["a"] + o
+				w["b"] = lead["b"] + o
+				break
 		w["len"] = lead["len"]
 		w["t"] = lead["t"] - w["off"] * 0.4
 		w["talk"] = lead["talk"]
@@ -244,6 +251,8 @@ func _place(w: Dictionary, p: Vector3) -> void:
 		if w["talk"]:   # shop front: against the facades
 			a += (Vector3(0, 0, signf(side)) if along_x else Vector3(signf(side), 0, 0)) * 2.0
 			b = a
+		if _blocked(a, b):   # a shop/stall/building on the spot or the path: pick another (they stood/walked inside walls)
+			continue
 		w["a"] = a
 		w["b"] = b
 		w["len"] = maxf(a.distance_to(b), 1.0)
@@ -300,9 +309,34 @@ func _walk(w: Dictionary, p: Vector3, delta: float, in_city: bool) -> void:
 	n.position = at
 
 
+var _pq: PhysicsPointQueryParameters3D
+
+
+## True when any point every 2 m from a to b (ends included) is inside static geometry. Once per placement.
+func _blocked(a: Vector3, b: Vector3) -> bool:
+	var steps := maxi(1, ceili(a.distance_to(b) / 2.0))
+	for i in steps + 1:
+		if _solid(a.lerp(b, float(i) / steps)):
+			return true
+	return false
+
+
+## True when a point at chest height is inside static world geometry (buildings, stalls, walls).
+func _solid(at: Vector3) -> bool:
+	if _pq == null:
+		_pq = PhysicsPointQueryParameters3D.new()
+		_pq.collision_mask = 1
+	_pq.position = Vector3(at.x, at.y + 1.0, at.z)
+	for h in get_world_3d().direct_space_state.intersect_point(_pq, 4):
+		if h["collider"] is StaticBody3D:
+			return true
+	return false
+
+
 func _play(ap: AnimationPlayer, nm: String) -> void:
 	if ap and ap.has_animation(nm):
 		ap.play(nm, 0.2)
+		ap.speed_scale = WALK_SPEED / 1.6 if nm == "walk" else 1.0   # the walk clip covers 1.6 m/s: feet match the 1.3 m/s stroll
 
 
 # ---------------------------------------------------------------- cows + autos

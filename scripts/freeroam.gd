@@ -2798,6 +2798,7 @@ func _build_guards() -> void:
 		if g == null:
 			return
 		add_child(g)
+		g.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # moved every frame in _update_guards
 		g.position = player.global_position + Vector3(GUARD_SLOTS[i].x, 0, GUARD_SLOTS[i].y)
 		g.position.y = 0.0
 		var ap := Beast.anim(g)
@@ -2837,24 +2838,49 @@ func _update_guards(delta: float) -> void:
 		var ap: AnimationPlayer = guards[i]["anim"]
 		var slot: Vector2 = GUARD_SLOTS[i]
 		var target: Vector3 = player.global_position + right * slot.x - _guard_fwd * slot.y
+		target = _guard_clear(player.global_position, target)   # never a slot inside a wall (guards walked through buildings)
 		target.y = 0.0
 		var d := target - g.global_position
 		d.y = 0.0
 		var dist := d.length()
 		var face := _guard_fwd
+		if dist > 20.0 or (dist > 1.0 and _guard_clear(g.global_position, target) != target):   # far behind, or a wall in the way: step in at the slot
+			g.global_position = Vector3(target.x, terrain.lift(target.x, target.z), target.z)
+			d = Vector3.ZERO
+			dist = 0.0
 		if dist > 0.35:
 			var spd := minf(dist * 2.8, 9.0)
 			g.global_position += d.normalized() * minf(spd * delta, dist)
 			g.global_position.y = terrain.lift(g.global_position.x, g.global_position.z)   # W2 hills
 			face = d.normalized()
-			var clip := "run" if spd > 4.5 else "walk"
+			# same clips/rates as Sheru (player.gd): walk up to 2.6x, run above 5 m/s; 1 m/s of hysteresis so it can't flicker.
+			# Was walk capped at 1.6x while keeping up at 4.5 m/s: feet covered 2.6 m/s = skating / "moonwalk".
+			var clip := "run" if spd > (4.0 if ap.current_animation == "run" else 5.0) else "walk"
 			if ap.current_animation != clip:
 				ap.play(clip, 0.2)
-			ap.speed_scale = clampf(spd / (6.5 if clip == "run" else 1.6), 0.7, 1.6)
+			ap.speed_scale = clampf(spd / (6.5 if clip == "run" else 1.6), 0.7, 2.6)
 		elif ap.current_animation != "stand":
 			ap.play("stand", 0.3)
 			ap.speed_scale = 1.0
 		g.rotation.y = lerp_angle(g.rotation.y, atan2(-face.x, -face.z), minf(1.0, delta * 8.0))
+
+
+var _guard_ray: PhysicsRayQueryParameters3D
+
+
+## `target` pulled back to this side of any static wall between `from` and it (chest height); unchanged when clear.
+func _guard_clear(from: Vector3, target: Vector3) -> Vector3:
+	if _guard_ray == null:
+		_guard_ray = PhysicsRayQueryParameters3D.new()
+		_guard_ray.collision_mask = 1
+	var up := Vector3(0, 1.0, 0)
+	_guard_ray.from = from + up
+	_guard_ray.to = Vector3(target.x, from.y, target.z) + up
+	_guard_ray.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(_guard_ray)
+	if hit and hit["collider"] is StaticBody3D:
+		return hit["position"] - up + (hit["normal"] as Vector3) * 0.5
+	return target
 
 
 const UDAO_LINES := [["sheru_udao1", "Paisa hi paisa! Loot lo!"], ["sheru_udao2", "Sheru bhai ki taraf se, sabke liye!"],

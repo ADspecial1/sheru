@@ -74,6 +74,8 @@ elif KIND == "jackal":  # narrow long snout, tall pointed ears, red-tan, maroon 
     flat("M_Pocket", (0.8, 0.8, 0.78), 0.5)
     ramp("M_FurChest", (0.7, 0.68, 0.64), (0.8, 0.78, 0.74))
 elif KIND == "rhino":  # grey hide, broad snout + horn, tiny ears, navy bouncer suit
+    for n in [o.name for o in D.objects if o.name.startswith("Tail_")]:   # the tiger's tail hung over the suit (tools/fix_rhino_tail.py)
+        D.objects.remove(D.objects[n])
     for v in bm.verts: v.co.x *= 1.12
     snout(0.25, 1.3, -0.12)
     ears(lambda d: d * 0.6)

@@ -1,6 +1,9 @@
 extends Node
 ## Camera jitter + frame-time probe. `godot --audio-driver Dummy --disable-vsync --max-fps 90 --path . -- --screen=freeroam --demo=jitter[=car]`
-## Env: JIT_SECS (sample time, 4), JIT_SHOT=<png> (last frame), JIT_NOHEAD (car: no heading swing).
+## Env: JIT_SECS (sample time, 4), JIT_SHOT=<png> (last frame), JIT_NOHEAD (car: no heading swing),
+##   JIT_AT="x,z" (start spot), JIT_MOVE="x,y" (held joystick), JIT_SPRINT (RUN on: walk/run clip flips),
+##   JIT_FACING (moonwalk check), JIT_WALLS (NPCs inside walls), JIT_GUARD_SHOT=<png with %d> (guard close-ups),
+##   JIT_TEXFIX=<png>|nomip (swap the guards' albedo for a test).
 ## (needs a real window: headless never builds freeroam). Sheru runs (or drives) straight for 4 s;
 ## right before each draw it projects his rendered position through the rendered camera.
 ## A smooth follow keeps him still on screen: JITTER = mean frame-to-frame change of his screen motion (px on a 1000 px screen; smooth ≈ 0).
@@ -52,6 +55,8 @@ func _run() -> void:
 		fr.controls.sprint_on = true
 	if OS.has_environment("JIT_FACING"):
 		await _facing_check()
+	if OS.has_environment("JIT_WALLS"):
+		await _wall_check()
 	RenderingServer.frame_pre_draw.connect(_sample)
 	await get_tree().create_timer(1.5).timeout   # reach steady speed, camera settles
 	_px.clear()
@@ -60,6 +65,35 @@ func _run() -> void:
 	_on = true
 	await get_tree().create_timer(float(OS.get_environment("JIT_SECS")) if OS.has_environment("JIT_SECS") else 4.0).timeout
 	_on = false
+	if OS.has_environment("JIT_TEXFIX"):   # guard albedo from the raw PNG: "mip" (lossless + mipmaps) or "nomip"
+		var fx := OS.get_environment("JIT_TEXFIX")
+		var img := Image.load_from_file(fx if fx.ends_with(".png") else ProjectSettings.globalize_path("res://assets/characters/rhino/rhino_rhino_albedo.png"))
+		if fx != "nomip":
+			img.generate_mipmaps()
+		var tex := ImageTexture.create_from_image(img)
+		var swapped := 0
+		for gd in fr.guards:
+			for mi in (gd["node"] as Node3D).find_children("*", "MeshInstance3D", true, false):
+				for si in mi.get_surface_override_material_count():
+					var sm = mi.get_surface_override_material(si)
+					if sm is ShaderMaterial and sm.get_shader_parameter("albedo_tex"):
+						sm.set_shader_parameter("albedo_tex", tex)
+						swapped += 1
+		print("[jitter] texfix swapped %d guard materials, image %s" % [swapped, img.get_size()])
+	if OS.has_environment("JIT_GUARD_SHOT"):   # close-ups of bodyguard 0 while it walks: front, side, back
+		var g: Node3D = fr.guards[0]["node"]
+		var c := Camera3D.new()
+		c.fov = 40
+		add_child(c)
+		c.current = true
+		for k in 3:
+			var ang := g.rotation.y + k * PI / 2
+			var at := g.global_position + Vector3(-sin(ang), 0, -cos(ang)) * float(OS.get_environment("JIT_GDIST") if OS.has_environment("JIT_GDIST") else "6") + Vector3(0, 1.6, 0)
+			for f in 6:
+				c.global_position = at
+				c.look_at(g.global_position + Vector3(0, 1.1, 0))
+				await get_tree().process_frame
+			get_viewport().get_texture().get_image().save_png(OS.get_environment("JIT_GUARD_SHOT") % k)
 	if OS.has_environment("JIT_SHOT"):
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("JIT_SHOT"))
 	print("[jitter] moved %.1f m, target %s, cam current %s" % [fr.rig.target.global_position.distance_to(p0), fr.rig.target.name, fr.rig.cam.current])
@@ -147,3 +181,36 @@ func _facing_check() -> void:
 			back += 1
 			print("[jitter]   backward: %s guard=%s moved %s yaw %.2f" % [n.name, fr.guards.any(func(g): return g["node"] == n), mv.snapped(Vector3.ONE * 0.01), n.rotation.y])
 	print("[jitter] FACING moving NPCs: %d forward, %d BACKWARD (moonwalk)" % [fwd, back])
+
+
+## Through-walls check: sample 120 frames, count NPC bodies whose chest point is inside static world geometry.
+func _wall_check() -> void:
+	var tr = fr.find_child("Traffic", false, false)
+	var q := PhysicsPointQueryParameters3D.new()
+	q.collision_mask = 1
+	q.collide_with_areas = false
+	var inside := {"walker": 0, "guard": 0}
+	var total := {"walker": 0, "guard": 0}
+	var ex := []
+	for f in 120:
+		await get_tree().physics_frame
+		var space: PhysicsDirectSpaceState3D = fr.get_world_3d().direct_space_state
+		var list := []
+		for w in tr.walkers:
+			list.append(["walker", w["node"]])
+		for g in fr.guards:
+			list.append(["guard", g["node"]])
+		for e in list:
+			var n: Node3D = e[1]
+			if not n.is_visible_in_tree():
+				continue
+			total[e[0]] += 1
+			q.position = n.global_position + Vector3(0, 1.0, 0)
+			var hit: Array = space.intersect_point(q, 4).filter(func(h): return h["collider"] is StaticBody3D)
+			if hit.size() > 0:
+				inside[e[0]] += 1
+				if ex.size() < 6 and not ex.any(func(x): return x.ends_with(str(n.global_position.snapped(Vector3.ONE * 0.1)))):
+					var c: Node = hit[0]["collider"]
+					ex.append("%s in %s (%s, body at %s, talk=%s) at %s" % [e[0], c.name, c.get_children().map(func(k): return str(k.name)).slice(0, 5), c.global_position.snapped(Vector3.ONE * 0.1),
+						tr.walkers.filter(func(w): return w["node"] == n).map(func(w): return w["talk"]), n.global_position.snapped(Vector3.ONE * 0.1)])
+	print("[jitter] WALLS walker %d/%d samples inside, guard %d/%d  e.g. %s" % [inside["walker"], total["walker"], inside["guard"], total["guard"], ex])
