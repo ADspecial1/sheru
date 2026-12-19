@@ -21,13 +21,16 @@ static func glb(kind: String, base := "") -> Node3D:
 	if gk == "" or not ResourceLoader.exists(path):
 		return null
 	var model := Node3D.new()
+	model.add_to_group("chars")   # camera_rig fades characters the camera is inside
 	var m: Node3D = load(path).instantiate()
 	m.scale = Vector3.ONE * GLB_SCALE * KIND_SCALE.get(gk, 1.0)
 	m.rotation.y = PI   # GLB faces +Z
 	model.add_child(m)
-	var mats := Toon.apply(m)
 	if gk == "sheru":
-		preload("res://scripts/stores.gd").outfit_apply(mats)   # KAPDA outfit (Game.outfit) everywhere Sheru appears
+		preload("res://scripts/stores.gd").wardrobe_attach(m)   # G1c modular 3D garments + hem spring bones
+	Toon.apply(m)
+	if gk == "sheru":
+		preload("res://scripts/stores.gd").wardrobe_style(m)    # fabric/colour uniforms on garment meshes only
 	for gi in m.find_children("*", "GeometryInstance3D", true, false):   # phone budget: 15-30k tris each
 		(gi as GeometryInstance3D).visibility_range_end = vis_range
 	var ap := anim(model)
@@ -236,6 +239,8 @@ static func arm(model: Node3D, id: String) -> void:
 	var w := Node3D.new()   # weapon in metres, cancels the armature/GLB scale
 	att.add_child(w)
 	w.scale = Vector3.ONE / att.global_transform.basis.get_scale()
+	if preload("res://scripts/weapon_models.gd").attach(w, id):   # owner's 3D weapon design; boxes below are the fallback
+		return
 	var gold := StandardMaterial3D.new()
 	gold.albedo_color = Color(1.0, 0.76, 0.3)
 	gold.metallic = 0.45   # full metal reads black without an env map

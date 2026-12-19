@@ -60,6 +60,7 @@ func _build_model() -> void:
 	add_child(_model)
 	_rotor = _model.find_child("Rotor", true, false)
 	_tail = _model.find_child("Fan", true, false)
+	preload("res://scripts/plane.gd").polish(_model)   # white lacquer, gold, black glass, nav lights
 	for sx in [-1.0, 1.0]:   # name on both sides of the boom
 		var l := Label3D.new()
 		l.text = "SHERU ONE"

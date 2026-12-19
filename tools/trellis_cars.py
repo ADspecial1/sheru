@@ -6,7 +6,7 @@ import os, sys, shutil, glob
 from gradio_client import Client, handle_file
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "art/cars_trellis")
+OUT = os.environ.get("TRELLIS_OUT") or os.path.join(ROOT, "art/cars_trellis")   # weapons: TRELLIS_OUT=art/weapons_trellis
 SEED = {"racer": 7}   # kind -> seed when seed 0 gave a broken mesh (racer: ghost side panels)
 src = sys.argv[1]
 kinds = sys.argv[2:] or sorted(os.path.splitext(f)[0] for f in os.listdir(src) if f.endswith(".png"))

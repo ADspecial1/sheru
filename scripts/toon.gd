@@ -16,7 +16,10 @@ static func apply(root: Node, outline_px := 0.0, rim := Color(1.0, 0.85, 0.55)) 
 		outline.shader = OUTLINE
 		outline.set_shader_parameter("width_px", outline_px)
 	var made: Array = []
-	for mi in root.find_children("*", "MeshInstance3D", true, false):
+	var meshes := root.find_children("*", "MeshInstance3D", true, false)
+	if root is MeshInstance3D:   # find_children skips the root itself (live garment swaps pass the mesh)
+		meshes.append(root)
+	for mi in meshes:
 		var mesh: Mesh = mi.mesh
 		if mesh == null:
 			continue

@@ -81,6 +81,8 @@ var _gear_nose: Node3D
 var _gear_main: Node3D
 var _crash_cd := 0.0
 var _hint_t := 0.0
+var _hint_kind := ""
+var _hint_val := 0
 var _beep_t := 0.0
 var _agl_t := 0.0
 var _scrape_t := 0.0
@@ -108,6 +110,16 @@ func _ready() -> void:
 	add_child(_model)
 	_gear_nose = _model.find_child("GearNose", true, false)
 	_gear_main = _model.find_child("GearMain", true, false)
+	polish(_model)
+	for sx in [-1.0, 1.0]:   # "SHER-1" on the nose, under the cockpit windows
+		var nl := Label3D.new()
+		nl.text = "SHER-1"
+		nl.font_size = 70
+		nl.outline_size = 0
+		nl.modulate = Color(1.0, 0.78, 0.28)
+		nl.position = Vector3(sx * 1.2, 1.75, -5.6)
+		nl.rotation.y = sx * PI / 2
+		_model.add_child(nl)
 	for sx in [-1.0, 1.0]:   # name on both sides, behind the wing
 		var l := Label3D.new()
 		l.text = "SHER-1"
@@ -127,6 +139,43 @@ func _ready() -> void:
 	add_child(_wind)
 
 
+## Sheru's livery finish for the air GLBs (jet + heli): pearl-white lacquer with clearcoat, real gold, near-black
+## tinted glass, glowing nav lights. Matches materials by the names tools/make_jet.py gives them.
+static func polish(model: Node3D) -> void:
+	var looks := {}
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.97, 0.96, 0.93)
+	paint.roughness = 0.12
+	paint.metallic = 0.05
+	paint.clearcoat_enabled = true
+	paint.clearcoat = 1.0
+	paint.clearcoat_roughness = 0.04
+	looks["jet_paint"] = paint
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.78, 0.32)
+	gold.metallic = 1.0
+	gold.roughness = 0.22
+	looks["jet_gold"] = gold
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.02, 0.025, 0.035)
+	glass.metallic = 0.9
+	glass.roughness = 0.04
+	looks["jet_glass"] = glass
+	for n in [["jet_nav_red", Color(1, 0.1, 0.06)], ["jet_nav_green", Color(0.1, 1, 0.3)], ["jet_strobe", Color(1, 1, 1)]]:
+		var g := StandardMaterial3D.new()
+		g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		g.albedo_color = n[1]
+		g.emission_enabled = true
+		g.emission = n[1]
+		g.emission_energy_multiplier = 4.0
+		looks[n[0]] = g
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i)
+			if m and looks.has(m.resource_name):
+				mi.set_surface_override_material(i, looks[m.resource_name])
+
+
 func can_paint() -> bool:
 	return false
 
@@ -144,6 +193,8 @@ func can_exit() -> bool:
 ## pitch -1..1 (+ nose up), roll -1..1 (+ right), throttle 0..1 lever, brake bool,
 ## gear true down / false up / null auto, flaps 0/1/2 (float 0..1 maps to 0..2) / null auto, airbrake bool.
 func set_controls(c: Dictionary) -> void:
+	if _demo != null and not _demo_feeding:
+		return   # --demo=jet: the autopilot flies; the HUD only shows
 	for k in c:
 		_api[k] = c[k]
 	_api_t = 0.25
@@ -393,7 +444,7 @@ func _feel(delta: float) -> void:
 			_wind.stop()
 		return
 	var cam := get_viewport().get_camera_3d()
-	if cam and _fov0 > 0.0 and _demo == null:
+	if cam and _fov0 > 0.0 and (_demo == null or _demo_seated):
 		cam.fov = lerpf(cam.fov, _fov0 + 14.0 * clampf(absf(speed) / TOP, 0.0, 1.0), minf(1.0, delta * 2.0))
 	var wv := clampf((absf(speed) - 25.0) / 90.0, 0.0, 1.0)
 	if wv > 0.02:
@@ -416,20 +467,33 @@ func _atc(id: String) -> void:
 		Audio.voice(id, false)
 
 
+## Runway hint, sent only when its kind changes or its number moves by 5+ (one notice that updates, no ghosting).
 func _taxi_hint(delta: float, up: bool) -> void:
 	_hint_t -= delta
 	if _hint_t > 0.0 or controls == null:
 		return
-	_hint_t = 1.6
+	_hint_t = 0.5
 	var p := Vector2(global_position.x, global_position.z)
+	var kind_now := ""
+	var val := 0
+	var text := ""
 	if runway.size != Vector2.ZERO and not runway.has_point(p):
 		var near := Vector2(clampf(p.x, runway.position.x, runway.end.x), clampf(p.y, runway.position.y, runway.end.y))
-		controls.notify("TAXI TO THE RUNWAY  •  %d m" % int(p.distance_to(near)), 1.5)
+		val = int(p.distance_to(near))
+		kind_now = "taxi"
+		text = "TAXI TO THE RUNWAY  •  %d m" % val
 	elif _u < ROTATE:
-		if up and _u >= 5.0:
-			controls.notify("ABHI NAHI!  %d / %d KM/H" % [int(_u * 3.6), int(ROTATE * 3.6)], 1.5)
-		else:
-			controls.notify("FULL THROTTLE ↑  •  PULL UP AT %d KM/H  (%d)" % [int(ROTATE * 3.6), int(_u * 3.6)], 1.5)
+		val = int(_u * 3.6)
+		kind_now = "early" if up and _u >= 5.0 else "roll"
+		text = ("ABHI NAHI!  %d / %d KM/H" % [val, int(ROTATE * 3.6)]) if kind_now == "early" else ("FULL THROTTLE ↑  •  PULL UP AT %d KM/H  (%d)" % [int(ROTATE * 3.6), val])
+	if kind_now == "" or (kind_now == _hint_kind and absi(val - _hint_val) < 5):
+		return
+	_hint_kind = kind_now
+	_hint_val = val
+	if controls.get_method_argument_count("notify") >= 4:
+		controls.notify(text, 2.0, 1, "taxi")   # one line that updates in place
+	else:
+		controls.notify(text, 2.0)
 
 
 func _stall_warn(delta: float) -> void:
@@ -620,6 +684,9 @@ var _demo_rolled := 0.0
 
 
 var _demo_phase := 0
+var _demo_feeding := false
+var _demo_seated := false
+var _demo_vhud: Node
 
 
 func _enter_tree() -> void:
@@ -653,6 +720,22 @@ func _demo_start() -> void:
 	thrust = st[5]
 
 
+## Phase 5: 1.5 s stills for review: apron + terminal / hangar / tower, SHER-1 close, PAPI + threshold, SHERU ONE.
+const TOUR := [[Vector3(1505, 16, -872), Vector3(1490, 3, -720)], [Vector3(1662, 3.5, -826), Vector3(1681, 2.6, -797)],
+	[Vector3(1708, 6, -812), Vector3(1679, 3.0, -796)], [Vector3(1090, 30, -940), Vector3(1640, 0, -955)],
+	[Vector3(-26, 22, -14), Vector3(-26, 14.5, -35)]]
+
+
+func _demo_tour() -> void:
+	var i := int(_demo_t / 1.5)
+	if i >= TOUR.size():
+		_demo_end("still tour")
+		return
+	_demo_cam.global_position = TOUR[i][0]
+	_demo_cam.look_at(TOUR[i][1])
+	_demo_cam.fov = 60.0
+
+
 func _demo_end(what: String) -> void:
 	print("[jet] PHASE %d DONE (%s)" % [_demo_phase, what])
 	if _demo_phase > 0:
@@ -666,22 +749,39 @@ func _check(ok: bool, what: String) -> void:
 func _process(delta: float) -> void:
 	if _demo == null:
 		return
-	controls = _demo   # freeroam hands every car the HUD controls after spawning them
-	active = true
 	if _demo_t == 0.0:
 		_demo_start()
+		var fr := get_parent()
+		if _demo_phase == 5:
+			fr = null   # still tour: own camera, Sheru stays on foot
+		if fr and fr.has_method("_enter_car"):   # seat Sheru the normal way: jet HUD, chase rig, banner
+			fr.car = self
+			fr._enter_car()
+			_demo_seated = true
+			for n in fr.find_children("*", "", true, false):
+				if n.get("_lever") != null and n.has_method("pressed"):
+					_demo_vhud = n
+	if not _demo_seated:
+		controls = _demo
+		active = true
 	_demo_t += delta
-	if _demo_cam == null:
+	if _demo_seated:
+		pass
+	elif _demo_cam == null:
 		_demo_cam = Camera3D.new()
 		_demo_cam.far = 4000.0
 		get_tree().current_scene.add_child(_demo_cam)
 		_demo_cam.current = true
-	var back := global_transform.basis.z
-	var want_cam := global_position + back * 36.0 + Vector3.UP * (9.0 if not air else 7.0)
-	_demo_cam.global_position = _demo_cam.global_position.lerp(want_cam, minf(1.0, delta * 3.0)) if _demo_t > 0.5 else want_cam
-	_demo_cam.look_at(global_position + Vector3.UP * 2.0)
-	_demo_cam.rotate_object_local(Vector3.FORWARD, -bank * 0.4)   # camera rolls a little with the bank
-	_demo_cam.fov = 70.0 + 14.0 * clampf(absf(speed) / TOP, 0.0, 1.0)
+	if _demo_phase == 5:
+		_demo_tour()
+		return
+	if _demo_cam:
+		var back := global_transform.basis.z
+		var want_cam := global_position + back * 36.0 + Vector3.UP * (9.0 if not air else 7.0)
+		_demo_cam.global_position = _demo_cam.global_position.lerp(want_cam, minf(1.0, delta * 3.0)) if _demo_t > 0.5 else want_cam
+		_demo_cam.look_at(global_position + Vector3.UP * 2.0)
+		_demo_cam.rotate_object_local(Vector3.FORWARD, -bank * 0.4)   # camera rolls a little with the bank
+		_demo_cam.fov = 70.0 + 14.0 * clampf(absf(speed) / TOP, 0.0, 1.0)
 	var fwd := -global_transform.basis.z
 	var rz := runway.get_center().y
 	var c := {"pitch": 0.0, "roll": 0.0, "brake": false}
@@ -783,7 +883,11 @@ func _process(delta: float) -> void:
 				_demo_state = "done"
 				_demo_end("crash + reset")
 	c["throttle"] = lever
+	_demo_feeding = true
 	set_controls(c)
+	_demo_feeding = false
+	if _demo_vhud:   # the HUD's drawn throttle lever follows the autopilot
+		_demo_vhud.set("_lever", lever)
 	_demo_log -= delta
 	if _demo_log <= 0.0:
 		_demo_log = 1.0

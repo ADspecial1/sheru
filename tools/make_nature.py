@@ -71,7 +71,7 @@ class Tree:
             f.material_index = self.mi(m)
             f.smooth = True
 
-    def blob(self, c, r, leaves, sub=2, squash=1.0, lump=0.22, seed=0):
+    def blob(self, c, r, leaves, sub=2, squash=1.0, lump=0.22, seed=0, smooth=False):
         """Lumpy leaf blob; faces take dark/mid/light by their normal."""
         res = bmesh.ops.create_icosphere(self.bm, subdivisions=sub, radius=1.0)
         vs = res["verts"]
@@ -83,8 +83,8 @@ class Tree:
         faces = {f for vtx in vs for f in vtx.link_faces}
         for f in faces:
             nz = f.normal.z
-            f.material_index = self.mi(leaves[2] if nz > 0.45 else leaves[0] if nz < -0.25 else leaves[1])
-            f.smooth = False   # faceted canopy = the stylised look
+            f.material_index = self.mi(leaves[1] if smooth else leaves[2] if nz > 0.45 else leaves[0] if nz < -0.25 else leaves[1])
+            f.smooth = smooth   # faceted canopy = the stylised look; smooth = grown-up avenue trees
 
     def cone(self, c, r, h, leaves, segs=8):
         bm = self.bm
@@ -198,9 +198,14 @@ def banyan():
 def ashoka():
     """Tall narrow column (avenue tree)."""
     t = Tree()
-    t.lathe([(0.25, 0), (0.18, 2.0)], BARK)
-    for i, (z, r) in enumerate([(2.2, 1.25), (3.6, 1.35), (5.0, 1.25), (6.4, 1.05), (7.7, 0.8), (8.8, 0.5)]):
-        t.blob((0, 0, z), r, ASHOKA, 1 if r < 0.7 else 2, 1.0, 0.18, seed=61 + i)
+    t.lathe([(0.25, 0), (0.16, 3.0)], BARK)
+    rnd = random.Random(61)   # W-grownup: a column of many small soft leaf clusters (was 6 big faceted balls)
+    for i, (z, r) in enumerate([(2.4, 1.0), (3.5, 1.1), (4.6, 1.1), (5.7, 1.0), (6.8, 0.85), (7.8, 0.65), (8.7, 0.42)]):
+        t.blob((0, 0, z), r, ASHOKA, 2, 1.15, 0.12, seed=61 + i, smooth=True)
+        for k in range(2 if r > 0.6 else 0):   # drooping side tufts
+            a = rnd.uniform(0, 2 * math.pi)
+            d = r * rnd.uniform(0.75, 0.95)
+            t.blob((d * math.cos(a), d * math.sin(a), z - 0.25), r * rnd.uniform(0.5, 0.62), ASHOKA, 2, 1.3, 0.1, seed=161 + i * 3 + k, smooth=True)
     t.export("ashoka")
     far("ashoka", 9.4, 1.4, ASHOKA, 3.2)
 

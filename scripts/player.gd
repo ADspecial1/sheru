@@ -14,6 +14,7 @@ var model: Node3D
 var _phase := 0.0
 var _want_jump := false
 var stamina := 1.0
+var _winded := false
 var health := 1.0
 var run_mult := 1.0   # stores.gd food boost
 var _punch_t := 0.0
@@ -101,7 +102,11 @@ func _physics_process(delta: float) -> void:
 	var dir: Vector3 = rig.right_flat() * inp.x + rig.forward_flat() * -inp.y
 	var mag := inp.length()
 	var want_sprint: bool = (controls and controls.sprint_on) or Input.is_physical_key_pressed(KEY_SHIFT)
-	var sprinting := want_sprint and mag > 0.3 and stamina > 0.02
+	if stamina <= 0.02:   # out of breath: walk until 35 % is back (without this, run/walk flipped every frame = stop-start)
+		_winded = true
+	elif stamina > 0.35:
+		_winded = false
+	var sprinting := want_sprint and mag > 0.3 and not _winded
 	if sprinting:
 		stamina = maxf(0.0, stamina - delta * 0.18)
 	else:

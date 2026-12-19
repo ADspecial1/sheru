@@ -105,3 +105,18 @@
 | tex/rock.jpg | Aerial Rocks 02 (diffuse 1k), Poly Haven, CC0 — https://polyhaven.com/a/aerial_rocks_02 |
 | terrain/height.f32, nature/flora.bin | our own bake: tools/bake_terrain.py |
 | nature/*.glb | our own trees/rocks/garden pieces: tools/make_nature.py |
+
+## Animals (assets/world/animals, sources in art/world_src/animals, built by tools/make_animals.py)
+All by **Quaternius**, licence **CC0 1.0 (public domain)**, checked on each model's poly.pizza page 2026-12-13. Changes by us: recoloured, coat patches, scaled, clips renamed.
+
+| game file | source title | creator | licence | source |
+|---|---|---|---|---|
+| cow.glb | Cow | Quaternius | CC0 1.0 | https://poly.pizza/m/26zM1outCr |
+| buffalo.glb | Bull | Quaternius | CC0 1.0 | https://poly.pizza/m/a8PIIYwF7r |
+| dog.glb | Shiba Inu | Quaternius | CC0 1.0 | https://poly.pizza/m/y4wdQpg767 |
+| goat.glb | Deer (reshaped: goat proportions, horns, beard, ears added) | Quaternius | CC0 1.0 | https://poly.pizza/m/T6Cs7tmMHJ |
+| donkey.glb | Donkey | Quaternius | CC0 1.0 | https://poly.pizza/m/qmX6nhnvp7 |
+| horse.glb | Horse | Quaternius | CC0 1.0 | https://poly.pizza/m/qvTrSG9pZF |
+| camel.glb | Alpaca (hump added) | Quaternius | CC0 1.0 | https://poly.pizza/m/bCVFD48i2l |
+
+chicken.glb and pigeon.glb are our own models (built in tools/make_animals.py), no third-party source.

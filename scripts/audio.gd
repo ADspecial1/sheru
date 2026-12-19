@@ -16,6 +16,15 @@ var _cache := {}
 var _music_name := ""
 
 
+## Phone home button / app switch: Android keeps Godot's audio thread running, so the game kept playing on the
+## home screen until it was killed (tester 2026-12-14). Mute while the app is in the background.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		AudioServer.set_bus_mute(0, true)
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		AudioServer.set_bus_mute(0, not Game.settings["sound"])
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in 12:

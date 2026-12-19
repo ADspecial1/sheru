@@ -24,6 +24,9 @@ const WEAPONS := {
 	"mukke":   {"name": "SONE KE MUKKE", "desc": "Gold knuckles: +20% punch dmg", "cost": 500, "dmg": 0.2, "reach": 0.0},
 	"chhadi":  {"name": "SHAHI CHHADI", "desc": "Royal cane: +35% dmg, longer reach", "cost": 1200, "dmg": 0.35, "reach": 0.6},
 	"hathoda": {"name": "SUNEHRA HATHODA", "desc": "Gold hammer: +60% dmg", "cost": 2500, "dmg": 0.6, "reach": 0.4},
+	"kaanta":  {"name": "KAANTEDAAR DANDA", "desc": "Spiked chain club: +70% dmg", "cost": 3200, "dmg": 0.7, "reach": 0.5},
+	"talwar":  {"name": "SHER TALWAR", "desc": "Lion-hilt talwar: +80% dmg, long reach", "cost": 4500, "dmg": 0.8, "reach": 0.7},
+	"bijli_gada": {"name": "BIJLI GADA", "desc": "Electric mace: +100% dmg", "cost": 7000, "dmg": 1.0, "reach": 0.5},
 }
 
 var stage := 0
@@ -43,10 +46,13 @@ var zara := {}
 var paint := {}
 var turfs := {}
 var unlocked_paints: Array = []
-var outfit := "safed"            # stores.gd KAPDA: worn outfit id (saved)
-var outfits_owned: Array = []     # stores.gd KAPDA: bought outfit ids ("safed" is free)
+var outfit := "safed"            # stores.gd KAPDA: worn fabric style id (saved)
+var outfits_owned: Array = []     # stores.gd KAPDA: bought fabric style ids ("safed" is free)
+var wardrobe := {}                # stores.gd G1c: {top, bottom, shoes, acc, top_style, bottom_style, owned}
 var cash := -1                    # open-world money (life.gd); -1 = not started yet
+var respect := 0                  # gta_missions.gd payouts (G6)
 var items := {}                   # street.gd BAG: item id -> count
+var social := {}                  # phone_apps.gd: {fans: int, bank: [money samples]}
 var arsenal := {}                 # guns.gd: {owned: [gun ids], gun: equipped id, ammo: {id: rounds}}
 var business: Array = []          # owned business ids (life.gd)
 var last_seen := 0                # unix time: offline business income   # premium paint indices unlocked by rewarded ads
@@ -236,20 +242,38 @@ func save_game() -> void:
 	cf.set_value("p", "settings", settings)
 	cf.set_value("p", "unlocked_paints", unlocked_paints)
 	cf.set_value("p", "cash", cash)
+	cf.set_value("p", "respect", respect)
 	cf.set_value("p", "items", items)
 	cf.set_value("p", "business", business)
 	cf.set_value("p", "arsenal", arsenal)
+	cf.set_value("p", "social", social)
 	cf.set_value("p", "last_seen", last_seen)
 	cf.set_value("p", "outfit", outfit)
 	cf.set_value("p", "outfits_owned", outfits_owned)
+	cf.set_value("p", "wardrobe", wardrobe)
+	cf.set_value("p", "version", 1)   # F6: bump when a saved field changes meaning; load_game can migrate on it
 	# test runs (any command-line/debug arg: --auto, --demo=, --rich, --screen=…) read the real save but never write it
-	cf.save(SAVE_PATH if args()[0] == "--none" else "user://save_test.cfg")
-
-
-func load_game() -> void:
-	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) != OK:
+	var path := SAVE_PATH if args()[0] == "--none" else "user://save_test.cfg"
+	# F6 atomic save: write .tmp, keep the last good file as .bak, then swap it in (a crash mid-write can't eat the save)
+	if cf.save(path + ".tmp") != OK:
 		return
+	if FileAccess.file_exists(path):
+		DirAccess.rename_absolute(path, path + ".bak")
+	DirAccess.rename_absolute(path + ".tmp", path)
+
+
+func load_game(path := SAVE_PATH) -> void:
+	var cf := ConfigFile.new()
+	var err := cf.load(path)
+	# F6: unreadable, missing (crash between the renames) or cut short (ConfigFile still loads a truncated file, but
+	# "version" is the last key written, so it's gone) → the last good save. Old saves (no version, no .bak) load as is.
+	if err != OK or not cf.has_section_key("p", "version"):
+		var bak := ConfigFile.new()
+		if bak.load(path + ".bak") == OK and bak.has_section_key("p", "version"):
+			cf = bak
+			print("[save] %s broken, recovered from .bak" % path)
+		elif err != OK:
+			return
 	stage = cf.get_value("p", "stage", 0)
 	coins = cf.get_value("p", "coins", 0)
 	var u: Dictionary = cf.get_value("p", "up", {})
@@ -269,12 +293,15 @@ func load_game() -> void:
 	settings.merge(cf.get_value("p", "settings", {}), true)
 	unlocked_paints = cf.get_value("p", "unlocked_paints", [])
 	cash = cf.get_value("p", "cash", -1)
+	respect = cf.get_value("p", "respect", 0)
 	items = cf.get_value("p", "items", {})
 	business = cf.get_value("p", "business", [])
 	arsenal = cf.get_value("p", "arsenal", {})
+	social = cf.get_value("p", "social", {})
 	last_seen = cf.get_value("p", "last_seen", 0)
 	outfit = cf.get_value("p", "outfit", "safed")
 	outfits_owned = cf.get_value("p", "outfits_owned", [])
+	wardrobe = cf.get_value("p", "wardrobe", {})
 	apply_settings.call_deferred()
 
 

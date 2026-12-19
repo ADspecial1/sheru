@@ -1,0 +1,21 @@
+  Top_suit         tris=2054
+  Top_sherwani     tris=2306
+  Top_bandhgala    tris=2098
+  Top_kurta        tris=2780
+  Top_shirt        tris=1566
+  Top_jacket       tris=2038
+  Bot_trousers     tris=1440
+  Bot_churidar     tris=1868
+  Bot_dhoti        tris=1460
+  Bot_cargo        tris=1560
+  Shoe_oxford      tris= 416
+  Shoe_jutti       tris= 320
+  Shoe_sneaker     tris= 288
+  Shoe_boot        tris= 392
+  Shoe_kolhapuri   tris= 276
+  Acc_shades       tris= 576
+  Acc_chains       tris= 304
+  Acc_watch        tris=  72
+  Acc_safa         tris= 908
+Base (Body+Under+ChestMane): 10859 tris
+Worst-case dressed (all 4 ACC + heaviest Top/Bot/Shoe): 17783 tris (budget <= 18000)

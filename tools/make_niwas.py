@@ -338,6 +338,21 @@ if __name__ == "__main__":
     path = os.path.abspath(os.path.join(M.OUT, "niwas.glb"))
     bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB", export_apply=True)
     print(f"[niwas] {tris} tris -> {path}")
+    # shadow proxy (G8 perf): same origin, decimated silhouette, no materials -> palace.gd casts SHADOWS_ONLY with it
+    bpy.ops.object.select_all(action="DESELECT")
+    sh = ob.copy()
+    sh.data = ob.data.copy()
+    sh.name = "niwas_shadow"
+    bpy.context.scene.collection.objects.link(sh)
+    sh.data.materials.clear()
+    dec = sh.modifiers.new("dec", "DECIMATE")
+    dec.ratio = 12000 / max(1, tris)
+    bpy.context.view_layer.objects.active = sh
+    bpy.ops.object.modifier_apply(modifier="dec")
+    sh.select_set(True)
+    sp = os.path.abspath(os.path.join(M.OUT, "niwas_shadow.glb"))
+    bpy.ops.export_scene.gltf(filepath=sp, use_selection=True, export_format="GLB", export_apply=True, export_materials="NONE")
+    print(f"[niwas] shadow proxy {sum(len(p.vertices) - 2 for p in sh.data.polygons)} tris -> {sp}")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if "--render" in argv:   # quick look: 3/4 front, Workbench
         sc = bpy.context.scene

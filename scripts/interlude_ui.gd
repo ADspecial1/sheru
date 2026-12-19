@@ -202,15 +202,13 @@ func _draw_weapons(rr: Rect2, row_h: float, b: Dictionary) -> void:
 		var y := rr.position.y + ROWS_Y + i * row_h
 		var ic := rr.position + Vector2(48, ROWS_Y + i * row_h + row_h / 2)
 		var held: bool = Game.weapon == k
-		draw_circle(ic, 26, K.GOLD if held else K.PANEL)
-		draw_arc(ic, 26, 0, TAU, 24, K.GOLD, 2, true)
-		var col := K.INK if held else K.GOLD
-		match k:
-			"mukke": K.icon(self, K.IC_FIST, ic, 30, col)
-			"hathoda": K.icon(self, "\ue90e", ic, 30, col)   # gavel
-			_:   # cane: drawn
-				draw_line(ic + Vector2(-12, 14), ic + Vector2(10, -12), col, 4.0, true)
-				draw_circle(ic + Vector2(11, -13), 5.0, col)
+		var tp := "res://assets/ui/weapons/%s.png" % k   # owner's weapon art (art/weapons_concept)
+		var sz := minf(row_h - 6.0, 64.0)
+		draw_circle(ic, sz * 0.5, Color(K.GOLD, 0.35) if held else Color(1, 1, 1, 0.06))
+		if UIKit.tex(tp):
+			draw_texture_rect(UIKit.tex(tp), Rect2(ic - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false)
+		else:
+			K.icon(self, K.IC_FIST, ic, 30, K.GOLD)
 		K.text(self, K.bold(), Vector2(rr.position.x + 88, y + row_h / 2 - 2), w["name"], 28, Color.WHITE)
 		K.text(self, K.ui(), Vector2(rr.position.x + 88, y + row_h / 2 + 24), w["desc"], 20, Color(1, 1, 1, 0.55))
 		var br: Rect2 = b["wpn_" + k]

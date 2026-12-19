@@ -38,6 +38,28 @@ func setup(c) -> void:
 		(gi as GeometryInstance3D).layers |= DECAL_LAYER
 	for w in car._wheels:
 		_wheel_side[w] = -1 if car.to_local(w.global_position).x < 0.0 else 1
+	_measure()
+
+
+## Real body size from the model's mesh bounds (low roadster … limo … 6-wheeler); spec len/wid as fallback.
+var _len := 0.0
+var _wid := 0.0
+var _h := 1.4
+
+
+func _measure() -> void:
+	var box := AABB()
+	var first := true
+	var inv: Transform3D = car.global_transform.affine_inverse()
+	for vi in car._model.find_children("*", "VisualInstance3D", true, false):
+		var b: AABB = (inv * (vi as VisualInstance3D).global_transform) * (vi as VisualInstance3D).get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	var hl := maxf(absf(box.position.z), absf(box.end.z))
+	var hw := maxf(absf(box.position.x), absf(box.end.x))
+	_len = hl * 2.0 if not first and hl > 0.5 else car.spec["len"]
+	_wid = hw * 2.0 if not first and hw > 0.4 else car.spec["wid"]
+	_h = box.end.y if not first and box.end.y > 0.6 else 1.4
 
 
 ## Hit energy as hp: relative speed² × mass share. Wall: pass m_other = m_self.
@@ -48,11 +70,11 @@ static func energy(v: float, m_self: float, m_other: float) -> float:
 
 
 func _hl() -> float:
-	return car.spec["len"] / 2.0
+	return (_len if _len > 0.0 else car.spec["len"]) / 2.0
 
 
 func _hw() -> float:
-	return car.spec["wid"] / 2.0
+	return (_wid if _wid > 0.0 else car.spec["wid"]) / 2.0
 
 
 func _zone(lp: Vector3, dir: Vector3) -> String:
@@ -69,16 +91,16 @@ const NORMAL := {"front": Vector3(0, 0, -1), "rear": Vector3(0, 0, 1), "left": V
 ## Point on the body surface (collision box face) for a zone, in car space.
 func _face(z: String, lp: Vector3) -> Vector3:
 	match z:
-		"front": return Vector3(clampf(lp.x, -_hw(), _hw()), clampf(lp.y, 0.35, 0.95), -_hl())
-		"rear": return Vector3(clampf(lp.x, -_hw(), _hw()), clampf(lp.y, 0.35, 0.95), _hl())
-		"left": return Vector3(-_hw(), clampf(lp.y, 0.35, 0.95), clampf(lp.z, -_hl(), _hl()))
-		"right": return Vector3(_hw(), clampf(lp.y, 0.35, 0.95), clampf(lp.z, -_hl(), _hl()))
-	return Vector3(clampf(lp.x, -_hw(), _hw()), 1.2, clampf(lp.z, -_hl(), _hl()))
+		"front": return Vector3(clampf(lp.x, -_hw(), _hw()), clampf(lp.y, _h * 0.2, _h * 0.6), -_hl())
+		"rear": return Vector3(clampf(lp.x, -_hw(), _hw()), clampf(lp.y, _h * 0.2, _h * 0.6), _hl())
+		"left": return Vector3(-_hw(), clampf(lp.y, _h * 0.2, _h * 0.6), clampf(lp.z, -_hl(), _hl()))
+		"right": return Vector3(_hw(), clampf(lp.y, _h * 0.2, _h * 0.6), clampf(lp.z, -_hl(), _hl()))
+	return Vector3(clampf(lp.x, -_hw(), _hw()), _h, clampf(lp.z, -_hl(), _hl()))
 
 
 ## Damage at world point `at` (INF = unknown: front). Returns the hp the car loses.
 func hit(amount: float, at: Vector3, dir: Vector3) -> float:
-	var lp: Vector3 = car.to_local(at) if at != Vector3.INF else Vector3(0, 0.7, -_hl())
+	var lp: Vector3 = car.to_local(at) if at != Vector3.INF else Vector3(0, _h * 0.45, -_hl())
 	var ld: Vector3 = car.global_transform.basis.inverse() * dir if dir != Vector3.ZERO else Vector3.ZERO
 	var z := _zone(lp, ld)
 	var loss: float = amount * MULT[z]
@@ -88,15 +110,16 @@ func hit(amount: float, at: Vector3, dir: Vector3) -> float:
 	_decal(z, fp, ld, clampf(0.35 + amount * 2.5, 0.35, 1.0), "dent")
 	if amount > 0.12 and z != "roof":   # hard hit: that side's glass cracks
 		var gp := fp
-		gp.y = 1.15
-		if z in ["front", "rear"]:
+		gp.y = _h * 0.78   # window line
+		if z in ["front", "rear"]:   # windscreen / rear glass sit set back from the bumper
 			gp.x = clampf(gp.x * 0.5, -_hw() * 0.5, _hw() * 0.5)
+			gp.z *= 0.35
 		_decal(z, gp, ld, 0.9, "crack")
 	if z in ["front", "rear"] and absf(fp.x) > _hw() * 0.35:   # corner: that lamp is gone
 		var key := ("f" if z == "front" else "r") + ("l" if fp.x < 0.0 else "r")
 		if not _lights_out.has(key):
 			_lights_out[key] = true
-			_decal(z, Vector3(signf(fp.x) * _hw() * 0.72, 0.72, fp.z), Vector3.ZERO, 0.35, "lamp")
+			_decal(z, Vector3(signf(fp.x) * _hw() * 0.72, _h * 0.42, fp.z), Vector3.ZERO, 0.35, "lamp")
 	match z:
 		"front":
 			if zone.front <= 0.0 and fire_zone == "":
@@ -164,7 +187,7 @@ func _ignite(z: String) -> void:
 	if f == null:
 		f = car._puffs(Vector3.ZERO, 30, 0.6, 0.35, true)
 		car._fire = f
-	f.position = Vector3(0, 0.95, -_hl() + 0.8) if z == "front" else Vector3(0, 0.6, _hl() - 0.4)
+	f.position = Vector3(0, _h * 0.6, -_hl() * 0.7) if z == "front" else Vector3(0, _h * 0.35, _hl() * 0.85)
 	f.emission_box_extents = Vector3(_hw() * 0.5, 0.1, 0.4)
 	f.emitting = true
 	if car.active and car.controls:
@@ -219,7 +242,7 @@ func update_smoke() -> void:
 		col = Color(0.5, 0.5, 0.5, 0.7)
 	_smoke.color = col
 	_smoke.amount = 40 if level < 0.2 else (30 if level < 0.45 else 18)
-	_smoke.position = Vector3(0, 1.0, -_hl() + 0.9) if fire_zone != "rear" else Vector3(0, 0.8, _hl() - 0.4)
+	_smoke.position = Vector3(0, _h * 0.62, -_hl() * 0.65) if fire_zone != "rear" else Vector3(0, _h * 0.5, _hl() * 0.85)   # from the bonnet
 	_smoke.emitting = true
 
 
@@ -273,7 +296,7 @@ func _drip_on() -> void:
 	p.local_coords = false   # leaves a trail of drops on the road
 	p.amount = 10
 	p.lifetime = 0.9
-	p.position = Vector3(_hw() * 0.4, 0.35, _hl() - 0.5)
+	p.position = Vector3(_hw() * 0.4, _h * 0.2, _hl() * 0.8)
 	p.direction = Vector3.DOWN
 	p.spread = 5.0
 	p.initial_velocity_min = 0.2
@@ -305,7 +328,7 @@ func on_explode() -> void:
 		_smoke = _soft_smoke()
 	_smoke.color = Color(0.07, 0.065, 0.06, 0.9)
 	_smoke.amount = 40
-	_smoke.position = Vector3(0, 1.2, 0)
+	_smoke.position = Vector3(0, _h * 0.8, 0)
 	_smoke.emitting = true
 
 
@@ -364,7 +387,7 @@ static func _texture(kind: String) -> Texture2D:
 	var streak := PackedFloat32Array()   # scratch lines along x: brightness per row
 	streak.resize(N)
 	for y in N:
-		streak[y] = rng.randf() if rng.randf() < 0.35 else 0.0
+		streak[y] = (0.5 + 0.5 * rng.randf()) if rng.randf() < 0.12 else 0.0   # few, thin (1 px) streaks
 	var rays := PackedFloat32Array()     # crack rays: angles
 	for i in 9:
 		rays.append(rng.randf() * TAU)
@@ -392,9 +415,10 @@ static func _texture(kind: String) -> Texture2D:
 						var rr := r + wob
 						var ring := smoothstep(0.5, 0.7, rr) * (1.0 - smoothstep(0.7, 0.9, rr))   # dark scuff ring
 						c = primer.lerp(metal, core * 0.8)
-						c = c.lerp(Color(0.95, 0.95, 0.97), clampf(line, 0.0, 1.0) * 0.6)
+						c = c.lerp(Color(0.95, 0.95, 0.97), clampf(line, 0.0, 1.0) * 0.5)
 						c = c.lerp(Color(0.12, 0.11, 0.1), ring * 0.8)
-						c.a = clampf(edge * 0.95 + ring * 0.5, 0.0, 1.0)
+						# paint shows through: solid only at the bare-metal core, streaks + ring on top
+						c.a = clampf(edge * (0.25 + 0.7 * core) + line * edge * 0.6 + ring * 0.45, 0.0, 1.0)
 				"dent_n":   # bowl: normals tilt towards the centre (lit like a dent)
 					var k := (1.0 - smoothstep(0.0, 1.0, r)) * 0.9
 					var nn := Vector3(u * k, v * k, 1.0).normalized()

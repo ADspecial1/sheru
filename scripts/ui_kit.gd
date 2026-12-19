@@ -210,6 +210,15 @@ const PORTRAIT := {
 }
 
 
+static var _tex_cache := {}
+## Texture for _draw(): cached, because a texture load()ed into a local inside _draw() is freed before the
+## frame renders and draws as a WHITE box (weapon cards, 2026-12-13). null if the file doesn't exist.
+static func tex(path: String) -> Texture2D:
+	if not _tex_cache.has(path):
+		_tex_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[path]
+
+
 static var _portrait_cache := {}
 
 

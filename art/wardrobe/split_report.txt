@@ -1,0 +1,7 @@
+Sheru_Body tris: 8493
+Sheru_ChestMane tris: 524
+Sheru_BodyUnder tris: 1842
+Acc_Shades_Raw tris: 576
+Suit_Ref tris: 3088
+Rig bones: 33
+Actions: 25

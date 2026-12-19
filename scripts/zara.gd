@@ -6,7 +6,7 @@ extends Node
 const HOME := Vector3(80, 0, -63.5)          # Taaj Tower plaza, on the sidewalk
 const GIFTS := [["FLOWERS", 20000], ["CHOCOLATE", 30000], ["GOLD BRACELET", 500000], ["TEDDY BEAR", 50000], ["PERFUME", 150000]]
 const LEVELS := [[0, "FRIEND"], [25, "BEST FRIEND"], [50, "CRUSH"], [80, "SOULMATES"]]
-const JEALOUS_AFTER := 900.0                  # seconds of play without attention
+const JEALOUS_AFTER := 1500.0                 # seconds of PLAYED time without attention (not wall clock: a reload must not fire it)
 const PINK := Color(1, 0.45, 0.7)
 
 var fr
@@ -19,6 +19,7 @@ var _gift_cd := 0.0
 var _paisa_cd := 0.0
 var _air := 0.0
 var _jealous_t := 0.0
+var _ignored := 0.0    # played seconds since she last got attention
 var _dance_t := 0.0
 var _hearts: CPUParticles3D
 
@@ -89,6 +90,7 @@ func dil(amount: int, why: String) -> void:
 	Game.zara["dil"] = clampi(Game.zara["dil"] + amount, 0, 100)
 	if amount > 0:
 		Game.zara["last"] = Time.get_unix_time_from_system()
+		_ignored = 0.0
 		_hearts.restart()
 		fr.controls.hearts_t = 1.6
 		fr.controls.add_floater("%s +%d LOVE" % [why, amount], PINK)
@@ -257,11 +259,13 @@ func _process(delta: float) -> void:
 			_end_date()
 	# jealousy: long play without attention
 	if Game.zara["met"]:
+		_ignored += delta
 		_jealous_t += delta
 		if _jealous_t > 30.0:
 			_jealous_t = 0.0
-			if Time.get_unix_time_from_system() - Game.zara["last"] > JEALOUS_AFTER and Game.zara["dil"] > 0:
-				Game.zara["last"] = Time.get_unix_time_from_system()
+			var busy: bool = fr.story.step >= 0 or fr.street.heat > 0.0 or fr.driving or (node and node.visible and fr.player.global_position.distance_to(node.global_position) < 30.0)
+			if _ignored > JEALOUS_AFTER and Game.zara["dil"] > 0 and not busy:
+				_ignored = 0.0
 				dil(-5, "ZARA IS UPSET")
 				fr.controls.notify("ZARA: \"You forgot about me!\"", 2.5)
 				Audio.voice("zara_jealous", false)

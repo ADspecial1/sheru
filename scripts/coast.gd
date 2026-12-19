@@ -100,28 +100,34 @@ func _vis(pos: Vector3, size: Vector3, col: Color, rough := 0.8, metal := 0.0) -
 
 
 ## MultiMesh of any mesh with one material (many cheap copies, one draw call).
-func _mm_mesh(mesh: Mesh, mat: Material, xforms: Array, vis := 0.0) -> void:
-	_mm_place(mesh, mat, xforms, vis)
+## cols (optional, one per xform): per-instance colour, multiplied into a material with vertex_color_use_as_albedo,
+## so many colours share one batch per cell (G8: villages had one batch per colour per cell).
+func _mm_mesh(mesh: Mesh, mat: Material, xforms: Array, vis := 0.0, cols := []) -> void:
+	_mm_place(mesh, mat, xforms, vis, cols)
 
 
 ## One MultiMeshInstance per 250 m cell, placed at the cell centre: visibility range is measured to the node, so one
 ## instance at the origin for a whole ring/island made far copies vanish (highway dashes, island trees).
-func _mm_place(mesh: Mesh, mat: Material, xforms: Array, vis: float) -> void:
+func _mm_place(mesh: Mesh, mat: Material, xforms: Array, vis: float, cols := []) -> void:
 	var cells := {}
-	for x: Transform3D in xforms:
+	for n in xforms.size():
+		var x: Transform3D = xforms[n]
 		var key := Vector2i(floori(x.origin.x / 250.0), floori(x.origin.z / 250.0)) if vis > 0.0 else Vector2i.ZERO
 		if not cells.has(key):
 			cells[key] = []
-		cells[key].append(x)
+		cells[key].append(n)
 	for key: Vector2i in cells:
 		var list: Array = cells[key]
 		var centre := Vector3((key.x + 0.5) * 250.0, 0, (key.y + 0.5) * 250.0) if vis > 0.0 else Vector3.ZERO
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = not cols.is_empty()
 		mm.mesh = mesh
 		mm.instance_count = list.size()
 		for i in list.size():
-			mm.set_instance_transform(i, list[i].translated(-centre))
+			mm.set_instance_transform(i, (xforms[list[i]] as Transform3D).translated(-centre))
+			if mm.use_colors:
+				mm.set_instance_color(i, cols[list[i]])
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.position = centre
@@ -154,6 +160,7 @@ func _label(text: String, pos: Vector3, size: int, col: Color, yaw := 0.0) -> vo
 	l.modulate = col
 	l.position = pos
 	l.rotation.y = yaw
+	l.visibility_range_begin = 30.0   # up close the HUD area banner names the place; the giant sign only cluttered the screen
 	_parent.add_child(l)
 
 
@@ -230,6 +237,8 @@ func _island() -> void:
 		var u := randf_range(-LAND + 20, LAND - 20)
 		var v := randf_range(RING + 14, LAND + 60)
 		var pos: Vector3 = [Vector3(u, 0, v), Vector3(u, 0, -v), Vector3(v, 0, u), Vector3(-v, 0, u)][side]
+		if pos.x > 405.0 and pos.x < 455.0 and absf(pos.z) < 75.0:   # G17 BHALU / SAANP MOTORS halls + apron
+			continue
 		(pa if i % 2 == 0 else pb).append(_xf(pos, randf() * TAU, randf_range(2.0, 3.0)))
 	_mm_glb("res://assets/world/props/palm_a.glb", pa, 170.0)
 	_mm_glb("res://assets/world/props/palm_b.glb", pb, 170.0)
@@ -688,6 +697,46 @@ func _airport() -> void:
 	var twp := c + Vector3(-300, 0, 770)
 	_air_glb("tower", twp, PI)
 	_air_block(twp + Vector3(0, 16, 0), Vector3(6.4, 32, 6.4))
+	# apron life: baggage tug + 3 carts, fuel truck, airstair truck, follow-me car (all with colliders)
+	var ap := c + Vector3(-560, 0, 700)
+	_solid(ap + Vector3(0, 0.75, 0), Vector3(1.8, 1.1, 2.6), Color(0.95, 0.75, 0.1))             # tug body
+	_vis(ap + Vector3(0, 1.75, 0.5), Vector3(1.6, 0.9, 1.0), Color(0.1, 0.12, 0.15), 0.1, 0.5)  # tug cab glass
+	var bags := [Color(0.85, 0.2, 0.15), Color(0.2, 0.35, 0.8), Color(0.25, 0.6, 0.3), Color(0.9, 0.85, 0.75)]
+	for k in 3:
+		var cp := ap + Vector3(0, 0, 3.6 + k * 3.4)
+		_solid(cp + Vector3(0, 0.5, 0), Vector3(1.7, 0.3, 2.8), Color(0.35, 0.36, 0.38))
+		for b in 4:
+			_vis(cp + Vector3(-0.45 + (b % 2) * 0.9, 0.95 + (b / 2) * 0.55, -0.6 + (b / 2) * 0.9), Vector3(0.75, 0.5, 0.65), bags[(k + b) % 4], 0.9)
+	var ft := c + Vector3(-500, 0, 690)   # fuel truck "SHER FUEL"
+	_solid(ft + Vector3(0, 1.4, -4.2), Vector3(2.5, 2.4, 2.2), Color(0.95, 0.95, 0.93))
+	_vis(ft + Vector3(0, 1.9, -5.32), Vector3(2.2, 0.9, 0.05), Color(0.1, 0.12, 0.15), 0.1, 0.5)
+	var tank := CylinderMesh.new()
+	tank.top_radius = 1.2
+	tank.bottom_radius = 1.2
+	tank.height = 6.0
+	tank.radial_segments = 14
+	Beast.part(_parent, tank, Color(0.85, 0.86, 0.88), ft + Vector3(0, 1.9, 0.6), Vector3.ONE, Vector3(PI / 2, 0, 0), 0.35, 0.6)
+	_air_block(ft + Vector3(0, 1.9, 0.6), Vector3(2.4, 2.4, 6.0))
+	_vis(ft + Vector3(0, 1.9, 0.6), Vector3(2.45, 0.25, 6.0), Color(1, 0.75, 0.25), 0.3, 0.6)
+	_label("SHER FUEL", ft + Vector3(1.3, 2.4, 0.6), 60, Color(1, 0.78, 0.28), PI / 2)
+	var st := c + Vector3(-455, 0, 705)   # airstair truck
+	_solid(st + Vector3(0, 1.1, -3.0), Vector3(2.2, 1.8, 2.2), Color(0.95, 0.95, 0.93))
+	for k in 8:
+		_vis(st + Vector3(0, 0.6 + k * 0.42, -1.2 + k * 0.5), Vector3(1.4, 0.12, 0.5), Color(0.7, 0.7, 0.72), 0.5, 0.6)
+	for sx in [-0.75, 0.75]:
+		_vis(st + Vector3(sx, 2.6, 0.6), Vector3(0.06, 1.0, 4.4), Color(1, 0.78, 0.28), 0.3, 0.6)
+	_solid(c + Vector3(-610, 0.7, 760), Vector3(1.9, 1.1, 4.2), Color(1.0, 0.85, 0.1))   # FOLLOW ME car
+	_vis(c + Vector3(-610, 1.5, 760), Vector3(1.6, 0.5, 2.0), Color(0.1, 0.1, 0.1))
+	_label("FOLLOW ME", c + Vector3(-610, 2.3, 760), 50, Color(0.1, 0.1, 0.1), PI)
+	# perimeter fence on the farm side (south edge of the airport band): posts + two wires
+	var posts := []
+	x = rx0 - 40.0
+	while x <= rx1 + 40.0:
+		posts.append(_xf(Vector3(x, 1.1, c.z + 440.0)))
+		x += 6.0
+	_mm_mesh(Beast.box(Vector3(0.12, 2.2, 0.12)), Beast.mat(Color(0.55, 0.56, 0.58), 0.5), posts, 500.0)
+	for wy in [1.3, 2.0]:
+		_vis(Vector3(rw.get_center().x, wy, c.z + 440.0), Vector3(rw.size.x + 80.0, 0.04, 0.04), Color(0.6, 0.62, 0.64))
 	# windsock by the far threshold
 	var wp := Vector3(rx1 - 40.0, 0, rw.position.y - 30.0)
 	_vis(wp + Vector3(0, 3.5, 0), Vector3(0.15, 7.0, 0.15), Color(0.9, 0.9, 0.9))

@@ -36,6 +36,7 @@ func setup(freeroam) -> Control:
 	fr = freeroam
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(preload("res://scripts/car_fx.gd").new().setup(freeroam))   # G18 nitro flames + electric cars
 	if "--demo=vhud" in Game.args():
 		ready.connect(func(): get_tree().create_timer(2.0).timeout.connect(_demo))   # setup runs before add_child
 	return self
@@ -350,6 +351,16 @@ func _panel(r: Rect2) -> void:
 
 func _draw_car() -> void:
 	var s := get_viewport_rect().size
+	if veh.get("boosting") == true:   # nitro speed streaks at the screen edges (soft, no flashing)
+		var seed_i := int(_t * 12.0)
+		for i in 16:
+			var h := hash(seed_i * 31 + i)
+			var y := float(h % 1000) / 1000.0 * s.y
+			var left := i % 2 == 0
+			var ln := 90.0 + float((h / 1000) % 160)
+			var x0 := 0.0 if left else s.x
+			var x1 := x0 + (ln if left else -ln)
+			draw_line(Vector2(x0, y), Vector2(x1, y + (y - s.y / 2.0) * 0.08), Color(1, 1, 1, 0.16), 3.0)
 	var c := Vector2(s.x / 2.0, s.y - 104)
 	var r := 78.0
 	var kmh: float = absf(float(veh.speed)) * 3.6

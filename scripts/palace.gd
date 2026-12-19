@@ -34,6 +34,7 @@ var _party_t := 0.0
 var _cache := {}
 var _glass: Array = []    # W1 kit window glass: glows warm gold at night
 var _night_lights: Node3D # facade uplights, night only
+var interior: Node3D      # G8: rooms/furniture/lifts, drawn only while Sheru is at the palace (≈ 60 draws saved outside)
 
 
 func build(freeroam: Node3D) -> void:
@@ -46,12 +47,19 @@ func build(freeroam: Node3D) -> void:
 	root.add_child(lights)
 	_grounds()
 	_shell()
+	interior = Node3D.new()
+	interior.name = "Interior"
+	root.add_child(interior)
+	var outer := root
+	root = interior   # the room builders add to `root`; interior sits at identity under it, so positions are unchanged
 	_grand_hall()
 	_west_wing()
 	_east_wing()
 	_first_floor()
-	_roof()
 	_lifts()
+	root = outer
+	preload("res://scripts/batcher.gd").run(interior)   # its own batches, so hiding it hides them too
+	_roof()
 	_entrance()
 	_fountain()
 	_statues()
@@ -84,6 +92,8 @@ func kit(name: String, pos: Vector3, yaw := 0.0) -> Node3D:
 	var n: Node3D = load("res://assets/world/mahal/%s.glb" % name).instantiate()
 	for mi in n.find_children("*", "MeshInstance3D", true, false):
 		_grab_glass((mi as MeshInstance3D).mesh)
+		if name in ["statue", "fountain"]:   # G8: small props, no sun-shadow pass
+			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position = pos
 	n.rotation.y = yaw
 	root.add_child(n)
@@ -275,6 +285,8 @@ func label(text: String, pos: Vector3, size := 120, yaw := 0.0, col := GOLD) -> 
 	l.modulate = col
 	l.position = pos
 	l.rotation.y = yaw
+	if size < 150:   # G8: small signs only near (each Label3D is its own draw)
+		l.visibility_range_end = 50.0
 	root.add_child(l)
 
 
@@ -386,7 +398,13 @@ func _shell() -> void:
 		trim(Vector2(x1, zb), Vector2(x1, zf), lv[0], lv[1], [], -1)
 	# facade: the whole outer house is ONE Blender GLB (tools/make_niwas.py: skin, plinth, pilasters, arcade,
 	# jharokhas, chajja, windows, portico, towers, dome, chhatris, merlons). Its window centres match these.
-	kit("niwas", Vector3(0, 0, (zb + zf) / 2))
+	var nw := kit("niwas", Vector3(0, 0, (zb + zf) / 2))
+	if ResourceLoader.exists("res://assets/world/mahal/niwas_shadow.glb"):   # G8: the sun shadow comes from a 14.7k-tri proxy
+		for mi in nw.find_children("*", "MeshInstance3D", true, false):
+			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var sh := kit("niwas_shadow", nw.position)
+		for mi in sh.find_children("*", "MeshInstance3D", true, false):
+			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	for i in 14:
 		var wx := -38.0 + i * 5.43 + 2.7
 		if absf(wx) > 10.8:
@@ -939,6 +957,7 @@ const DANCE := ["win", "wave", "roar", "idle_casual", "paisa"]
 
 ## Called every frame by freeroam: party lights + dancing only when Sheru is within 60 m.
 func tick(delta: float, p: Vector3) -> bool:
+	interior.visible = PALACE.grow(14.0).has_point(Vector2(p.x - root.global_position.x, p.z - root.global_position.z))   # doors open: in view only up close
 	var near := p.distance_to(root.global_position + POOL) < 60.0
 	party.visible = near
 	if not near:

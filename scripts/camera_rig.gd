@@ -16,7 +16,8 @@ var cam: Camera3D
 
 func _ready() -> void:
 	top_level = true
-	arm = SpringArm3D.new()
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # moved every frame in _process, not per tick
+	arm =SpringArm3D.new()
 	arm.spring_length = dist
 	arm.margin = 0.3
 	add_child(arm)
@@ -42,10 +43,11 @@ func _process(delta: float) -> void:
 		yaw -= ld.x * 0.006
 		pitch = clampf(pitch - ld.y * 0.004, -1.2, 0.25)
 	if target:
-		var goal := target.global_position + Vector3(0, height, 0)
-		global_position = global_position.lerp(goal, minf(1.0, delta * 12.0))
+		var tt := target.get_global_transform_interpolated()   # where it's DRAWN this frame, not the last physics tick
+		var goal := tt.origin + Vector3(0, height, 0)
+		global_position = goal   # no lerp: the interpolated target is already smooth, and lerp(delta*k) wobbles with uneven frame times
 		if follow_heading and not dragging:
-			yaw = lerp_angle(yaw, target.global_rotation.y, delta * 2.5)
+			yaw = lerp_angle(yaw, tt.basis.get_euler().y, delta * 2.5)
 	rotation = Vector3(pitch, yaw, 0)
 	arm.spring_length = lerpf(arm.spring_length, dist, delta * 3.0)
 	if shake > 0.0:
@@ -55,6 +57,36 @@ func _process(delta: float) -> void:
 	else:
 		cam.h_offset = 0
 		cam.v_offset = 0
+	_fade_near()
+
+
+## Characters (Beast.glb models, group "chars") the camera sits inside fade out instead of filling the
+## screen with a giant blurred face. transparency, not visible: other code hides/shows models itself.
+var _faded := {}   # model -> [GeometryInstance3D]
+
+
+func _fade_near() -> void:
+	if not cam.current:
+		return
+	var cp := cam.global_position
+	for m in get_tree().get_nodes_in_group("chars"):
+		var o: Vector3 = (m as Node3D).global_position
+		var d := 99.0
+		if cp.y > o.y - 0.5 and cp.y < o.y + 2.8:   # level with the body: distance to its vertical axis
+			d = Vector2(cp.x - o.x, cp.z - o.z).length()
+		var a := clampf((1.2 - d) / 0.6, 0.0, 0.9)   # starts at 1.2 m, nearly gone at 0.6 m
+		if a <= 0.0 and not _faded.has(m):
+			continue
+		if not _faded.has(m):
+			_faded[m] = m.find_children("*", "GeometryInstance3D", true, false)
+		for gi in _faded[m]:
+			if is_instance_valid(gi):
+				(gi as GeometryInstance3D).transparency = a
+		if a <= 0.0:
+			_faded.erase(m)
+	for m in _faded.keys():   # freed while faded
+		if not is_instance_valid(m):
+			_faded.erase(m)
 
 
 func forward_flat() -> Vector3:

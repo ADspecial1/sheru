@@ -87,6 +87,10 @@ var police_pills: Array = []    # street.gd: [id, icon, label, hot] (bribe, lock
 var bag_open := false           # street.gd BAG overlay
 var bag_items: Array = []       # [id, icon, title, status, ready]
 var hide_context := false       # street.gd: WASTED / BUSTED screen up, no situation pills on top of it
+var story_pills: Array = []     # gta_missions.gd: RETRY after a failed mission
+var caller := {}                # gta_missions.gd: SHER PHONE incoming call {name, kind, until}
+var cinema := false             # gta_missions.gd: mission intro cam (black bars)
+var payout := {}                # gta_missions.gd: MISSION PASSED card {title, cash, respect, until}
 var bust := 0.0
 var jail_left := 0.0
 var offer_t := 0.0              # "2× INAAM" ad button
@@ -95,6 +99,8 @@ var paint_on := false
 var reveal_on := false
 var offline_amt := 0             # life.gd: offline business earnings (2× with an ad)
 var networth := 0
+var phone_page := 0              # phone_apps.gd: more than 6 apps → MORE tile flips to page 2
+var fans := -1                   # phone_apps.gd SherGram fans (profile card); -1 = hidden
 var phone_open := false         # SHER PHONE overlay (sena.gd apps)
 var phone_apps: Array = []      # [id, icon, title, status, ready]
 var car_hp := 1.0               # damage bar under the speedo
@@ -175,15 +181,17 @@ var _ban_total := 2.6
 var _sub_at := Vector3.INF
 ## ONE centre slot for banner() + notify(): higher prio replaces what's showing, the rest queue
 ## (max 3, same text merged), each one stays ≥ 1.5 s. prio: 0 ambient, 1 normal, 2 important, 3 must-see.
-var _cq: Array = []          # queued [kind, title, sub, secs, prio]
+var _cq: Array = []          # queued [kind, title, sub, secs, prio, key, queued_at]
 var _cur_prio := -1
 var _cur_age := 0.0
 var _cur_text := ""
+var _cur_key := ""
 
 
 ## Big gold banner sliding down from the top (car name, new area).
-func banner(title: String, sub := "", secs := 2.6, prio := 1) -> void:
-	_centre(["banner", title, sub, secs, prio])
+## key: a live line (countdown, distance) with the same key updates in place instead of queueing.
+func banner(title: String, sub := "", secs := 2.6, prio := 1, key := "") -> void:
+	_centre(["banner", title, sub, secs, prio, key])
 
 
 ## Drop everything queued or showing (e.g. BUSTED: old chase news is stale).
@@ -193,8 +201,29 @@ func centre_clear() -> void:
 	_notice_t = 0.0
 
 
+var _later: Array = []   # ambient banners held while the police are on Sheru: [item, held_at]
+
+
 func _centre(it: Array) -> void:
+	if it[0] == "banner" and it[4] <= 1 and (wanted > 0.0 or bust > 0.0):   # rich list / income / car name: not over a chase
+		_later = _later.filter(func(q): return q[0][1] != it[1])
+		_later.append([it, _time])
+		if _later.size() > 3:
+			_later.pop_front()
+		return
 	var showing := _ban_t > 0.0 or _notice_t > 0.0
+	if it[5] != "":
+		_cq = _cq.filter(func(q): return q[5] != it[5])   # only the newest of a keyed line matters
+		if showing and it[5] == _cur_key:   # update in place: no pop, no fade, timer refreshed
+			_cur_text = it[1]
+			if _ban_t > 0.0:
+				_ban_title = it[1]
+				_ban_sub = it[2]
+				_ban_t = maxf(_ban_t, it[3])
+			else:
+				_notice = it[1]
+				_notice_t = maxf(_notice_t, it[3])
+			return
 	if showing and it[1] == _cur_text:   # same message again: keep it up longer
 		_ban_t = maxf(_ban_t, it[3]) if it[0] == "banner" and _ban_t > 0.0 else _ban_t
 		_notice_t = maxf(_notice_t, it[3]) if _notice_t > 0.0 else _notice_t
@@ -203,7 +232,7 @@ func _centre(it: Array) -> void:
 		_centre_show(it)
 		return
 	_cq = _cq.filter(func(q): return q[1] != it[1])
-	_cq.append(it + [_time])   # [5] = queued at: news older than its own secs is stale, dropped
+	_cq.append(it + [_time])   # [6] = queued at: news older than its own secs is stale, dropped
 	if _cq.size() > 3:
 		_cq.pop_front()
 
@@ -212,6 +241,7 @@ func _centre_show(it: Array) -> void:
 	_cur_prio = it[4]
 	_cur_age = 0.0
 	_cur_text = it[1]
+	_cur_key = it[5]
 	if it[0] == "banner":
 		_notice_t = 0.0
 		_ban_title = it[1]
@@ -227,7 +257,7 @@ func _centre_show(it: Array) -> void:
 
 func _centre_tick(delta: float) -> void:
 	_cur_age += delta
-	_cq = _cq.filter(func(q): return _time - q[5] < q[3])
+	_cq = _cq.filter(func(q): return _time - q[6] < q[3])
 	var showing := _ban_t > 0.0 or _notice_t > 0.0
 	if not _cq.is_empty() and (not showing or _cur_age >= 1.5):
 		var best := 0   # highest prio first, oldest among equals
@@ -235,9 +265,14 @@ func _centre_tick(delta: float) -> void:
 			if _cq[i][4] > _cq[best][4]:
 				best = i
 		_centre_show(_cq.pop_at(best))
+	elif not showing and not _later.is_empty() and wanted <= 0.0 and bust <= 0.0:
+		var held: Array = _later.pop_front()
+		if _time - held[1] < 20.0:   # still fresh: show it now
+			_centre(held[0])
 	elif not showing:
 		_cur_prio = -1
 		_cur_text = ""
+		_cur_key = ""
 
 
 func _draw_area_banner() -> void:
@@ -247,17 +282,45 @@ func _draw_area_banner() -> void:
 	var t := _ban_t
 	var a := clampf(t * 2.5, 0.0, 1.0)
 	var slide := clampf((_ban_total - t) * 6.0, 0.0, 1.0)
-	var y := lerpf(-60.0, s.y * 0.38, 1.0 - pow(1.0 - slide, 3))   # same slot as notify()
+	var y := lerpf(s.y * 0.38 + 40.0, s.y * 0.38, 1.0 - pow(1.0 - slide, 3))   # same slot as notify(); short rise, never behind the mission banner
 	var w := maxf(f_bold.get_string_size(_ban_title, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x, 260.0) + 80
 	draw_rect(Rect2(s.x / 2 - w / 2, y + 12, w, 3), Color(GOLD, a))
-	_text(f_bold, Vector2(0, y), _ban_title, 64, Color(GOLD_LIGHT, a), HORIZONTAL_ALIGNMENT_CENTER, s.x, 8)
+	var lines := _fit_centre(f_bold, _ban_title, 64, Color(GOLD_LIGHT, a), y, 8)
 	if _ban_sub != "":
-		_text(f_ui, Vector2(0, y + 46), _ban_sub, 28, Color(1, 1, 1, a * 0.85), HORIZONTAL_ALIGNMENT_CENTER, s.x, 4)
+		_fit_centre(f_ui, _ban_sub, 28, Color(1, 1, 1, a * 0.85), y + 46 + (lines - 1) * 56, 4)
 
 
 
-func notify(text: String, secs := 2.0, prio := 1) -> void:
-	_centre(["notice", text, "", secs, prio])
+func notify(text: String, secs := 2.0, prio := 1, key := "") -> void:
+	_centre(["notice", text, "", secs, prio, key])
+
+
+## Centre-column text that never runs under the money pill / minimap: shrink down to 70 %, then
+## wrap to 2 lines. Returns the number of lines drawn.
+func _fit_centre(font: Font, text: String, fs: int, col: Color, y: float, outline: int) -> int:
+	var s := _vs()
+	var colw := maxf(s.x - 2.0 * 400.0, s.x * 0.4)   # money pill (left) and minimap + side buttons (right)
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if w <= colw:
+		_text(font, Vector2(0, y), text, fs, col, HORIZONTAL_ALIGNMENT_CENTER, s.x, outline)
+		return 1
+	var small := int(fs * maxf(0.7, colw / w))
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x <= colw:
+		_text(font, Vector2(0, y), text, small, col, HORIZONTAL_ALIGNMENT_CENTER, s.x, outline)
+		return 1
+	var words := text.split(" ")
+	var best := 1
+	for i in range(1, words.size()):   # break at the space nearest the middle
+		if absf(" ".join(words.slice(0, i)).length() - text.length() / 2.0) < absf(" ".join(words.slice(0, best)).length() - text.length() / 2.0):
+			best = i
+	var a := " ".join(words.slice(0, best)).strip_edges()
+	var b := " ".join(words.slice(best)).strip_edges()
+	var fs2 := int(fs * 0.7)
+	for ln in [a, b]:   # still too wide on one line: shrink that line to fit
+		fs2 = mini(fs2, int(fs2 * minf(1.0, colw / maxf(1.0, font.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x))))
+	_text(font, Vector2(0, y), a, fs2, col, HORIZONTAL_ALIGNMENT_CENTER, s.x, outline)
+	_text(font, Vector2(0, y + fs2 * 1.0), b, fs2, col, HORIZONTAL_ALIGNMENT_CENTER, s.x, outline)
+	return 2
 
 
 ## Dialogue subtitle: speaker in gold + wrapped line, lower centre.
@@ -302,8 +365,12 @@ func _buttons() -> Dictionary:
 	if phone_open:
 		var pr := _phone_rect()
 		b["phone_close"] = {"pos": pr.position + Vector2(pr.size.x - 36, 40), "r": 24.0, "icon": "", "label": "", "txt": "×", "tile": true}
-		for i in phone_apps.size():
-			var a: Array = phone_apps[i]
+		var page := phone_apps
+		if phone_apps.size() > 6:   # 5 apps + MORE on page 1, the rest + BACK on page 2
+			page = phone_apps.slice(0, 5) if phone_page == 0 else phone_apps.slice(5, 10)
+			page = page + [["phone_more", "\ue5cc" if phone_page == 0 else "\ue5c4", "MORE" if phone_page == 0 else "BACK", "PAGE %d / 2" % (phone_page + 1), true]]
+		for i in page.size():
+			var a: Array = page[i]
 			var tr := Rect2(pr.position + Vector2(24 + (i % 3) * 204, 96 + (i / 3) * 204), Vector2(188, 188))
 			b[a[0]] = {"pos": tr.get_center(), "r": 80.0, "rect": tr, "icon": a[1], "label": a[2], "sub": a[3], "ready": a[4], "tile": true}
 		return b
@@ -342,6 +409,7 @@ func _buttons() -> Dictionary:
 	if jail_left > 0.0:
 		pills.append(["bail", IC_MONEY, "BAIL (AD)", true])
 	pills.append_array(police_pills)
+	pills.append_array(story_pills)
 	# ad offers: small chips under the money pill (under Zara's bar when it shows), never in the thumb zone
 	var chip_y := 276.0 if dil >= 0.0 else 222.0
 	for ad in [["ad_double", "2× REWARD (AD)", offer_t > 0.0], ["offline_double", "2× EARNINGS (AD)", offline_amt > 0]]:
@@ -374,7 +442,7 @@ func _buttons() -> Dictionary:
 	var y := 252.0 if vhud else s.y - 60.0   # vehicle HUD owns the bottom: pills stack under the money pill
 	if vhud and chip_y > 222.0:   # below the ad chips
 		y = maxf(y, chip_y + 34.0)
-	var left_limit := s.x * 0.36
+	var left_limit := 340.0   # joystick ring ends at x ~320: 2 pills per row, not a 4-high stack (Zara)
 	for pl in pills:
 		var w := 84.0 + f_bold.get_string_size(pl[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 		if vhud:   # one per row, left edge
@@ -439,6 +507,9 @@ func _input(event: InputEvent) -> void:
 					sprint_on = not sprint_on
 				if id in HOLD:
 					held[id] = t.index
+				if id == "phone_more":
+					phone_page = 1 - phone_page
+					return
 				button_pressed.emit(id)
 			elif t.position.x < _vs().x * 0.42 and t.position.y > _vs().y * 0.3 and _joy_index == -1 and not vhud:
 				_joy_index = t.index
@@ -564,6 +635,11 @@ func _fmt_inr(n: int) -> String:
 # ================================================================ draw
 
 func _draw() -> void:
+	if cinema:   # mission intro shot: bars + title only
+		_draw_story_cards()
+		_draw_area_banner()
+		_draw_subtitle()
+		return
 	_draw_profile()
 	_draw_minimap()
 	_draw_banner()
@@ -579,6 +655,7 @@ func _draw() -> void:
 	_draw_wanted()
 	_draw_dil()
 	_draw_area_banner()
+	_draw_story_cards()
 	if (phone_open or bag_open) and not paused:   # on top of every banner / notice, world dimmed
 		draw_rect(Rect2(Vector2.ZERO, _vs()), Color(0, 0, 0, 0.55))
 		_draw_phone()
@@ -608,6 +685,8 @@ func _draw_profile() -> void:
 	_icon(IC_BOLT, o + Vector2(146, 94), 22, Color(0.3, 0.85, 1.0))
 	_bar(Rect2(o + Vector2(162, 84), Vector2(190, 18)), stamina, Color(0.2, 0.7, 0.95))
 	_text(f_ui, o + Vector2(162, 120), area_name, 20, Color(1, 1, 1, 0.55))
+	if fans >= 0:   # SherGram (phone_apps.gd)
+		_text(f_ui, o + Vector2(162, 120), "%s FANS" % _fmt_inr(fans), 20, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 190)
 	# Money pill
 	var m := o + Vector2(0, 138)
 	var mt := "₹ " + _fmt_inr(int(_money_shown))
@@ -955,7 +1034,8 @@ func _draw_banner() -> void:
 	_panel(Rect2(x, y, w, h), 14, GOLD, PANEL, 2)
 	draw_rect(Rect2(x + 2, y + 10, 6, h - 20), GOLD)
 	if expanded:
-		_text(f_bold, Vector2(x + 24, y + 36), "%s  •  %s" % [mission_tag, mission_title], 30, GOLD)
+		var title := area_name if mission_tag == "FREE ROAM" and area_name != "" else mission_title   # same region as the profile card
+		_text(f_bold, Vector2(x + 24, y + 36), "%s  •  %s" % [mission_tag, title], 30, GOLD)
 		_text(f_ui, Vector2(x + 24, y + 78), mission_obj, 30, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, w - 40)
 	else:
 		_icon(IC_FLAG, Vector2(x + 30, y + h / 2), 26, GOLD)
@@ -1136,7 +1216,7 @@ func _draw_floaters() -> void:
 	for f in _floaters:
 		var t: float = f["t"]
 		var a := clampf(1.4 - t, 0.0, 1.0)
-		var pos := Vector2(330, 200 - t * 40)
+		var pos := Vector2(400, get_viewport_rect().size.y * 0.17 + 100 - t * 20)   # under the SHER FM chip (radio.gd anchor 0.17, 44 px), right of the money pill
 		var col: Color = f["color"]
 		_text(f_bold, pos, f["text"], 38, Color(col, a), HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
 
@@ -1148,11 +1228,36 @@ func _draw_notice() -> void:
 	var age := _time - _notice_born
 	var punch := 1.0 + 0.35 * maxf(0.0, 1.0 - age * 6.0)   # pops in big, settles
 	var y := _vs().y * 0.38   # same slot as banner(); stars + hunter line sit above, bust bar ends at 220
-	_text(f_bold, Vector2(0, y), _notice, int(54 * punch), Color(GOLD_LIGHT, a), HORIZONTAL_ALIGNMENT_CENTER, _vs().x, 8)
+	_fit_centre(f_bold, _notice, int(54 * punch), Color(GOLD_LIGHT, a), y, 8)
+
+
+## G6: incoming-call card, intro cinema bars, MISSION PASSED payout card.
+func _draw_story_cards() -> void:
+	var s := _vs()
+	if cinema:
+		draw_rect(Rect2(0, 0, s.x, s.y * 0.1), Color.BLACK)
+		draw_rect(Rect2(0, s.y * 0.9, s.x, s.y * 0.1), Color.BLACK)
+	if not caller.is_empty() and _time < caller["until"]:
+		var r := Rect2(24, 300, 380, 96)
+		_panel(r, 20, GOLD, PANEL, 2)
+		UIKit.portrait(self, r.position + Vector2(50, 48), 36, caller["kind"])
+		var ring := fmod(_time, 0.8) < 0.4
+		_text(f_bold, r.position + Vector2(100, 38), "INCOMING CALL", 22, Color(0.4, 1.0, 0.5) if ring else Color(1, 1, 1, 0.7))
+		_text(f_bold, r.position + Vector2(100, 76), caller["name"], 32, GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, -1, 3)
+		_icon(IC_PHONE, r.position + Vector2(r.size.x - 34, 48), 34, Color(0.4, 1.0, 0.5))
+	if not payout.is_empty() and _time < payout["until"]:
+		var a := clampf((payout["until"] - _time) * 2.0, 0.0, 1.0)
+		var r2 := Rect2(s.x / 2 - 280, s.y * 0.42, 560, 196 if payout["respect"] > 0 else 160)
+		_panel(r2, 24, Color(GOLD, a), Color(0.05, 0.045, 0.07, 0.92 * a), 3)
+		_text(f_bold, r2.position + Vector2(0, 58), "MISSION PASSED", 56, Color(GOLD_LIGHT, a), HORIZONTAL_ALIGNMENT_CENTER, r2.size.x, 6)
+		_text(f_ui, r2.position + Vector2(0, 92), payout["title"], 26, Color(1, 1, 1, 0.8 * a), HORIZONTAL_ALIGNMENT_CENTER, r2.size.x, 3)
+		_text(f_bold, r2.position + Vector2(0, 142), "+₹%s" % _fmt_inr(payout["cash"]), 46, Color(0.5, 1.0, 0.55, a), HORIZONTAL_ALIGNMENT_CENTER, r2.size.x, 5)
+		if payout["respect"] > 0:
+			_text(f_bold, r2.position + Vector2(0, 180), "+%d RESPECT" % payout["respect"], 30, Color(1.0, 0.6, 0.2, a), HORIZONTAL_ALIGNMENT_CENTER, r2.size.x, 4)
 
 
 func _draw_subtitle() -> void:
-	if _sub_t <= 0.0:
+	if _sub_t <= 0.0 or hide_context:   # WASTED / BUSTED screen up
 		return
 	var a := clampf(_sub_t * 3.0, 0.0, 1.0)
 	var s := _vs()
@@ -1164,7 +1269,12 @@ func _draw_subtitle() -> void:
 		var x1 := s.x - 556.0
 		w = minf(820.0, x1 - x0)
 		fs = 26 if w > 560.0 else 22
-		r = Rect2((x0 + x1 - w) / 2.0, s.y - 252, w, 140)
+		var top := s.y - 112.0   # sit just above the highest pill row (Zara can show 5 pills = 3 rows)
+		var b := _buttons()
+		for id in b:
+			if b[id].get("pill", false) and not b[id].get("chip", false):
+				top = minf(top, (b[id]["rect"] as Rect2).position.y - 12.0)
+		r = Rect2((x0 + x1 - w) / 2.0, maxf(top - 140.0, 300.0), w, 140)
 	_sb(Color(0, 0, 0, 0.72 * a), Color(GOLD, 0.8 * a), 2, 14).draw(get_canvas_item(), r)
 	_text(f_bold, r.position + Vector2(20, 34), _sub_who, 26, Color(GOLD, a))
 	draw_multiline_string(f_ui, r.position + Vector2(20, 66), _sub, HORIZONTAL_ALIGNMENT_LEFT, w - 40, fs, 2 if fs == 26 else 3, Color(1, 1, 1, a))

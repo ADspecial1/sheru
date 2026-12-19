@@ -16,17 +16,26 @@ const RANGE_SECS := 30.0
 const RANGE_PRIZE := 25000   # ₹ per point
 const DEAL_OFF := 0.3
 const MASTERY := [20, 60, 150]   # landed shots for MK II, III, IV
+const THROWN := ["kabaad_bomb", "sone_bomb", "bijli_gola"]   # lobbed by hand (_lob), not shot
 ## hits: punches per bullet · pellets: bullets per shot · spread: radians · splash: metres · fx: "" / rocket / cash / roar
 ## cash_shot: the gun fires your money instead of ammo (₹ per shot)
 const GUNS := {
+	"kabaad_bomb": {"name": "KABAAD BOMB", "price": 300000, "box": 5, "box_price": 30000, "hits": 3, "pellets": 1, "range": 18.0, "rate": 1.0, "spread": 0.0, "splash": 5.0, "fx": "rocket",
+		"info": "Scrap-can grenade. Barbed wire, big bang."},
 	"pistol":   {"name": "SONE KI PISTOL", "price": 500000, "box": 12, "box_price": 20000, "hits": 1, "pellets": 1, "range": 25.0, "rate": 0.35, "spread": 0.0, "splash": 0.0, "fx": "",
 		"info": "Gold-plated 9mm. Light, quick, always ready."},
 	"revolver": {"name": "SHER REVOLVER", "price": 1500000, "box": 6, "box_price": 40000, "hits": 3, "pellets": 1, "range": 35.0, "rate": 0.7, "spread": 0.0, "splash": 0.0, "fx": "",
 		"info": "Six heavy rounds. One shot drops a goon."},
+	"sone_bomb": {"name": "SONE KA BOMB", "price": 2000000, "box": 4, "box_price": 150000, "hits": 4, "pellets": 1, "range": 20.0, "rate": 1.0, "spread": 0.0, "splash": 6.0, "fx": "rocket",
+		"info": "Gold-carbon grenade. The rich man's pineapple."},
 	"donali":   {"name": "DONALI SHOTGUN", "price": 4000000, "box": 8, "box_price": 60000, "hits": 1, "pellets": 5, "range": 12.0, "rate": 0.9, "spread": 0.35, "splash": 0.0, "fx": "",
 		"info": "Double barrel. Clears a whole crowd up close."},
+	"bijli_gola": {"name": "BIJLI GOLA", "price": 8000000, "box": 3, "box_price": 400000, "hits": 3, "pellets": 1, "range": 22.0, "rate": 1.2, "spread": 0.0, "splash": 8.0, "fx": "roar",
+		"info": "Electric orb. Lightning knocks the whole gang down."},
 	"toofan":   {"name": "TOOFAN SMG", "price": 10000000, "box": 40, "box_price": 100000, "hits": 1, "pellets": 1, "range": 28.0, "rate": 0.1, "spread": 0.06, "splash": 0.0, "fx": "",
 		"info": "A storm of lead. Tap as fast as you can."},
+	"kabaad_top": {"name": "KABAAD TOP", "price": 20000000, "box": 3, "box_price": 300000, "hits": 3, "pellets": 1, "range": 45.0, "rate": 1.8, "spread": 0.0, "splash": 5.0, "fx": "rocket",
+		"info": "Junkyard rocket launcher. Pipes, gauges, boom."},
 	"baaz":     {"name": "BAAZ SNIPER", "price": 25000000, "box": 5, "box_price": 150000, "hits": 6, "pellets": 1, "range": 120.0, "rate": 1.2, "spread": 0.0, "splash": 0.0, "fx": "",
 		"info": "Hawk-eye scope. Hits anything you can see."},
 	"brahmastra": {"name": "BRAHMASTRA LAUNCHER", "price": 100000000, "box": 3, "box_price": 1000000, "hits": 4, "pellets": 1, "range": 60.0, "rate": 1.5, "spread": 0.0, "splash": 6.0, "fx": "rocket",
@@ -42,6 +51,12 @@ const KEEPER_LINES := ["Aao Sheru bhai! Today's deal is hot.", "Smart aim, gold 
 
 var fr
 var _cd := 0.0
+var vendors   # vendors.gd
+var phone     # phone_apps.gd
+var races     # races.gd
+var _since_fire := 99.0   # auto-holster: the gun shows for HOLSTER_SECS after a shot, then goes away
+var _forced := false      # holster(true) from stores / hospital / cutscenes
+const HOLSTER_SECS := 6.0
 var _gun_node: Node3D
 var _keeper: Node3D
 var _was_in := false
@@ -61,9 +76,17 @@ func setup(freeroam) -> void:
 			Game.arsenal[k] = defaults[k]
 	_build_shop()
 	_build_range()
+	vendors = preload("res://scripts/vendors.gd").new().setup(fr)   # G13 street vendors (pills routed via guns)
+	add_child(vendors)
+	phone = preload("res://scripts/phone_apps.gd").new().setup(fr)   # G7 SherGram / Auto / Bank (pills via guns)
+	add_child(phone)
+	races = preload("res://scripts/races.gd").new().setup(fr)   # G23 races / stunts / drift zone
+	add_child(races)
 	_show_gun()
 	if "--demo=guns" in Game.args():
 		demo.call_deferred()
+	if "--demo=grenades" in Game.args():
+		demo_grenades.call_deferred()
 	if "--demo=lethal" in Game.args():
 		demo_lethal.call_deferred()
 
@@ -155,8 +178,19 @@ func equip(id: String) -> void:
 
 ## Hide the gun mesh while a store/cutscene shows Sheru up close (stores_ui calls this). No gun = no-op.
 func holster(on: bool) -> void:
-	if _gun_node and is_instance_valid(_gun_node):
-		_gun_node.visible = not on
+	_forced = on
+	_update_holster()
+
+
+## GTA-style: the gun is in his hand only right after firing. Hidden while talking, driving, in a store, BUSTED/
+## WASTED, jailed, or any cutscene (hud.hide_context), even if he just fired.
+func _update_holster() -> void:
+	if not (_gun_node and is_instance_valid(_gun_node)):
+		return
+	var c = fr.controls
+	var busy: bool = fr.driving or c.get("hide_context") == true or float(c.get("_sub_t")) > 0.0 \
+		or fr.street.get("jail_t") > 0.0 or c.paused
+	_gun_node.visible = not _forced and not busy and (_since_fire < HOLSTER_SECS or rng_on)
 
 
 ## Pills routed here by freeroam (`gun_*`).
@@ -166,6 +200,12 @@ func button(id: String) -> void:
 			fr.guns_ui.open(0)
 		"gun_range":
 			start_range()
+		_ when id.begins_with("gun_race_") or id.begins_with("gun_trial_"):
+			races.tap(id.trim_prefix("gun_"))
+		_ when id.begins_with("gun_app_"):
+			phone.tap(id.trim_prefix("gun_app_"))
+		_ when id.begins_with("gun_ven_"):
+			vendors.tap(id.trim_prefix("gun_ven_"))
 
 
 func hud_label() -> String:
@@ -193,6 +233,7 @@ func fire() -> bool:
 		if cash == 0 and ammo(id) <= 0:
 			fr.controls.notify("NO AMMO!  BUY MORE AT BANDOOK GHAR", 1.5)
 			return false
+	_since_fire = 0.0   # draw the gun (even on cooldown)
 	if _cd > 0.0:
 		return true
 	_cd = g["rate"]
@@ -210,7 +251,14 @@ func fire() -> bool:
 		fwd = d.normalized()
 		fr.player.model.rotation.y = atan2(-fwd.x, -fwd.z)   # turn to face the lock
 	var landed := false
-	for p in g["pellets"]:
+	if THROWN.has(id):   # grenades: thrown, not shot (the punch clip is the throw)
+		landed = target != null
+		fr.player.punch()
+		var at: Vector3 = target.global_position if target else fr.player.global_position + fwd * g["range"] * 0.7
+		if not target:
+			at.y = fr.terrain.lift(at.x, at.z) if fr.terrain else fr.player.global_position.y - 1.0
+		_lob(me + fwd * 0.6, at + Vector3.UP * 0.3, fwd, g, id, target)
+	for p in (0 if THROWN.has(id) else g["pellets"]):
 		var dir := fwd.rotated(Vector3.UP, (randf() - 0.5) * 2.0 * g["spread"]) if p > 0 or g["spread"] > 0.0 and g["pellets"] == 1 else fwd
 		var end: Vector3 = me + dir * g["range"]
 		if target and (p == 0 or g["pellets"] > 1 and _pellet_hits(target, dir)):
@@ -222,6 +270,7 @@ func fire() -> bool:
 				_hit(end, dir, g, id)
 		_tracer(me + dir * 0.8, end, g["fx"])
 	match g["fx"]:
+		_ when THROWN.has(id): Audio.sfx("whoosh", -4.0, 0.1)   # the bang comes on landing (_lob)
 		"rocket": Audio.sfx("boom", -2.0, 0.1)
 		"roar": Audio.sfx("roar", 0.0, 0.05)
 		"cash": Audio.sfx("coin", 0.0, 0.1); Audio.sfx("whoosh_big", -4.0, 0.1)
@@ -235,6 +284,80 @@ func fire() -> bool:
 		elif fr.street.heat < 1.0:
 			fr.street.heat = minf(1.0, fr.street.heat + 0.1)
 	return true
+
+
+## Grenade flight: a spinning grenade on an arc (0.8 s) to the aimed spot, a short fuse flash, then the gun's own splash.
+func _lob(a: Vector3, b: Vector3, dir: Vector3, g: Dictionary, id: String, target) -> void:
+	var n := Node3D.new()
+	fr.add_child(n)
+	n.global_position = a
+	if not preload("res://scripts/weapon_models.gd").attach(n, id):   # GLB not there yet: a small ball
+		var mi := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 0.24   # 2× real size: it has to read from the chase cam
+		ball.height = 0.48
+		mi.mesh = ball
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = {"sone_bomb": Color(1, 0.78, 0.25), "bijli_gola": Color(0.35, 0.65, 1)}.get(id, Color(0.45, 0.42, 0.38))
+		mat.metallic = 0.6
+		mi.material_override = mat
+		n.add_child(mi)
+	else:
+		n.scale = Vector3.ONE * 2.0   # GLB too: real size vanishes from the chase cam
+	var trail_col: Color = {"sone_bomb": Color(1, 0.8, 0.3, 0.5), "bijli_gola": Color(0.4, 0.7, 1, 0.5)}.get(id, Color(0.8, 0.75, 0.65, 0.45))
+	var peak := maxf(2.0, a.distance_to(b) * 0.25)
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		n.global_position = a.lerp(b, t) + Vector3.UP * peak * 4.0 * t * (1.0 - t)
+		n.rotation = Vector3(t * 14.0, t * 6.0, 0.0)
+		fr.controls.centre_clear()   # no gang/area banner over the throw
+		if Engine.get_process_frames() % 2 == 0:   # short trail
+			_flash(n.global_position, trail_col, 0.35), 0.0, 1.0, 0.8)
+	tw.tween_callback(func() -> void:   # fuse
+		_flash(b, Color(1, 1, 0.85, 0.95), 1.0)
+		Audio.sfx("beep", -4.0))
+	tw.tween_interval(0.15)
+	tw.tween_callback(func() -> void:
+		n.queue_free()
+		if rng_on:
+			if is_instance_valid(target):
+				_range_hit(target)
+		else:
+			_hit(b + Vector3.UP * 0.8, dir, g, id)
+		# blast juice (13+: a golden puff, no gore): 2× flash, ground shockwave ring, flash light, shake
+		var blast := Color(0.4, 0.7, 1, 0.9) if id == "bijli_gola" else Color(1, 0.55, 0.1, 0.9)
+		_flash(b, blast, g["splash"] * 2.0)
+		_flash(b + Vector3.UP * 0.5, Color(1, 0.85, 0.35, 0.8), g["splash"] * 1.2)   # golden puff
+		var ring := MeshInstance3D.new()
+		var tor := TorusMesh.new()
+		tor.inner_radius = 0.85
+		tor.outer_radius = 1.0
+		ring.mesh = tor
+		var rmat := StandardMaterial3D.new()
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rmat.albedo_color = Color(blast, 0.8)
+		ring.material_override = rmat
+		fr.add_child(ring)
+		ring.global_position = b - Vector3.UP * 0.2
+		ring.scale = Vector3(0.3, 0.3, 0.3)
+		var light := OmniLight3D.new()
+		light.light_color = blast
+		light.light_energy = 6.0
+		light.omni_range = g["splash"] * 3.0
+		fr.add_child(light)
+		light.global_position = b + Vector3.UP * 1.5
+		var bt := ring.create_tween().set_parallel()
+		bt.tween_property(ring, "scale", Vector3(1, 0.3, 1) * g["splash"] * 2.0, 0.45)
+		bt.tween_property(rmat, "albedo_color:a", 0.0, 0.45)
+		bt.tween_property(light, "light_energy", 0.0, 0.25)
+		bt.chain().tween_callback(func() -> void: ring.queue_free(); light.queue_free())
+		if id == "bijli_gola":   # blue sparks + crackle on top of the roar shockwave
+			for k in 7:
+				_flash(b + Vector3(randf_range(-1, 1) * g["splash"] * 0.5, randf() * 2.0, randf_range(-1, 1) * g["splash"] * 0.5), Color(0.35, 0.7, 1, 0.9), 1.2)
+			Audio.sfx("zap", 0.0, 0.1)
+		Audio.sfx("roar" if g["fx"] == "roar" else "boom", -2.0, 0.1)
+		fr.rig.shake = maxf(fr.rig.shake, 0.25))
 
 
 func _gain_xp(id: String) -> void:
@@ -346,10 +469,12 @@ func _process(delta: float) -> void:
 	if fr == null:
 		return
 	_cd = maxf(0.0, _cd - delta)
+	_since_fire += delta
+	_update_holster()
 	_car_kills()
 	fr.controls.fire_label = hud_label()
 	var inside: bool = not fr.driving and at_shop()
-	fr.controls.gun_btn = {"gun_shop": "GUN SHOP", "gun_range": "SHOOTING RANGE"} if inside and not rng_on else {}
+	fr.controls.gun_btn = ({"gun_shop": "GUN SHOP", "gun_range": "SHOOTING RANGE"} if inside and not rng_on else {}).merged(vendors.pills() if vendors else {}).merged(races.pills() if races else {})
 	if inside and not _was_in:   # BAROOD BHAI greets you
 		fr.controls.subtitle("BAROOD BHAI", KEEPER_LINES[_line % KEEPER_LINES.size()], 3.0)
 		_line += 1
@@ -518,7 +643,9 @@ func _show_gun() -> void:
 	var w := Node3D.new()
 	att.add_child(w)
 	w.scale = Vector3.ONE / att.global_transform.basis.get_scale()   # metres, whatever the GLB scale
-	var big := {"pistol": 1.0, "revolver": 1.15, "donali": 2.6, "toofan": 1.8, "baaz": 3.2, "brahmastra": 3.0, "paisa_top": 2.4, "dahaad": 2.8}[id] as float
+	if preload("res://scripts/weapon_models.gd").attach(w, id):   # owner's 3D weapon design; boxes below are the fallback
+		return
+	var big := {"pistol": 1.0, "revolver": 1.15, "donali": 2.6, "toofan": 1.8, "baaz": 3.2, "brahmastra": 3.0, "paisa_top": 2.4, "dahaad": 2.8}.get(id, 2.0) as float
 	var gold := Color(1.0, 0.76, 0.3)
 	var black := Color(0.06, 0.06, 0.07)
 	# barrel along the hand bone −X (same frame as the fight weapons), grip down the fist
@@ -622,6 +749,10 @@ func demo() -> void:
 	fr.player.model.rotation.y = -PI / 2
 	await step.call(3.0, func(): fr.player.global_position = SHOP_POS + Vector3(-3, 1, 0); print("[guns] at shop: ", at_shop(), " deal: ", deal_id()))
 	await step.call(2.0, func(): fr._on_button("gun_shop"))
+	if "--shop-pages" in Game.args():   # look check: each SHOP page
+		for c in 3:
+			await step.call(1.2, func(): fr.guns_ui._tap("cat_%d" % c))
+		await step.call(1.2, func(): get_tree().quit())
 	await step.call(2.0, func(): fr.guns_ui._tap("buy_pistol"); fr.guns_ui._tap("buy_donali"); fr.guns_ui._tap("buy_paisa_top"); fr.guns_ui._tap("buy_dahaad"))
 	await step.call(2.0, func(): fr.guns_ui._tap("tab_1"))
 	await step.call(2.0, func(): fr.guns_ui._tap("equip_pistol"); print("[guns] arsenal ", Game.arsenal))
@@ -629,6 +760,16 @@ func demo() -> void:
 	for i in 40:   # range: fire as fast as the gun allows
 		await step.call(0.4, func(): fr._on_button("punch"))
 	await step.call(2.0, func(): print("[guns] range done, best %d, money %d" % [Game.arsenal["best"], fr.money]))
+	if rng_on:
+		_end_range()
+	_since_fire = 0.0
+	print("[guns] holster: visible right after range=%s" % _gun_node.visible)
+	await step.call(7.0, func(): print("[guns] holster: after 7 s idle visible=%s (want false)" % _gun_node.visible))
+	fire()
+	await step.call(0.1, func(): print("[guns] holster: after FIRE visible=%s (want true)" % _gun_node.visible))
+	holster(true)
+	await step.call(0.1, func(): print("[guns] holster: forced visible=%s (want false)" % _gun_node.visible))
+	holster(false)
 	var g: Dictionary = fr.street.gangs[0]
 	var tgt: Node3D = g["members"][0]["node"]
 	var down := func() -> int: return g["members"].filter(func(m): return m["state"] == "down").size()
@@ -638,6 +779,30 @@ func demo() -> void:
 		fr.player.model.rotation.y = 0.0   # face -Z, towards the gang
 		for i in 3:
 			await step.call(2.1, func(): fr._on_button("punch"); print("[guns] %s shot, down %d/%d" % [id, down.call(), g["members"].size()]))
+
+
+## Test: `-- --screen=freeroam --demo=grenades --rich`: buy the 3 grenades, lob each at a street gang.
+func demo_grenades() -> void:
+	var wait := func(secs: float) -> void:   # no police in the middle of the test
+		var t := 0.0
+		while t < secs:
+			fr.street.heat = 0.0
+			fr.street.jail_t = 0.0
+			await get_tree().process_frame
+			t += get_process_delta_time()
+	await wait.call(2.0)
+	for i in THROWN.size():   # one gang each, so every throw is from range
+		var id: String = THROWN[i]
+		var g: Dictionary = fr.street.gangs[i % fr.street.gangs.size()]
+		buy(id)
+		if gun() != id:
+			equip(id)
+		fr.player.global_position = g["members"][0]["node"].global_position + Vector3(0, 1, 12)
+		fr.player.model.rotation.y = 0.0   # face -Z, towards the gang
+		await wait.call(1.0)
+		fr._on_button("punch")
+		await wait.call(2.0)
+		print("[guns] %s thrown, down %d/%d" % [id, g["members"].filter(func(m): return _is_down(m)).size(), g["members"].size()])
 
 
 ## Test: `-- --screen=freeroam --demo=lethal --rich`: shotgun a gang, fists, reset, a rival squad, a car, a turf wave.

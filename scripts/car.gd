@@ -9,8 +9,12 @@ const GOLD := Color(1.0, 0.78, 0.28)
 const CHROME := Color(0.85, 0.86, 0.9)
 const GLASS := Color(0.04, 0.05, 0.08)
 ## Models: assets/world/cars/<kind>.glb (CC0 Quaternius, recoloured by tools/make_cars.py).
-## len/wid: collision size (m); speed: top speed m/s; turn: steer rate.
+## len/wid: collision size (m); speed: top speed m/s; turn: steer rate; drive/accel: Sheru-driven top speed / ×ACCEL (traffic keeps `speed`).
 const KINDS := {
+	"auto":     {"name": "AUTO", "len": 2.75, "wid": 1.4, "speed": 14.0, "turn": 2.2, "sound": "engine_rattle"},   # G2 auto-rickshaw (assets/world/cars/auto.glb)
+	"bus":      {"name": "", "len": 10.6, "wid": 2.6, "speed": 7.0, "turn": 1.3, "drive": 18.0, "accel": 0.45},   # G2 street vehicles (traffic.gd): SHER NAGAR city bus
+	"scooter":  {"name": "", "len": 1.9, "wid": 0.8, "speed": 12.0, "turn": 3.2, "sound": "engine_rattle", "drive": 24.0, "accel": 1.3},
+	"cycle_rickshaw": {"name": "", "len": 2.7, "wid": 1.3, "speed": 4.0, "turn": 2.0, "drive": 8.0, "accel": 0.5},
 	"limo":     {"name": "SHAHI LIMO", "len": 7.0, "wid": 1.8, "speed": 27.0, "turn": 1.5, "sound": "engine_loop"},
 	"supercar": {"name": "SONE KI BIJLI", "len": 3.9, "wid": 1.9, "speed": 44.0, "turn": 2.4, "sound": "engine_super"},
 	"suv":      {"name": "KAALA BAADAL", "len": 4.2, "wid": 2.1, "speed": 31.0, "turn": 1.9, "sound": "engine_v8"},
@@ -29,8 +33,17 @@ const KINDS := {
 	"barfani":  {"name": "REGISTAN RAIDER", "len": 4.2, "wid": 2.3, "speed": 44.0, "turn": 2.7, "price": 100000000, "hidden": true, "sound": "engine_rattle"},
 	# G17 BHALU MOTORS: Bhalu gang's cars (owner concepts art/cars_concept/bhalu/, TRELLIS). Badge-free, bear names.
 	# Each entry goes in only once its GLB is finished (the free TRELLIS quota is ~3 cars a day).
-	"aagbaaz":  {"name": "AAG BAAZ", "len": 5.0, "wid": 2.2, "speed": 63.0, "turn": 2.3, "price": 80000000, "sound": "engine_v8"},
-	"brute":    {"name": "BHALU BRUTE", "len": 4.6, "wid": 2.2, "speed": 38.0, "turn": 2.1, "price": 4000000, "sound": "engine_rattle"},
+	# "exhaust" / "glow": model-space points (nose -Z, rear +Z) for G18 nitro flames + neon FX.
+	"aagbaaz":  {"name": "AAG BAAZ", "len": 5.0, "wid": 2.2, "speed": 63.0, "turn": 2.3, "price": 80000000, "exhaust": [Vector3(-1.05, 0.55, -0.4), Vector3(1.05, 0.55, -0.4)], "sound": "engine_v8"},
+	"brute":    {"name": "BHALU BRUTE", "len": 4.6, "wid": 2.2, "speed": 38.0, "turn": 2.1, "price": 4000000, "exhaust": [Vector3(0.7, 0.35, 2.3)], "sound": "engine_rattle"},
+	"kabaadi":  {"name": "JUGAADU JANWAR", "len": 5.1, "wid": 2.0, "speed": 44.0, "turn": 2.2, "price": 6000000, "exhaust": [Vector3(-1.0, 0.3, 0.2), Vector3(1.0, 0.3, 0.2)], "sound": "engine_rattle"},
+	"laalpatti": {"name": "LAAL PATTI", "len": 5.0, "wid": 2.0, "speed": 48.0, "turn": 2.3, "price": 12000000, "exhaust": [Vector3(-0.55, 0.3, 2.5), Vector3(0.55, 0.3, 2.5)], "sound": "engine_v8"},
+	"shahadraja": {"name": "SHAHAD RAJA", "len": 4.8, "wid": 2.1, "speed": 54.0, "turn": 2.6, "price": 25000000, "exhaust": [Vector3(-0.5, 0.3, 2.4), Vector3(0.5, 0.3, 2.4)], "sound": "engine_v8"},
+	"safari":   {"name": "KAALA SHIKARI", "len": 4.9, "wid": 2.3, "speed": 42.0, "turn": 2.2, "price": 30000000, "exhaust": [Vector3(0.75, 0.4, 2.45)], "sound": "engine_v8"},
+	"jamun":    {"name": "JAMUN DRIFT", "len": 4.8, "wid": 2.1, "speed": 57.0, "turn": 3.2, "price": 50000000, "exhaust": [Vector3(-0.3, 0.35, 2.4), Vector3(0.3, 0.35, 2.4)], "glow": [Vector3(0, 0.15, 0), Vector3(-0.6, 0.6, -2.3), Vector3(0.6, 0.6, -2.3)], "sound": "engine_super"},
+	"jungleking": {"name": "JUNGLE KING 6x6", "len": 6.0, "wid": 2.6, "speed": 40.0, "turn": 1.8, "price": 120000000, "exhaust": [Vector3(-1.2, 0.5, 2.6), Vector3(1.2, 0.5, 2.6)], "sound": "engine_v8"},
+	"harimirch": {"name": "HARI MIRCH", "len": 4.8, "wid": 2.15, "speed": 64.0, "turn": 2.8, "price": 150000000, "exhaust": [Vector3(-0.45, 0.35, 2.4), Vector3(0.45, 0.35, 2.4)], "glow": [Vector3(0, 0.15, 0), Vector3(-0.6, 0.65, -2.3), Vector3(0.6, 0.65, -2.3)], "sound": "engine_super"},
+	"sonabhalu": {"name": "SONA BHALU", "len": 4.9, "wid": 2.45, "speed": 50.0, "turn": 2.3, "price": 300000000, "exhaust": [Vector3(-1.15, 0.45, 0.6), Vector3(1.15, 0.45, 0.6)], "glow": [Vector3(0, 0.3, 0), Vector3(-0.75, 1.1, -2.4), Vector3(0.75, 1.1, -2.4)], "sound": "engine_v8"},
 	# traffic: Kenney Car Kit 3.1 (CC0, tools/import_kenney_cars.py)
 	"traffic_sedan":  {"name": "", "len": 4.5, "wid": 2.0, "speed": 11.0, "turn": 1.8},
 	"traffic_hatch":  {"name": "", "len": 4.0, "wid": 1.9, "speed": 12.0, "turn": 1.8},
@@ -53,6 +66,7 @@ static func price_text(p: int) -> String:
 	return ("₹%d CRORE" % int(cr)) if is_equal_approx(cr, roundf(cr)) else ("₹%.1f CRORE" % cr)
 
 
+static var weather_mul := 1.0   # G20: AI traffic slows on wet roads (weather.gd)
 var wrap := 175.0   # traffic loops back at the city edge (freeroam sets it from the city size)
 
 signal crashed(strength: float, at: Vector3)
@@ -68,7 +82,10 @@ const PAINTS := [
 	["LIME", Color(0.3, 0.75, 0.02), 0.5, 0.2, "", true], ["ARMY MATTE", Color(0.18, 0.22, 0.12), 0.0, 0.9, "", false],
 	["ROYAL PURPLE", Color(0.25, 0.03, 0.4), 0.7, 0.18, "", true], ["NEON PINK", Color(1.0, 0.2, 0.6), 0.5, 0.2, "", true]]
 var _paint_mats: Array = []   # body paint materials of this car (paint shop)
-var active := false
+var active := false:   # Sheru is driving it
+	set(v):
+		active = v
+		set_collision_mask_value(2, v)   # stunt ramps (layer 2): only the car Sheru drives; traffic/police/convoys pass through
 var ai := false        # traffic: cruise straight down its lane, loop at the edge
 var chase: Node3D      # police: drive at this target (street.gd sets it); null = normal car
 var chase_top := 42.0  # police top speed before the catch-up rubber band (Inspector: faster)
@@ -116,8 +133,6 @@ var dmg   # car_damage.gd: per-zone damage, decals, smoke, fire countdown
 func _ready() -> void:
 	spec = KINDS[kind]
 	home = global_transform
-	if not ai:
-		collision_mask |= 2   # stunt ramps (traffic drives through them)
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50)
 	var col := CollisionShape3D.new()
@@ -258,11 +273,13 @@ func _physics_process(delta: float) -> void:
 	var prev_speed := speed
 	if absf(thr) > 0.1:
 		var opposing := signf(thr) != signf(speed) and absf(speed) > 0.5
-		speed += thr * (BRAKE if opposing else ACCEL * (2.2 if boosting else 1.0)) * delta
+		speed += thr * (BRAKE if opposing else ACCEL * spec.get("accel", 1.0) * (2.2 if boosting else 1.0)) * delta
 	else:
 		speed = move_toward(speed, 0.0, 7.0 * delta)
-	var top: float = (chase_top + clampf((_chase_d - 30.0) / 4.0, 0.0, 18.0) if chase else spec["speed"]) * (1.45 if boosting else 1.0)   # police catch up when far
+	var top: float = (chase_top + clampf((_chase_d - 30.0) / 4.0, 0.0, 18.0) if chase else spec["speed"] if ai else spec.get("drive", spec["speed"])) * (1.45 if boosting else 1.0)   # police catch up when far
 	top *= 0.6 + 0.4 * clampf(hp / 0.4, 0.0, 1.0)   # badly damaged: limps
+	if ai:
+		top *= weather_mul
 	# above the cap (boost just ended) only ever slows down, at 12 m/s²
 	speed = clampf(speed, 0.0 if ai else -MAX_REVERSE, maxf(top, prev_speed - 12.0 * delta))
 	if drifting:
@@ -339,9 +356,9 @@ func _physics_process(delta: float) -> void:
 			if absf(speed) > 6.0 and _crash_cd <= 0.0:   # wall: bounce back instead of grinding
 				crashed.emit(absf(speed), c.get_position())
 				_crash_cd = 0.4
-				damage(DamageScript.energy(absf(speed), mass(), mass()) * (0.75 if not ai else 1.0), c.get_position(), fwd)   # ~150 km/h head-on = gone
+				damage(DamageScript.energy(absf(speed), mass(), mass()) * (0.25 if chase else 0.75), c.get_position(), fwd)   # ~150 km/h head-on = gone
 				if body != null and body.has_method("damage"):   # police car / parked car
-					body.damage(DamageScript.energy(absf(speed), body.mass(), mass()) * 1.4, c.get_position(), fwd)
+					body.damage(minf(DamageScript.energy(absf(speed), body.mass(), mass()) * (0.3 if chase else 1.4), 0.25 if chase else 9.0), c.get_position(), fwd)   # police / rivals ram, never one-shot
 				speed = -speed * 0.25
 			else:
 				if absf(speed) > 1.5 and _crash_cd <= 0.0:   # scrape along a wall: paint only

@@ -46,6 +46,7 @@ func _ready() -> void:
 	cam.far = 200
 	add_child(cam)
 	cam.current = true
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # moved every frame in _update_camera
 	cam.position = Vector3(0, 2.2, 12)
 
 	var st := Game.player_stats()
@@ -338,6 +339,20 @@ func _on_dazed(_f) -> void:
 	shake = 0.3
 
 
+## G21: one finisher per boss, from existing clips. beats = [real seconds, move]; the last beat + 0.25 launches.
+## r = camera distance, spin = orbit speed, push = how far the boss flies. A dazed boss ignores the hits (visual only).
+const FINISHERS := {
+	"KARAN": {"name": "PAISE KI MAAR", "beats": [[0.0, "paisa"], [1.9, "upper"]], "r": 5.2, "spin": 0.5, "push": 14.0, "col": Color(0.4, 1.0, 0.45)},
+	"VIKRANT": {"name": "KHOON KA FAISLA", "beats": [[0.0, "punch"], [0.5, "punch2"], [1.0, "punch"], [1.5, "upper"]], "r": 3.9, "spin": 0.8, "push": 18.0, "col": Color(1, 0.2, 0.12)},
+	"BHAIRAV": {"name": "PAHAAD TOD", "beats": [[0.0, "kick"], [0.8, "kick"], [1.6, "roar"]], "r": 5.6, "spin": 0.35, "push": 9.0, "col": Color(1, 0.65, 0.2)},
+	"SHAMSHER": {"name": "REGISTAN KI AANDHI", "beats": [[0.0, "punch"], [0.4, "kick"], [1.0, "punch2"], [1.4, "kick"]], "r": 4.6, "spin": 1.3, "push": 20.0, "col": Color(1, 0.8, 0.4)},
+	"MEERA DEVI": {"name": "SINHASAN KA INSAAF", "beats": [[0.0, "roar"], [1.4, "roar"]], "r": 6.0, "spin": 0.3, "push": 5.0, "col": Color(1, 0.35, 0.75)},
+}
+const FINISHER_DEFAULT := {"name": "SHER KA FAISLA", "beats": [[0.0, "roar"]], "r": 5.2, "spin": 0.55, "push": 16.0, "col": Color(1, 0.45, 0.1)}
+var _fin := FINISHER_DEFAULT
+var _fin_beat := 0
+
+
 func _do_finisher() -> void:
 	if phase != "finish":
 		return
@@ -346,26 +361,40 @@ func _do_finisher() -> void:
 	hud.set_mode("cinematic")
 	_orbit = 0.0
 	player.rage = 0.0
-	player.force_attack("roar")
+	_fin = FINISHERS.get(enemy.display_name, FINISHER_DEFAULT)
+	_fin_beat = 0
+	if _fin["beats"][-1][1] != "roar":   # step into punching range
+		var x: float = enemy.position.x - signf(enemy.position.x - player.position.x) * 1.45
+		create_tween().set_ignore_time_scale(true).tween_property(player, "position:x", x, 0.2)
 	Engine.time_scale = 0.55
 	shake = 0.4
 
 
 func _finisher_tick() -> void:
-	if not _launched and phase_t > 1.25:
+	var beats: Array = _fin["beats"]
+	var pos: Vector3 = enemy.position + Vector3(0, 1.5, 0.3)
+	if _fin_beat < beats.size() and phase_t >= beats[_fin_beat][0]:
+		if _fin_beat > 0:   # the previous blow has landed
+			_spark(pos, _fin["col"], 1.2)
+			Audio.sfx("hit_light", 0.0, 0.1)
+			shake = maxf(shake, 0.3)
+			enemy.flash = 0.12
+		player.force_attack(beats[_fin_beat][1])
+		_fin_beat += 1
+	var launch: float = beats[-1][0] + (1.25 if beats[-1][1] == "roar" else 0.35)
+	if not _launched and phase_t > launch:
 		_launched = true
-		var pos: Vector3 = enemy.position + Vector3(0, 1.5, 0.3)
-		_spark(pos, Color(1, 0.45, 0.1), 2.2)
+		_spark(pos, _fin["col"], 2.2)
 		_spark(pos + Vector3(0, 0.4, 0), Color(1, 0.85, 0.3), 1.6)
 		Audio.sfx("hit_heavy", 2.0, 0.0)
 		Audio.sfx("roar", 0.0, 0.0)
 		shake = 0.9
 		Engine.time_scale = 0.3
-		enemy.finish_ko(16.0, false)
+		enemy.finish_ko(_fin["push"], false)
 		get_tree().create_timer(0.35, true, false, true).timeout.connect(func():
 			Audio.announce("ann_faisla")
-			hud.announce("SHER KA FAISLA", "FINISHER  +₹150", 2.2, UIKit.GOLD))
-	if phase_t > 3.4:
+			hud.announce(_fin["name"], "FINISHER  +₹150", 2.2, UIKit.GOLD))
+	if phase_t > launch + 2.15:
 		Engine.time_scale = 1.0
 		finisher_bonus += 150
 		finishers += 1
@@ -467,6 +496,13 @@ func _process(delta: float) -> void:
 				if Input.is_physical_key_pressed(KEY_L):
 					player.input_block = true
 			_check_rage_phase()
+			if "--demo=finisher" in Game.args() and phase_t > 0.2:   # G21 check: straight to this stage's finisher
+				p_wins = rounds_needed - 1
+				enemy.can_be_finished = true
+				enemy.invuln = 0.0
+				enemy.state = FighterScript.S.IDLE
+				enemy.hp = 1.0
+				enemy.receive_hit(player, "upper")
 			round_time -= delta
 			if round_time <= 0.0:
 				round_time = 0.0
@@ -551,18 +587,18 @@ func _win() -> void:
 
 
 func _update_camera(dt: float) -> void:
-	var px: float = player.position.x
-	var ex: float = enemy.position.x if is_instance_valid(enemy) else px
+	var px: float = player.get_global_transform_interpolated().origin.x   # drawn position, not the last physics tick
+	var ex: float = enemy.get_global_transform_interpolated().origin.x if is_instance_valid(enemy) else px
 	var mid := (px + ex) / 2.0
 	var gap := absf(px - ex)
 	var dist := clampf(5.8 + gap * 0.6, 7.0, 11.5)
 	if phase == "round_end" or phase == "finish":
 		dist = 6.0
 	if phase == "finisher" and is_instance_valid(enemy):
-		_orbit += dt * 0.55
+		_orbit += dt * _fin["spin"]
 		var c := Vector3((px + ex) / 2.0, 1.2, 0)
 		var a := -0.9 + _orbit
-		var r := 5.2 - minf(_orbit, 1.0) * 1.2
+		var r: float = _fin["r"] - minf(_orbit, 1.0) * 1.2
 		cam.position = cam.position.lerp(c + Vector3(sin(a) * r, 1.0 + _orbit * 0.25, cos(a) * r), minf(1.0, dt * 5.0))
 		cam.look_at(c + Vector3(0, 0.3, 0))
 	else:

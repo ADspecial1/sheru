@@ -26,12 +26,15 @@ JDARK = M.mat("jet_dark", (0.07, 0.07, 0.08), 0.0, 0.7)
 JMETAL = M.mat("jet_metal", (0.72, 0.73, 0.75), 0.8, 0.3)
 JSILVER = M.mat("jet_silver", (0.84, 0.85, 0.87), 0.85, 0.22)
 JCARBON = M.mat("jet_carbon", (0.16, 0.16, 0.17), 0.35, 0.3)
+JNAVR = M.mat("jet_nav_red", (1.0, 0.1, 0.08), 0.0, 0.3, (1.0, 0.1, 0.05), 6.0)
+JNAVG = M.mat("jet_nav_green", (0.1, 1.0, 0.3), 0.0, 0.3, (0.1, 1.0, 0.25), 6.0)
+JSTROBE = M.mat("jet_strobe", (1.0, 1.0, 1.0), 0.0, 0.3, (1.0, 1.0, 1.0), 4.0)
 CONCRETE = M.mat("air_concrete", (0.72, 0.70, 0.67), 0.0, 0.8)
 TIN = M.mat("air_tin", (0.62, 0.64, 0.66), 0.6, 0.45)
 CREAM = M.mat("air_cream", (0.98, 0.93, 0.82), 0.0, 0.7)
 AGLASS = M.mat("air_glass", (0.10, 0.14, 0.18), 0.7, 0.08)
 ADARK = M.mat("air_dark", (0.12, 0.12, 0.13), 0.0, 0.8)
-JMATS = [PAINT, JGOLD, JGLASS, JDARK, JMETAL, JSILVER, JCARBON]
+JMATS = [PAINT, JGOLD, JGLASS, JDARK, JMETAL, JSILVER, JCARBON, JNAVR, JNAVG, JSTROBE]
 AMATS = [CONCRETE, TIN, CREAM, AGLASS, ADARK, JGOLD]
 
 
@@ -206,13 +209,27 @@ def jet_body():
         x, y, z = sx * 2.05, NOSE_Y - 13.8, FUS_Z + 0.55
         along_y(k, [(0.0, -0.05), (0.62, 0.0), (0.7, 0.3), (0.7, 2.6), (0.55, 3.6), (0.35, 3.8), (0.0, 3.85)], JMETAL, (x, y, z), 16)
         along_y(k, [(0.71, 0.0), (0.76, 0.12), (0.71, 0.25), (0.6, 0.25)], JSILVER, (x, y + 0.02, z), 16)
+        along_y(k, [(0.71, 0.45), (0.73, 0.5), (0.73, 0.85), (0.71, 0.9)], JGOLD, (x, y, z), 16)   # gold nacelle ring
         for b in range(12):   # fan blades in the intake + gold spinner
             boxm(k, (0.08, 0.03, 0.5), Matrix.Translation((x, y - 0.12, z)) @ Matrix.Rotation(b * math.pi / 6, 4, "Y") @ Matrix.Translation((0, 0, 0.3)) @ Matrix.Rotation(0.5, 4, "Z"), JMETAL)
         along_y(k, [(0.0, 0.0), (0.12, 0.08), (0.2, 0.25)], JGOLD, (x, y - 0.05, z), 10)
         along_y(k, [(0.0, 0.0), (0.58, 0.02), (0.58, 0.12), (0.0, 0.12)], JDARK, (x, y + 0.03, z), 16, False)
         along_y(k, [(0.0, 0.0), (0.33, 0.02), (0.33, 0.1), (0.0, 0.1)], JDARK, (x, y - 3.78, z), 12, False)
         boxm(k, (abs(x) - 1.0, 1.8, 0.22), Matrix.Translation((sx * (1.0 + (abs(x) - 1.0) / 2), y - 1.6, z)), PAINT)
-    # navigation light pods: red left, green right (dark glass here, coloured by the game at night)
+    # navigation lights: red left winglet tip, green right, white strobe on the tail cone
+    for sx, m in ((-1, JNAVR), (1, JNAVG)):
+        k.lathe([(0.0, -0.12), (0.12, 0.0), (0.0, 0.12)], m, (sx * 9.45, NOSE_Y - 11.0, FUS_Z + 1.35), 8)
+    k.lathe([(0.0, -0.1), (0.1, 0.0), (0.0, 0.1)], JSTROBE, (0, NOSE_Y - 20.25, FUS_Z), 8)
+    # gold lion crest on both sides of the fin: disc, raised rim, crown of three points
+    for sx in (-1, 1):
+        cr = K(JMATS)
+        cr.lathe([(0.0, 0.0), (0.62, 0.0), (0.62, 0.04), (0.0, 0.04)], JGOLD, segs=20)
+        cr.lathe([(0.48, 0.04), (0.55, 0.07), (0.48, 0.09), (0.42, 0.06)], JGOLD, segs=20)
+        cr.lathe([(0.0, 0.04), (0.38, 0.04), (0.38, 0.06), (0.0, 0.06)], JCARBON, segs=16)
+        for i, h in ((-1, 0.22), (0, 0.32), (1, 0.22)):
+            boxm(cr, (0.09, 0.05 + h, 0.03), Matrix.Translation((i * 0.15, 0.08 + h / 2, 0.075)), JGOLD)
+        axes = Matrix(((0, 0, sx, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # local x -> along, y -> up, z -> out of the fin
+        put(k, cr, Matrix.Translation((sx * 0.16, NOSE_Y - 17.0, FUS_Z + 2.5)) @ axes)
     return k
 
 
@@ -293,6 +310,9 @@ def heli_body():
     for sx in (-1, 1):
         wing(k, sx, 0.2, 1.5, -5.0, 0.8, -5.2, 0.6, H_Z + 0.65, H_Z + 0.65, 0.1, 0.08)
         fin(k, sx * 1.5, H_Z + 0.35, H_Z + 1.0, -5.1, 0.7, -5.25, 0.55, 0.08, 0.06, JCARBON)
+    for sx, m in ((-1, JNAVR), (1, JNAVG)):   # nav lights on the stabiliser end plates
+        k.lathe([(0.0, -0.08), (0.08, 0.0), (0.0, 0.08)], m, (sx * 1.55, -5.15, H_Z + 1.05), 8)
+    k.lathe([(0.0, -0.07), (0.07, 0.0), (0.0, 0.07)], JSTROBE, (0, -6.0, H_FAN[2] + 1.85), 8)
     # skids: two tubes with turned-up noses, cross tubes with gold collars
     for sx in (-1, 1):
         along_y(k, [(0.0, -0.05), (0.07, 0.0), (0.07, 3.8), (0.0, 3.85)], JMETAL, (sx * 1.1, 2.0, 0.08), 8)

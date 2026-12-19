@@ -23,6 +23,14 @@ const GODOWN := [Vector3(185, 0, 1712), 0.0]   # Harbour City: the alley between
 const FORT := [Vector3(-1700, 0, 25), PI / 2]  # Sand Fort walls behind (west)
 const NADI := [Vector3(927, 0, -1100), PI / 2]  # east bank of the Sher Nadi, river + far woods behind
 const QUAY := [Vector3(-20, 0, 2430), PI]      # Harbour quay, looking out at the cargo ship
+const HALL := [Vector3(0, 0, -43), 0.0, true]  # Singh Niwas grand hall, throne dais behind (fixed floor: a ray would hit the roof)
+const GALI2 := [Vector3(-100, 0, 40), PI]      # a second city street (x = -100 road), looking south
+const HALL_LIGHTS := [[Vector3(-2.2, 1.2, -1.5), Color(1, 0.55, 0.25), 2.2, 6.0], [Vector3(2.2, 1.2, -1.5), Color(1, 0.55, 0.25), 2.2, 6.0],
+	[Vector3(0, 2.6, 4), Color(1, 0.8, 0.55), 1.0, 9.0], [Vector3(0, 3.5, -4.5), Color(1, 0.45, 0.25), 4.0, 8.0]]
+const RIM := [[Vector3(-4, 2.5, -3.5), Color(0.4, 0.6, 1), 5.0, 9.0], [Vector3(4, 2.5, -3.5), Color(1, 0.45, 0.25), 5.0, 9.0],
+	[Vector3(0, 2.2, 5), Color(1, 0.8, 0.6), 1.2, 10.0]]
+const GATE_LIGHTS := [[Vector3(-2.8, 0.3, -2), Color(1, 0.72, 0.3), 7.0, 14.0, true], [Vector3(2.8, 0.3, -2), Color(1, 0.72, 0.3), 7.0, 14.0, true],
+	[Vector3(0, 2.4, 5), Color(1, 0.85, 0.65), 1.6, 12.0]]
 const UPLIGHTS := [[Vector3(-4.5, 0.3, -6.5), Color(1, 0.72, 0.3), 9.0, 18.0, true], [Vector3(4.5, 0.3, -6.5), Color(1, 0.72, 0.3), 9.0, 18.0, true],
 	[Vector3(-11, 0.3, -6.5), Color(1, 0.72, 0.3), 9.0, 18.0, true], [Vector3(11, 0.3, -6.5), Color(1, 0.72, 0.3), 9.0, 18.0, true],
 	[Vector3(0, 3.2, 2.5), Color(1, 0.85, 0.6), 0.7, 9.0]]
@@ -35,12 +43,12 @@ var BEATS := [
 	{"vo": "tr_1", "at": NIWAS, "tod": "night", "lights": UPLIGHTS, "cast": [["lion", 0, 0, R, [[0, "idle_casual"], [1.4, "roar"]]]],
 		"cam": [Vector3(0, 3.0, 7.5), Vector3(0, 0.9, 3.2), Vector3(0, 2.2, 0), Vector3(0, 1.7, 0)],
 		"title": "SHERU SINGH", "sub": "SINGH NIWAS KA SHER", "col": GOLD},
-	{"vo": "tr_2", "set": "throne_room", "cast": [["old_lion", 0, -1, R, [[0, "talk"]]]],
-		"cam": [Vector3(-3, 2.4, 6), Vector3(-0.8, 1.9, 3.2), Vector3(0, 1.7, -1), Vector3(0, 1.8, -1)],
+	{"vo": "tr_2", "at": HALL, "tod": "night", "lights": HALL_LIGHTS, "cast": [["old_lion", 0, -1, R, [[0, "talk"]]]],
+		"cam": [Vector3(-2.4, 1.3, 6), Vector3(-0.7, 1.4, 3.0), Vector3(0, 1.9, -4), Vector3(0, 1.5, -1)],
 		"title": "BADE SARKAR", "sub": "PAPA  •  POORE SHEHER KA RAJA", "col": GOLD},
-	{"vo": "tr_3", "set": "throne_room", "cast": [["meera", -1.5, -1, R - 0.35, [[0, "idle_casual"], [1.0, "talk"]]],
+	{"vo": "tr_3", "at": HALL, "tod": "night", "lights": HALL_LIGHTS, "cast": [["meera", -1.5, -1, R - 0.35, [[0, "idle_casual"], [1.0, "talk"]]],
 		["tiger", 1.5, -1, R + 0.35, [[0, "stand"], [2.2, "roar"]]]],
-		"cam": [Vector3(0, 1.6, 7.5), Vector3(0, 1.8, 4.6), Vector3(0, 1.6, -1), Vector3(0, 1.8, -1)],
+		"cam": [Vector3(2.5, 1.3, 7), Vector3(0.6, 1.4, 4.4), Vector3(0, 1.9, -4), Vector3(0, 1.5, -1)],
 		"title": "MEERA DEVI  &  VIKRANT", "sub": "NAYI MAA  •  SAUTELA BHAI", "col": RED},
 	{"vo": "tr_4", "at": NIWAS, "tod": "sunset", "cast": [["lion", -1.3, 0, TO_R, [[0, "stand"], [-1, "roar"]]],
 		["tiger", 1.3, 0, TO_L, [[0, "stand"], [-1, "roar"]]]],
@@ -53,17 +61,17 @@ var BEATS := [
 		["old_lion", 0, 1.0, 0, [[0, "block"], [1.6, "knockdown"]]]],
 		"hit": 1.7, "cam": [Vector3(4.5, 1.2, 7.5), Vector3(1.4, 1.0, 4.4), Vector3(0, 2.4, -4), Vector3(0, 1.4, 0)],
 		"title": "KARAN KI HYENA GANG", "sub": "EK RAAT... PAPA PAR HAMLA", "col": RED},
-	{"vo": "tr_6", "at": GODOWN, "tod": "night", "lights": SODIUM, "cast": [["lion", -1.1, 0, TO_R, [[0, "stand"], [0.25, "punch1"], [0.8, "punch2"], [1.35, "kick"], [1.95, "punch1"]]],
+	{"vo": "tr_6", "at": GODOWN, "tod": "night", "lights": SODIUM, "cast": [["lion", -1.1, 0, TO_R, [[0, "stand"], [0.25, "punch1"], [0.8, "punch2"], [1.35, "punch1"], [1.75, "punch2"]]],
 		["hyena", 0.3, 0, TO_L, [[0, "block"], [0.4, "knockdown"]]], ["jackal", 1.6, -0.7, TO_L, [[0, "stand"], [1.0, "knockdown"]]],
 		["rhino", 2.9, 0.3, TO_L, [[0, "stand"], [1.5, "hit_heavy"], [2.1, "knockdown"]]]],
-		"hits": [0.35, 0.9, 1.45], "freeze": 2.1, "title_at": 2.1,
+		"hits": [0.35, 0.9, 1.45], "freeze": 2.15, "title_at": 2.15,   # punch2 is at full reach 0.40 s in
 		"cam": [Vector3(-3.4, 0.8, 4.2), Vector3(1.2, 1.1, 3.2), Vector3(-0.6, 1.5, 0), Vector3(1.6, 1.5, 0)],
 		"title": "GALI SE GODAAM TAK", "sub": "HYENA  •  JACKAL  •  RHINO GANG", "col": GOLD},
 	{"vo": "tr_7", "at": GATE, "tod": "night", "lights": UPLIGHTS, "cast": [["tiger", 0, 0, R, [[0, "idle_casual"], [1.9, "roar"]]]],
 		"cam": [Vector3(0.6, 0.45, 3.4), Vector3(0.25, 0.7, 2.2), Vector3(0, 2.3, 0), Vector3(0, 2.0, 0)],
 		"title": "VIKRANT", "sub": "HAR RAASTA... BHAI TAK", "col": RED},
-	{"vo": "tr_8", "at": NIWAS, "tod": "night", "lights": UPLIGHTS, "cast": [["lion", -0.95, 0, TO_R, [[0, "stand"], [0.2, "punch1"], [1.0, "hit_heavy"], [1.6, "punch2"]]],
-		["tiger", 0.95, 0, TO_L, [[0, "stand"], [0.25, "block"], [0.8, "kick"], [1.6, "punch2"]]]],
+	{"vo": "tr_8", "at": NIWAS, "tod": "night", "lights": UPLIGHTS, "cast": [["lion", -0.95, 0, TO_R, [[0, "stand"], [0.2, "punch1"], [1.0, "hit_heavy"], [1.35, "punch2"]]],
+		["tiger", 0.95, 0, TO_L, [[0, "stand"], [0.25, "block"], [0.8, "kick"], [1.6, "hit_heavy"]]]],
 		"hits": [0.3, 1.0], "freeze": 1.75, "title_at": 1.75,
 		"cam": [Vector3(-4.2, 0.9, 3.4), Vector3(3.6, 1.2, 3.6), Vector3(0, 1.6, 0), Vector3(0, 1.6, 0)],
 		"title": "CHAPTER 1 FINAL", "sub": "SHERU  vs  VIKRANT  •  1 vs 1", "col": GOLD},
@@ -71,7 +79,7 @@ var BEATS := [
 		["tiger", 0.9, 0, TO_L, [[0, "dazed"], [1.2, "talk"]]]],
 		"cam": [Vector3(-0.3, 1.8, 2.6), Vector3(-0.1, 1.85, 1.6), Vector3(0.9, 1.9, 0), Vector3(0.9, 1.95, 0)],
 		"title": "SACH SAAMNE AAYA", "sub": "HUKM... MEERA DEVI KA THA", "col": RED},
-	{"vo": "tr_12", "at": FORT, "tod": "sunset", "cast": [["panther", -2.5, -1.0, R + 0.25, [[0, "stand"], [0.4, "roar"]]],
+	{"vo": "tr_12", "at": GALI2, "tod": "night", "lights": RIM, "neon": NEON, "cast": [["panther", -2.5, -1.0, R + 0.25, [[0, "stand"], [0.4, "roar"]]],
 		["rhino", 0, -1.6, R, [[0, "stand"], [1.3, "roar"]], 1.15], ["leopard", 2.5, -1.0, R - 0.25, [[0, "stand"], [2.2, "roar"]]]],
 		"hits": [0.45, 1.35, 2.25],
 		"cam": [Vector3(-1.5, 0.5, 6.5), Vector3(0, 0.8, 4.2), Vector3(0, 3.5, -12), Vector3(0, 2.1, -1.2)],
@@ -80,17 +88,17 @@ var BEATS := [
 		["tiger", 0.85, 0, R - 0.2, [[0, "stand"], [1.8, "win"]]]],
 		"cam": [Vector3(-4, 3.2, 7), Vector3(-1.5, 2.4, 4.2), Vector3(0, 0.6, -8), Vector3(0, 1.5, -1)],
 		"title": "BHAI + BHAI", "sub": "JISSE LADA... WAHI AB SAATH", "col": GOLD},
-	{"vo": "tr_14", "set": "throne_room", "dim": 0.25, "cast": [["meera", 0, -2.2, R, [[0, "talk"], [0.9, "roar"]]],
+	{"vo": "tr_14", "at": HALL, "tod": "night", "lights": HALL_LIGHTS, "dim": 0.15, "cast": [["meera", 0, -2.2, R, [[0, "talk"], [0.9, "roar"]]],
 		["panther", -2.3, -2.7, R, [[0, "stand"]]], ["panther", 2.3, -2.7, R, [[0, "stand"]]],
 		["lion", -0.7, 1.4, 0.15, [[0, "stand"], [0.6, "roar"]]], ["tiger", 0.7, 1.4, -0.15, [[0, "stand"]]]],
 		"hits": [0.9],
-		"cam": [Vector3(0, 2.4, 6.8), Vector3(0, 2.0, 4.6), Vector3(0, 1.6, -2), Vector3(0, 1.9, -2)],
+		"cam": [Vector3(0.4, 2.4, 6.2), Vector3(0.2, 2.2, 4.4), Vector3(0, 1.4, -4), Vector3(0, 1.4, -2.4)],
 		"title": "FINAL: MEERA DEVI", "sub": "PANTHER QUEEN  •  PAPA KA BADLA", "col": RED},
 	{"vo": "tr_15", "at": QUAY, "tod": "night", "dim": 0.2, "cast": [["panther", 0, -1.5, R, [[0, "stand"]], 1.0, {"silhouette": true, "eyes": true}]],
 		"cam": [Vector3(0, 1.4, 6), Vector3(0, 1.8, 2.6), Vector3(0, 6, -60), Vector3(0, 1.9, -1.5)],
 		"title": "CHAPTER 3...?", "sub": "SAMUNDAR PAAR SE... KAALI PAAL", "col": RED},
-	{"vo": "tr_10", "at": NIWAS, "tod": "night", "lights": UPLIGHTS, "final": true, "cast": [["lion", 0, 0, R, [[0, "stand"], [0.2, "roar"]]]],
-		"cam": [Vector3(0, 0.5, 6.5), Vector3(0, 0.8, 3.6), Vector3(0, 3.4, 0), Vector3(0, 2.9, 0)], "col": GOLD},
+	{"vo": "tr_10", "at": GATE, "tod": "night", "lights": GATE_LIGHTS, "final": true, "cast": [["lion", 0, 0, R, [[0, "stand"]]]],
+		"cam": [Vector3(0, 0.9, 11.5), Vector3(0, 1.0, 9.5), Vector3(0, 3.4, 0), Vector3(0, 3.3, 0)], "col": GOLD},
 ]
 
 const EYE := [0.05, 0.08, 0.12, 0.2]   # radius, half spacing, up, forward from the head bone, metres (tuned by render)
@@ -138,7 +146,7 @@ func _ready() -> void:
 	fr.controls.visible = false
 	fr.player.visible = false
 	fr.player.process_mode = Node.PROCESS_MODE_DISABLED
-	for k in ["street", "zara", "sena", "turf", "jobs", "life", "rivals", "guns", "stores"]:   # no gameplay under the trailer
+	for k in ["street", "zara", "sena", "turf", "jobs", "life", "rivals", "guns", "stores", "traffic"]:   # no gameplay under the trailer
 		var n = fr.get(k)
 		if n is Node:
 			n.process_mode = Node.PROCESS_MODE_DISABLED
@@ -154,7 +162,8 @@ func _ready() -> void:
 		if arg.begins_with("--tbeat="):
 			beat = int(arg.substr(8)) - 2
 	_ui()
-	Audio.music("music_fight", 0.4)
+	if not "--tnomusic" in Game.args():   # test: per-beat renders get one continuous music bed mixed in afterwards
+		Audio.music("music_fight", 0.4)
 	_next()
 
 
@@ -250,7 +259,7 @@ func _build_set(b: Dictionary) -> void:
 	var at: Vector3 = b["at"][0]
 	if maxf(absf(at.x), absf(at.z)) > 600.0 and fr._env.fog_mode == Environment.FOG_MODE_EXPONENTIAL:
 		fr._env.fog_density = 0.0012   # out in the regions: thin haze (free roam does the same)
-	set_root.position = Vector3(at.x, _ground(at), at.z)
+	set_root.position = Vector3(at.x, at.y if b["at"].size() > 2 else _ground(at), at.z)
 	set_root.rotation.y = b["at"][1]
 	for c in fr.get_tree().get_nodes_in_group("cars"):   # parked/traffic cars would drive through the cast
 		if c.global_position.distance_to(set_root.position) < 40.0:
@@ -431,6 +440,10 @@ func _process(delta: float) -> void:
 		_end_t = 0.0
 		big.text = "SHERU"
 		tag.text = "KHOON KA TAAJ"
+		big.anchor_top = 0.08   # above Sheru's head (he stands in the lower third)
+		big.anchor_bottom = 0.36
+		tag.anchor_top = 0.35
+		tag.anchor_bottom = 0.5
 		big.visible = true
 		big.scale = Vector2(2.4, 2.4)
 		Audio.sfx("roar", 0.0, 0.0)

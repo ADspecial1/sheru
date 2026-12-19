@@ -126,6 +126,11 @@ def main():
     CAST.update(_G15C)
     if "--g15" in sys.argv:   # only the G15 ids, and never overwrite a file that already exists
         only = set(_G15)
+    from vo_radio import HI as _RAD, CAST as _RADC   # G3 SHER FM: RJ + talk/ads
+    LINES.update(_RAD)
+    CAST.update(_RADC)
+    if "--radio" in sys.argv:
+        only = set(_RAD)
     if "--en" in sys.argv:   # English voice set (tools/vo_english.py)
         from vo_english import EN
         LINES.clear()
@@ -134,7 +139,7 @@ def main():
     for key, (who, text) in LINES.items():
         if only and key not in only:
             continue
-        if "--g15" in sys.argv and os.path.exists(os.path.join(OUT, key + ".ogg")):
+        if ("--g15" in sys.argv or "--radio" in sys.argv) and os.path.exists(os.path.join(OUT, key + ".ogg")):
             print("SKIP (exists)", key, flush=True)
             continue
         desc, pitch, fx = CAST.get(who, CAST["sheru"])

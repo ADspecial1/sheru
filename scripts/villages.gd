@@ -56,12 +56,15 @@ var _scan := 0.0
 var _active := 0
 var _t := 0.0
 var _unit := {}
+var zoo: Animals   # real animated herds (scripts/animals.gd), streamed in round the camera
 
 
 func build(freeroam) -> void:
 	fr = freeroam
 	coast = fr.coast
 	_rng.seed = 2026
+	zoo = Animals.new()
+	add_child(zoo)
 	var bx := BoxMesh.new()
 	var pr := PrismMesh.new()
 	var cy := CylinderMesh.new()
@@ -89,11 +92,25 @@ func build(freeroam) -> void:
 	_stops()
 	_countryside()
 	var t2 := Time.get_ticks_msec()
+	# G8: one batch per (shape, near) with the colour per instance; one batch per colour cost ~400 draws at SHAPUA
+	var plaster: StandardMaterial3D = Beast.tex_mat("plaster", 3.0, Color.WHITE, 0.9).duplicate()
+	plaster.vertex_color_use_as_albedo = true
+	var plain := Beast.mat(Color.WHITE, 0.85)
+	plain.vertex_color_use_as_albedo = true
+	var groups := {}
 	for key in _parts:
 		var p: Dictionary = _parts[key]
 		var c: Color = p["col"]
 		var grain: bool = p["mesh"] == _unit["box"] or p["mesh"] == _unit["prism"]   # walls/roofs/stalls get CC0 plaster grain
-		coast._mm_mesh(p["mesh"], Beast.tex_mat("plaster", 3.0, Color(c.r * 1.4, c.g * 1.4, c.b * 1.4), 0.9) if grain else Beast.mat(c, 0.85), p["xf"], CLUTTER_VIS if p["near"] else VIS)
+		var gk := "%d|%s" % [p["mesh"].get_instance_id(), p["near"]]
+		if not groups.has(gk):
+			groups[gk] = {"mesh": p["mesh"], "mat": plaster if grain else plain, "near": p["near"], "xf": [], "col": []}
+		groups[gk]["xf"].append_array(p["xf"])
+		var ic := Color(c.r * 1.4, c.g * 1.4, c.b * 1.4) if grain else c
+		for i in (p["xf"] as Array).size():
+			groups[gk]["col"].append(ic)
+	for g: Dictionary in groups.values():
+		coast._mm_mesh(g["mesh"], g["mat"], g["xf"], CLUTTER_VIS if g["near"] else VIS, g["col"])
 	_parts.clear()
 	print("[perf] villages %d ms (countryside %d ms, batches %d ms)" % [Time.get_ticks_msec() - t0, t2 - t1, Time.get_ticks_msec() - t2])
 
@@ -233,11 +250,25 @@ func _house(p: Vector3, yaw: float, style: String) -> void:
 			_add("box", logc, p + Vector3(0, hgt / 2, 0), yaw, Vector3(w, hgt, d))
 			_add("prism", [Color(0.5, 0.15, 0.1), Color(0.3, 0.25, 0.2), Color(0.25, 0.35, 0.2)][_rng.randi() % 3], p + Vector3(0, hgt + 1.2, 0), yaw, Vector3(w + 1.2, 2.4, d + 1.2))
 			_add("box", Color(0.45, 0.45, 0.47), p + rot * Vector3(-w / 3, hgt + 1.6, d / 4), yaw, Vector3(0.7, 1.8, 0.7))
-	if style != "cabin":   # damp/mud skirting along the base
-		_add("box", Color(0.42, 0.38, 0.33), p + Vector3(0, 0.25, 0), yaw, Vector3(w + 0.06, 0.5, d + 0.06))
 	var door: Color = dark if style == "cabin" else DOORS[_rng.randi() % DOORS.size()]
+	if style != "cabin":   # damp/mud skirting along the base + a softer grime band above it
+		var skirt := Color(0.42, 0.38, 0.33)
+		_add("box", skirt, p + Vector3(0, 0.25, 0), yaw, Vector3(w + 0.06, 0.5, d + 0.06))
+		_add("box", skirt.lerp(Color(0.6, 0.55, 0.48), 0.5), p + Vector3(0, 0.62, 0), yaw, Vector3(w + 0.04, 0.24, d + 0.04), true)
+		var shade: float = [0.94, 0.97, 1.03][_rng.randi() % 3]   # the lane-facing wall weathers differently (3 steps: few batches)
+		_add("box", Color(0.85, 0.8, 0.7) * shade if style == "kaccha" else Color(0.88, 0.86, 0.82) * shade, p + rot * Vector3(0, hgt / 2 + 0.45, -d / 2 - 0.015), yaw, Vector3(w - 0.3, hgt - 0.9, 0.02), true)
+		if style == "pucca":   # roof slab that overhangs (eave) + chajja over the door
+			_add("box", Color(0.66, 0.65, 0.62), p + Vector3(0, hgt + 0.03, 0), yaw, Vector3(w + 0.7, 0.14, d + 0.7))
+			_add("box", Color(0.66, 0.65, 0.62), p + rot * Vector3(0, 2.3, -d / 2 - 0.35), yaw, Vector3(1.9, 0.09, 0.7), true)
 	_add("box", door, p + rot * Vector3(0, 1.0, -d / 2 - 0.04), yaw, Vector3(1.1, 2.0, 0.08))
-	_add("box", dark, p + rot * Vector3(w / 4 + 0.4, 1.6, -d / 2 - 0.04), yaw, Vector3(0.8, 0.6, 0.08))
+	for wx in ([w / 4 + 0.4] if style != "pucca" else [w / 4 + 0.4, -w / 4 - 0.4]):   # windows: frame, dark pane, grille, open shutters
+		_add("box", dark, p + rot * Vector3(wx, 1.6, -d / 2 - 0.04), yaw, Vector3(0.8, 0.6, 0.08))
+		if style != "cabin":
+			_add("box", Color(0.92, 0.9, 0.84), p + rot * Vector3(wx, 1.6, -d / 2 - 0.03), yaw, Vector3(0.98, 0.78, 0.05), true)
+			for gx in [-0.2, 0.0, 0.2]:
+				_add("box", Color(0.2, 0.2, 0.22), p + rot * Vector3(wx + gx, 1.6, -d / 2 - 0.09), yaw, Vector3(0.03, 0.6, 0.03), true)
+			for sx in [-0.62, 0.62]:
+				_add("box", door, p + rot * Vector3(wx + sx, 1.6, -d / 2 - 0.07), yaw, Vector3(0.38, 0.66, 0.04), true)
 	if style != "cabin":   # painted door frame + a rangoli square on the step
 		_add("box", Color(0.92, 0.9, 0.84), p + rot * Vector3(0, 1.05, -d / 2 - 0.03), yaw, Vector3(1.4, 2.2, 0.06), true)
 		if _rng.randf() < 0.6:
@@ -356,13 +387,11 @@ func _lane_life(q: Vector3, i: int) -> void:
 		var buff := _rng.randf() < 0.5
 		if not demo_spots.has("cow"):
 			demo_spots["cow"] = q
-		_addx("cow", Color(0.12, 0.11, 0.11) if buff else Color(0.85, 0.82, 0.76), Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(1.05, 0.55, 1.05)), q + Vector3(_rng.randf_range(-4, 4), -0.05, _rng.randf_range(-1.5, 1.5))), true)
+		zoo.add_herd("buffalo" if buff else "cow", q, 1, 3.0, "lie")
 	elif r < 0.26:   # goats
-		for k in 2:
-			_addx("cow", [Color(0.2, 0.18, 0.16), Color(0.85, 0.83, 0.78)][k], Transform3D(Basis(Vector3.UP, _rng.randf() * TAU) * Basis.from_scale(Vector3(0.38, 0.42, 0.38)), q + Vector3(_rng.randf_range(-4, 4), 0, _rng.randf_range(-2, 2))), true)
+		zoo.add_herd("goat", q, 2, 4.0)
 	elif r < 0.32:   # chickens
-		for k in 4:
-			_add("rock", [Color(0.9, 0.88, 0.82), Color(0.55, 0.3, 0.15)][k % 2], q + Vector3(_rng.randf_range(-4, 4), 0.15, _rng.randf_range(-2, 2)), 0.0, Vector3(0.25, 0.25, 0.32), true)
+		zoo.add_herd("chicken", q, 4, 3.0)
 
 
 ## Sabzi thela (hand cart): plank bed on two spoked-wheel discs, handles, a heap of produce.
@@ -457,7 +486,7 @@ func _cows(c: Vector3, h: float, n: int) -> void:
 	for i in n:
 		var p := c + Vector3(_rng.randf_range(-h + 60, h - 60), 0, _rng.randf_range(-h + 60, h - 60))
 		if _clear(p, 2.0):
-			_add("cow", [Color(0.92, 0.9, 0.85), Color(0.55, 0.38, 0.25), Color(0.12, 0.12, 0.13)][i % 3], p, _rng.randf() * TAU, Vector3.ONE)
+			zoo.add_herd(["cow", "cow", "buffalo"][i % 3], p, 1, 8.0)
 
 
 func _gate(at: Vector3, yaw: float, text: String, col: Color) -> void:

@@ -36,6 +36,17 @@ func setup(freeroam) -> void:
 	_shell()
 	_outside()
 	_build_ui()
+	if fr.get("_sun"):
+		fr._sun.light_cull_mask &= ~INDOOR   # no sun (and no hard sun shadows) on the floor/walls inside
+
+
+## Visual layer for everything under the roof: the sun skips it, the ceiling panels' fill lights do the work.
+const INDOOR := 1 << 10
+
+
+func _indoor(root: Node) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).layers = INDOOR
 
 
 func base() -> Vector3:
@@ -78,7 +89,7 @@ func _process(delta: float) -> void:
 			monitor_lbl.text = "♥ %d" % randi_range(70, 78)
 	if inside != null:
 		_monitor(_amb_t)
-	var desk := base() + Vector3(-HALF.x + 4.0, 0, -6.0)
+	var desk := base() + Vector3(-HALF.x + 5.0, 0, -6.0)
 	_ui.visible = inside != null and not fr.driving and Vector2(me.x - desk.x, me.z - desk.z).length() < 3.2 \
 		and not (fr.story.wasted and fr.story.wasted.busy)
 	_amb_t += delta
@@ -102,8 +113,10 @@ func _shell() -> void:
 		_wall(Vector3(-HALF.x, GF / 2.0, s * (DOOR + seg / 2.0)), Vector3(0.5, GF, seg), "concrete", Color(0.85, 0.86, 0.88))   # front, door gap in the middle
 		_wall(Vector3(0, GF / 2.0, s * (1.5 + (HALF.y - 1.5) / 2.0)), Vector3(0.3, GF, HALF.y - 1.5))   # lobby | ER partition, 3 m gap
 	_wall(Vector3(0, GF + (H - GF) / 2.0, 0), Vector3(w, H - GF, d))                 # upper floors (solid)
-	Beast.part(fr, Beast.box(Vector3(w, 0.06, d)), WHITE, base() + Vector3(0, 0.03, 0)).material_override = Beast.tex_mat("marble", 2.0)
-	Beast.part(fr, Beast.box(Vector3(w - 0.6, 0.1, d - 0.6)), Color(0.97, 0.97, 0.95), base() + Vector3(0, GF - 0.06, 0), Vector3.ONE, Vector3.ZERO, 0.9)   # ceiling
+	var fl := Beast.part(fr, Beast.box(Vector3(w, 0.06, d)), WHITE, base() + Vector3(0, 0.03, 0))
+	fl.material_override = Beast.tex_mat("marble", 2.0)
+	fl.layers = INDOOR
+	Beast.part(fr, Beast.box(Vector3(w - 0.6, 0.1, d - 0.6)), Color(0.97, 0.97, 0.95), base() + Vector3(0, GF - 0.06, 0), Vector3.ONE, Vector3.ZERO, 0.9).layers = INDOOR   # ceiling
 
 
 # ---------------------------------------------------------------- outside
@@ -164,9 +177,15 @@ func _outside() -> void:
 		Beast.part(fr, Beast.box(Vector3(0.35, GF, 0.35)), WHITE, b + Vector3(-HALF.x - 5.6, GF / 2.0, s * 4.6))
 	Beast.part(fr, Beast.box(Vector3(3.0, 0.2, 8.0)), Color(0.8, 0.8, 0.82), b + Vector3(-HALF.x - 1.5, 0.1, 0)).material_override = Beast.tex_mat("concrete", 2.0)
 	# signboard (English + Devanagari) on the canopy, red band, crosses
-	Beast.part(fr, Beast.box(Vector3(0.3, 2.4, 13.0)), Color(0.08, 0.1, 0.16), b + Vector3(-HALF.x - 0.4, GF + 1.4, 0), Vector3.ONE, Vector3.ZERO, 0.4)
-	fr.add_child(_label("SHER CITY HOSPITAL", 150, WHITE, b + Vector3(-HALF.x - 0.6, GF + 1.9, 0)))
-	fr.add_child(_label("शेर सिटी अस्पताल", 120, Color(1, 0.45, 0.4), b + Vector3(-HALF.x - 0.6, GF + 0.9, 0)))
+	# big lit sign across the whole front: glowing white board, red border, red unshaded letters (readable from the road)
+	Beast.part(fr, Beast.box(Vector3(0.3, 4.0, HALF.y * 2.0 - 1.0)), RED, b + Vector3(-HALF.x - 0.35, GF + 2.3, 0)).material_override = _glow(RED, 1.0)
+	Beast.part(fr, Beast.box(Vector3(0.3, 3.6, HALF.y * 2.0 - 1.4)), WHITE, b + Vector3(-HALF.x - 0.45, GF + 2.3, 0)).material_override = _glow(Color(1, 0.99, 0.96), 1.3)
+	for t in [["SHER CITY HOSPITAL", 340, GF + 3.15], ["शेर सिटी अस्पताल", 260, GF + 1.45]]:
+		var sl := _label(t[0], t[1], Color(0.8, 0.04, 0.04), b + Vector3(-HALF.x - 0.62, t[2], 0))
+		sl.shaded = false
+		sl.outline_size = 0
+		sl.pixel_size = 0.006
+		fr.add_child(sl)
 	Beast.part(fr, Beast.box(Vector3(HALF.x * 2.0 + 0.2, 0.6, HALF.y * 2.0 + 0.2)), RED, b + Vector3(0, H - 0.5, 0))
 	_cross(fr, b + Vector3(-HALF.x - 0.35, H - 3.2, -HALF.y + 3.0), 0.0)
 	_cross(fr, b + Vector3(-HALF.x - 0.35, H - 3.2, HALF.y - 3.0), 0.0)
@@ -410,8 +429,9 @@ func build_inside() -> void:
 	Beast.part(inside, Beast.box(Vector3(0.05, 2.0, 0.05)), bedc, iv + Vector3(0, 1.0, 0), Vector3.ONE, Vector3.ZERO, 0.3, 0.8)
 	Beast.part(inside, Beast.box(Vector3(0.5, 0.04, 0.04)), bedc, iv + Vector3(0, 1.95, 0), Vector3.ONE, Vector3.ZERO, 0.3, 0.8)
 	Beast.part(inside, Beast.box(Vector3(0.16, 0.28, 0.08)), Color(0.8, 0.92, 1.0), iv + Vector3(0.18, 1.75, 0))
-	doctor = _npc("rhino", "DR. CHHABRA", bp + Vector3(-1.8, 0, 0.6), -PI / 2)   # faces +X: the bed
+	doctor = _npc("rhino", "DR. CHHABRA", bp + Vector3(0.7, 0, 1.45), 0.0)   # beyond the bed (out of the aisle camera's way), facing it
 	dress(doctor, "doctor")
+	_indoor(inside)
 
 
 ## Heart-monitor trace: the blip runs across the screen once a second and jumps on the beat.
@@ -472,11 +492,32 @@ func dress(n: Node3D, role: String) -> void:
 		ba.add_child(mi)
 		var wb := n.global_transform.basis.orthonormalized()
 		mi.transform = rest.affine_inverse() * Transform3D(wb.scaled(Vector3.ONE * s), rest.origin + wb * off * s)
+	# a sleeve: a box along bone→child in the rest pose, thickness th (metres before the model's scale)
+	var limb := func(bone: String, child: String, th: float, mat: Material) -> void:
+		var bi := sk.find_bone(bone)
+		var ci := sk.find_bone(child)
+		if bi < 0 or ci < 0:
+			return
+		var r0: Transform3D = sk.global_transform * sk.get_bone_global_rest(bi)
+		var r1: Transform3D = sk.global_transform * sk.get_bone_global_rest(ci)
+		var dir: Vector3 = r1.origin - r0.origin
+		var ba := BoneAttachment3D.new()
+		sk.add_child(ba)
+		ba.bone_name = bone
+		var mi := MeshInstance3D.new()
+		mi.mesh = Beast.box(Vector3(th * s, th * s, dir.length() * 1.05))
+		mi.material_override = mat
+		ba.add_child(mi)
+		var up := Vector3.UP if absf(dir.normalized().y) < 0.9 else Vector3.FORWARD
+		mi.transform = r0.affine_inverse() * Transform3D(Basis.looking_at(dir, up), (r0.origin + r1.origin) / 2.0)
 	var white := Beast.mat(Color(0.97, 0.97, 0.98), 0.7)
-	if role == "doctor":
-		put.call("mixamorig_Spine2", Beast.box(Vector3(0.5, 0.5, 0.34)), white, Vector3(0, 0.02, 0))
-		put.call("mixamorig_Spine", Beast.box(Vector3(0.48, 0.4, 0.33)), white, Vector3(0, 0.0, 0))
-		put.call("mixamorig_Hips", Beast.box(Vector3(0.5, 0.5, 0.33)), white, Vector3(0, -0.22, 0))
+	if role == "doctor":   # sized for the rhino's bruiser build: the coat must sit outside the suit
+		put.call("mixamorig_Spine2", Beast.box(Vector3(0.86, 0.6, 0.62)), white, Vector3(0, 0.04, 0))
+		put.call("mixamorig_Spine", Beast.box(Vector3(0.82, 0.5, 0.6)), white, Vector3(0, 0.0, 0))
+		put.call("mixamorig_Hips", Beast.box(Vector3(0.84, 0.75, 0.6)), white, Vector3(0, -0.25, 0))
+		for sd in ["Left", "Right"]:
+			limb.call("mixamorig_%sArm" % sd, "mixamorig_%sForeArm" % sd, 0.3, white)
+			limb.call("mixamorig_%sForeArm" % sd, "mixamorig_%sHand" % sd, 0.26, white)
 		var tor := TorusMesh.new()
 		tor.inner_radius = 0.1
 		tor.outer_radius = 0.125

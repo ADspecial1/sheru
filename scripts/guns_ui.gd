@@ -4,6 +4,11 @@ extends Control
 const GunsScript := preload("res://scripts/guns.gd")
 const LifeScript := preload("res://scripts/life.gd")
 const TABS := ["SHOP", "INVENTORY"]
+## SHOP pages: 12 weapons in one list were unreadable on a phone (owner designs 2026-12-13), ≤ 5 rows per page
+const CATS := [["GUNS", ["pistol", "revolver", "donali", "toofan", "baaz"]],
+	["LAUNCHERS", ["kabaad_top", "brahmastra", "paisa_top", "dahaad"]],
+	["BOMBS", ["kabaad_bomb", "sone_bomb", "bijli_gola"]]]
+var cat := 0
 
 var tab := 0
 var guns      # guns.gd
@@ -19,6 +24,10 @@ func _ready() -> void:
 
 func open(start_tab := 0) -> void:
 	tab = start_tab
+	var tip: String = guns.advice() if guns else ""
+	for i in CATS.size():   # open on the page with the shopkeeper's pick
+		if tip in CATS[i][1]:
+			cat = i
 	_t = 0.0
 	visible = true
 	get_tree().paused = true
@@ -56,6 +65,12 @@ func _draw() -> void:
 	_btns["close"] = close_r
 	var area := Rect2(24, 150, s.x - 48, s.y - 174)
 	if tab == 0:
+		for i in CATS.size():   # category pages
+			var cr := Rect2(24 + i * 190, 148, 176, 42)
+			UIKit.panel(self, cr, 12, UIKit.GOLD if i == cat else UIKit.GOLD_DARK, Color(UIKit.GOLD, 0.25) if i == cat else UIKit.PANEL, 2)
+			UIKit.text(self, UIKit.bold(), cr.position + Vector2(0, 30), CATS[i][0], 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x)
+			_btns["cat_%d" % i] = cr
+		area = Rect2(24, 202, s.x - 48, s.y - 226)
 		var tip: String = guns.advice()
 		var line := "DUKAANDAR: \"%s is the best you can afford, Sheru bhai.\"" % GunsScript.GUNS[tip]["name"] if tip != "" else "DUKAANDAR: \"Save up, Sheru bhai. The good stuff costs crores.\""
 		if Game.arsenal["owned"].size() == GunsScript.GUNS.size():
@@ -80,7 +95,7 @@ func _stats(g: Dictionary) -> String:
 
 
 func _draw_shop(a: Rect2, tip: String) -> void:
-	var ids := GunsScript.GUNS.keys()
+	var ids: Array = (CATS[cat][1] as Array).filter(func(x): return GunsScript.GUNS.has(x))
 	for i in ids.size():
 		var id: String = ids[i]
 		var g: Dictionary = GunsScript.GUNS[id]
@@ -88,8 +103,14 @@ func _draw_shop(a: Rect2, tip: String) -> void:
 		var r := _row(a, i, ids.size(), id == tip)
 		var cy := r.position.y + r.size.y / 2
 		var deal: bool = id == GunsScript.deal_id()
-		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + 20, cy - 2), g["name"], 26, Color.WHITE)
-		UIKit.text(self, UIKit.ui(), Vector2(r.position.x + 20, cy + 20), g["info"], 18, Color(1, 1, 1, 0.55))
+		var tp := "res://assets/ui/weapons/%s.png" % id   # owner's weapon art
+		var tx := r.position.x + 20.0
+		if UIKit.tex(tp):
+			var sz := r.size.y - 6.0
+			draw_texture_rect(UIKit.tex(tp), Rect2(r.position.x + 10, cy - sz / 2, sz, sz), false)
+			tx += sz + 4.0
+		UIKit.text(self, UIKit.bold(), Vector2(tx, cy - 2), g["name"], 26, Color.WHITE)
+		UIKit.text(self, UIKit.ui(), Vector2(tx, cy + 20), g["info"], 18, Color(1, 1, 1, 0.55))
 		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + r.size.x * 0.42, cy + 9), _stats(g), 22, Color(0.5, 1, 0.6))
 		if deal and not mine:
 			UIKit.text(self, UIKit.bold(), Vector2(r.end.x - 470, cy + 9), "AAJ KI DEAL −30%", 24, UIKit.RED)
@@ -149,6 +170,9 @@ func _tap(id: String) -> void:
 	Audio.sfx("click", -8.0)
 	if id == "close":
 		close()
+	elif id.begins_with("cat_"):
+		cat = int(id.trim_prefix("cat_"))
+		_t = 0.0
 	elif id.begins_with("tab_"):
 		tab = int(id.trim_prefix("tab_"))
 		_t = 0.0

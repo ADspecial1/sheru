@@ -1,0 +1,47 @@
+{
+  "title": "Sher Ke Kaam",
+  "missions": [
+    {
+      "title": "Hawala Heist",
+      "hint": "Pintu is calling",
+      "reward": 2500000,
+      "respect": 15,
+      "steps": [
+        {"do": "call", "who": "PINTU", "kind": "leopard", "text": "Bhai! A hawala van stuffed with black money is parked at the docks. Grab it before the Rhino gang does, and bring it to our godown!"},
+        {"do": "goto", "place": "docks", "text": "Go to the docks"},
+        {"do": "van", "place": "docks", "name": "CASH VAN", "kind": "traffic_delivery"},
+        {"do": "intro", "place": "docks", "secs": 3, "title": "The Cash Van"},
+        {"do": "steal", "stars": 3, "text": "Get in the cash van"},
+        {"do": "lose", "text": "The alarm went off! Lose the police"},
+        {"do": "deliver", "x": -140, "z": -140, "name": "SHER GODOWN", "text": "Drive the van to the Sher Godown"},
+        {"do": "say", "who": "PINTU", "text": "Ha! Not a scratch on the cash. Bhai, you're a legend."}
+      ]
+    },
+    {
+      "title": "Shaadi Escort",
+      "hint": "Shera is calling",
+      "reward": 4000000,
+      "respect": 25,
+      "steps": [
+        {"do": "call", "who": "SHERA", "kind": "panther", "text": "Bhai, Sharma ji's baraat leaves now, and the Bhalu Sena swore to ruin the shaadi. Ride with them all the way to the Taaj!"},
+        {"do": "goto", "x": -230, "z": 50, "text": "Meet the baraat"},
+        {"do": "convoy", "route": [[-220, 58], [-60, 58], [-60, -60], [60, -60]], "cars": ["limo", "suv", "suv"], "vip": "DULHE KI GAADI"},
+        {"do": "intro", "x": -220, "z": 58, "secs": 3, "title": "The Baraat"},
+        {"do": "escort", "attack": "bhalu", "count": 3, "cars": 1, "every": 10, "name": "SHAADI HALL", "text": "Stay close to the baraat! Keep the Bhalu Sena off it"},
+        {"do": "say", "who": "SHERA", "text": "The baraat made it! Now that's a shaadi this city will never forget."}
+      ]
+    },
+    {
+      "title": "Chhat Pe Chor",
+      "hint": "Munshi ji is calling",
+      "reward": 1500000,
+      "respect": 15,
+      "steps": [
+        {"do": "call", "who": "MUNSHI JI", "kind": "bhalu", "text": "Sheru bhai, a chain-snatcher is working GHANTA GHAR CHOWK. Nobody can catch him on those rooftops. Show him whose city this is!"},
+        {"do": "goto", "x": -322, "z": 208, "text": "Go to Ghanta Ghar Chowk"},
+        {"do": "chase", "text": "CHOR! Chase him over the rooftops and punch him"},
+        {"do": "say", "who": "MUNSHI JI", "text": "Chain wapas, chor pakda gaya! The whole chowk is talking about you, bhai."}
+      ]
+    }
+  ]
+}

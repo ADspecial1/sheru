@@ -43,6 +43,8 @@ func _run() -> void:
 	for kind in CarScript.KINDS:
 		if CarScript.KINDS[kind]["name"] == "":
 			continue
+		if FileAccess.file_exists("res://assets/ui/cars/%s.png" % kind) and not "--all" in OS.get_cmdline_user_args():
+			continue   # only new cars (pass -- --all to redo every thumbnail)
 		var m: Node3D = load("res://assets/world/cars/%s.glb" % kind).instantiate()
 		vp.add_child(m)
 		for f in 3:

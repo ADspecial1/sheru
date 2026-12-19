@@ -13,13 +13,14 @@ var _npcs: Array = []
 
 ## Main storyline: chapters in this order (then any stories published from the Control Panel).
 ## After Act 1, the next mission waits at a glowing MISSION marker; walking/driving into it starts it.
-const CAMPAIGN := ["builtin_sample", "builtin_zara", "builtin_ameeri", "builtin_raat_ka_raja", "builtin_fort", "builtin_hills", "builtin_harbour", "builtin_saap_bhalu", "builtin_bhalu_raj"]
+const CAMPAIGN := ["builtin_sample", "builtin_zara", "builtin_ameeri", "builtin_sher_kaam", "builtin_raat_ka_raja", "builtin_fort", "builtin_hills", "builtin_harbour", "builtin_saap_bhalu", "builtin_bhalu_raj"]
 var marker: Node3D
 var next := {}            # {story, mission, pos, title}
 var _scan := 0.0
 var _armed := true        # a marker only starts after Sheru has stepped away from where the last mission ended
 var wasted                # G10 wasted.gd: WASTED screen + hospital (street._hurt calls it)
 var rivals                # G10 rivals.gd: Naagraj / Bhalu hit squads
+var gta                   # G6 gta_missions.gd: phone calls, heists, escorts, payout
 
 
 func setup(freeroam) -> void:
@@ -31,6 +32,9 @@ func setup(freeroam) -> void:
 	rivals = preload("res://scripts/rivals.gd").new()
 	add_child(rivals)
 	rivals.setup(fr)
+	gta = preload("res://scripts/gta_missions.gd").new()
+	add_child(gta)
+	gta.setup(self)
 	if Game.debug_auto and ("--demo=wasted" in Game.args() or "--demo=hunt" in Game.args()):
 		_g10_demo.call_deferred()
 
@@ -148,6 +152,8 @@ func _make_marker() -> Node3D:
 
 
 func stop() -> void:
+	if gta:
+		gta.clear()
 	for n in _npcs:
 		n.queue_free()
 	_npcs.clear()
@@ -174,7 +180,7 @@ func _next() -> void:
 	var s: Dictionary = steps[step]
 	_t = float(s.get("secs", 4.0)) if s.get("do") != "say" else 0.0
 	_gang_done = -1
-	if s.has("text") and s.get("do") != "say":
+	if s.has("text") and not s.get("do") in ["say", "call"]:
 		fr.controls.show_mission("MISSION %d/%d" % [mission + 1, pack["missions"].size()], str(pack["missions"][mission].get("title", "")).to_upper(), str(s["text"]))
 	match s.get("do", ""):
 		"say":
@@ -250,6 +256,18 @@ func _next() -> void:
 			fr._set_night(s["do"] == "night")
 			fr.game_minutes = (23.0 if s["do"] == "night" else 9.0) * 60.0
 			_next()
+		"call":   # G6 SHER PHONE call
+			_t = gta.call_in(s)
+		"intro":   # G6 mission intro cam
+			_t = gta.intro(place(s), float(s.get("secs", 3.0)), str(s.get("title", "")))
+		"van":
+			gta.van_spawn(s)
+			_next()
+		"convoy":
+			gta.convoy_spawn(s)
+			_next()
+		"steal", "lose", "deliver", "escort", "chase":
+			gta.begin(s)
 		"fight", "drive", "wait":
 			pass
 		_:
@@ -266,7 +284,10 @@ func _process(delta: float) -> void:
 	var s: Dictionary = pack["missions"][mission]["steps"][step]
 	var me: Vector3 = fr.car.global_position if fr.driving else fr.player.global_position
 	match s.get("do", ""):
-		"say", "wait":
+		"steal", "lose", "deliver", "escort", "chase":
+			if gta.done(s):
+				_next()
+		"say", "wait", "call", "intro":
 			_t -= delta
 			if _t <= 0.0:
 				_next()
@@ -304,7 +325,7 @@ func _end_mission() -> void:
 	var m: Dictionary = pack["missions"][mission]
 	var reward := int(m.get("reward", 0))
 	fr.money += reward
-	fr.controls.notify("MISSION PASSED!  +₹%s" % reward, 3.0)
+	gta.payout(str(m.get("title", "")), reward, int(m.get("respect", 0)))   # MISSION PASSED card
 	Audio.voice("ann_passed", false)
 	mission += 1
 	Cloud.track("missions")
@@ -477,6 +498,8 @@ func place(s: Dictionary) -> Vector3:
 
 ## G10: Sheru was WASTED during a mission: it fails and waits at its marker again (progress is kept).
 func fail() -> void:
+	if running():
+		gta.on_fail(pack_id, pack, mission)   # reason banner + RETRY pill
 	for th in _thugs:
 		(th["node"] as Node3D).queue_free()
 	_thugs.clear()
@@ -530,28 +553,59 @@ func _g10_demo() -> void:
 		await wait.call(0.5)
 		ok.call(wasted.busy and wasted.phase == "title", "WASTED card up")
 	var hp = wasted.hospital
-	for i in 40:   # the RP chain: ambulance → stretcher → ride → ER → bill
+	var hand_err := func(md: Dictionary) -> float:   # IK check: left hand bone vs its target
+		var sk: Skeleton3D = md["n"].find_children("*", "Skeleton3D", true, false)[0]
+		var bi := sk.find_bone("mixamorig_LeftHand")
+		return (sk.global_transform * sk.get_bone_global_pose(bi)).origin.distance_to(md["h"][0].global_position)
+	for i in 400:   # the RP chain: ambulance → medics + stretcher → ride → hospital → ER bed → bill (0.1 s polls)
 		if wasted.phase == "amb" and wasted._amb and wasted._amb.global_position.distance_to(fr.player.global_position) < 6.0 and not has_meta("g10_amb"):
 			set_meta("g10_amb", true)
 			ok.call(true, "ambulance pulled up next to Sheru")
+		if wasted.phase == "amb" and "--skip" in Game.args() and wasted._amb and not wasted._skip:
+			wasted._skip = true   # the player taps: straight to the ER
+			print("[g10] info tapped skip")
+		if wasted.phase == "amb" and not has_meta("g10_gun"):
+			set_meta("g10_gun", true)
+			var gn = fr.guns._gun_node if fr.get("guns") else null
+			ok.call(gn == null or not is_instance_valid(gn) or not gn.visible, "gun holstered during the rescue")
+		if wasted._ride and wasted._S and not has_meta("g10_ride"):
+			set_meta("g10_ride", true)
+			var deck: Vector3 = wasted._S.to_global(Vector3(0, wasted.DECK, 0))
+			ok.call(fr.player.global_position.distance_to(deck) < 1.6 and wasted._S.get_meta("straps")[0].visible, "Sheru strapped on the stretcher (%.2f m from deck)" % fr.player.global_position.distance_to(deck))
+		if wasted._medics.size() == 2 and wasted._medics[0].has("glue") and wasted._ride and not has_meta("g10_ik"):
+			set_meta("g10_ik", true)
+			await wasted._medics[0]["arms"].modification_processed   # measure each pose right after its own IK pass
+			var e0: float = hand_err.call(wasted._medics[0])
+			await wasted._medics[1]["arms"].modification_processed
+			var e1: float = hand_err.call(wasted._medics[1])
+			ok.call(e0 < 0.25 and e1 < 0.25, "medics' hands on the handles (IK err %.2f / %.2f m)" % [e0, e1])
 		if wasted.phase == "ward" and not has_meta("g10_ward"):
 			set_meta("g10_ward", true)
 			ok.call(hp.is_inside(fr.player.global_position) and hp.inside != null and hp.doctor != null, "woke in the ER (interior + doctor built)")
 		if wasted.phase == "bill":
 			break
-		await wait.call(0.5)
+		await wait.call(0.1)
 	ok.call(has_meta("g10_amb"), "ambulance arrived (seen)")
 	ok.call(wasted.phase == "bill" and wasted._bill.visible, "bill on screen: ₹%s" % wasted._fmt(wasted.total()))
+	ok.call(not fr.controls.visible, "HUD hidden behind the bill")
 	ok.call(Engine.time_scale == 1.0, "time scale restored")
 	ok.call(rivals.who == "" and rivals.thugs.is_empty(), "squad called off")
+	print("[g10] step bill frame=%d" % Engine.get_frames_drawn())
+	await wait.call(1.5)   # leave the bill up long enough for a review frame
 	var cash: int = fr.money
 	wasted.pay_bill()
 	await wait.call(1.0)
 	ok.call(cash - int(fr.money) == wasted.total() or cash < wasted.total(), "bill paid (-₹%s)" % wasted._fmt(cash - int(fr.money)))
 	ok.call(not wasted.busy and fr.player.is_physics_processing() and fr.player.visible, "walks free")
 	ok.call(is_equal_approx(fr.player.health, 1.0), "health full")
-	await wait.call(2.0)   # reception: heal + first-aid kit
-	fr.player.global_position = hp.base() + Vector3(-hp.HALF.x + 3.4, 1.0, -6.0)
+	await wait.call(1.0)
+	ok.call(not fr.get("guns") or not fr.guns._forced, "forced holster released after walking out (gun shows on next FIRE)")
+	fr.rig.yaw = -PI / 2 + 0.35   # the ER from the aisle (frame for the review)
+	fr.rig.pitch = -0.25
+	fr.rig.dist = 6.5
+	print("[g10] step er_view frame=%d" % Engine.get_frames_drawn())
+	await wait.call(1.5)   # reception: heal + first-aid kit
+	fr.player.global_position = hp.base() + Vector3(-hp.HALF.x + 3.8, 1.0, -6.0)
 	fr.player.reset_physics_interpolation()
 	fr.player.health = 0.4
 	await wait.call(1.0)
@@ -565,6 +619,7 @@ func _g10_demo() -> void:
 	fr.rig.yaw = -PI / 2
 	fr.rig.pitch = 0.05
 	fr.rig.dist = 18.0
+	print("[g10] step exterior frame=%d" % Engine.get_frames_drawn())
 	await wait.call(3.0)
 	rivals.war("bhalu", false)
 	Game.story_progress.erase("rival_bhalu")
