@@ -12,12 +12,12 @@ var _gone := false
 
 func _ready() -> void:
 	var stage: Dictionary = Campaign.STAGES[clampi(Game.stage, 0, Campaign.STAGES.size() - 1)]
-	Arena.env(self, Color(0.02, 0.0, 0.0), Color(0.12, 0.02, 0.02), 0.25, Color(0.1, 0.01, 0.01), 0.04)
+	Arena.env(self, Color(0.01, 0.015, 0.045), Color(0.05, 0.08, 0.2), 0.3, Color(0.05, 0.07, 0.18), 0.04)
 	var floor_mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(30, 30)
 	floor_mi.mesh = pm
-	floor_mi.material_override = Beast.mat(Color(0.06, 0.03, 0.03), 0.9)
+	floor_mi.material_override = Beast.mat(Color(0.03, 0.05, 0.1), 0.95)
 	add_child(floor_mi)
 
 	cam = Camera3D.new()
@@ -58,10 +58,10 @@ func _ready() -> void:
 			Beast.anim(m).play("roar" if i == lead else "idle")
 			Beast.anim(m).seek(0.0 if i == lead else 0.37 * i, true)
 		foes.append(m)
-	_light(Vector3(2.3, 5, 3), Vector3(2.3, 1, 0.6), Color(1, 0.6, 0.5), 5.5)
+	_light(Vector3(2.3, 5, 3), Vector3(2.3, 1, 0.6), Color(1, 0.72, 0.8), 5.0)
 	var back := OmniLight3D.new()
 	back.position = Vector3(0, 2.5, -4)
-	back.light_color = Color(1, 0.35, 0.1)
+	back.light_color = Color(0.45, 0.6, 1.0)
 	back.light_energy = 2.5
 	back.omni_range = 9
 	add_child(back)

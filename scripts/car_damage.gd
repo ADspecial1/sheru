@@ -213,7 +213,8 @@ func _physics_process(delta: float) -> void:
 
 ## Steering pull towards a bent side (-1 .. 1 steer units).
 func pull() -> float:
-	return -maxf(0.0, 0.9 - zone.left) * 0.6 + maxf(0.0, 0.9 - zone.right) * 0.6
+	# only a badly smashed side, and gently: one scrape used to drag the car sideways for good ("it steers right by itself")
+	return (maxf(0.0, 0.3 - zone.right) - maxf(0.0, 0.3 - zone.left)) * 0.5
 
 
 ## Camber wobble for one wheel (rotation.z).

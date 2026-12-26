@@ -3,22 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdmex3ufugku0"
-path="res://.godot/imported/aagbaaz_Image_0.jpg-91339195b99a76e15c5d3d31e6d38476.ctex"
+path.s3tc="res://.godot/imported/aagbaaz_Image_0.jpg-91339195b99a76e15c5d3d31e6d38476.s3tc.ctex"
+path.etc2="res://.godot/imported/aagbaaz_Image_0.jpg-91339195b99a76e15c5d3d31e6d38476.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "f41419d0f63453a1cd88d8250ca786a7"
+"md5": "186a89f9888eacbf7f627c7f7ff43a4d"
 }
 
 [deps]
 
 source_file="res://assets/world/cars/aagbaaz_Image_0.jpg"
-dest_files=["res://.godot/imported/aagbaaz_Image_0.jpg-91339195b99a76e15c5d3d31e6d38476.ctex"]
+dest_files=["res://.godot/imported/aagbaaz_Image_0.jpg-91339195b99a76e15c5d3d31e6d38476.s3tc.ctex", "res://.godot/imported/aagbaaz_Image_0.jpg-91339195b99a76e15c5d3d31e6d38476.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

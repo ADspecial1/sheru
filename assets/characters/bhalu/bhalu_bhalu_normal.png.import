@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://csugjhsusb4j8"
-path="res://.godot/imported/bhalu_bhalu_normal.png-be0c3b7ea5fa2293b06006d186819cca.ctex"
+path.s3tc="res://.godot/imported/bhalu_bhalu_normal.png-be0c3b7ea5fa2293b06006d186819cca.s3tc.ctex"
+path.etc2="res://.godot/imported/bhalu_bhalu_normal.png-be0c3b7ea5fa2293b06006d186819cca.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c2678d2af9bfddd4ee8e290d5ecb56cc"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/bhalu/bhalu_bhalu_normal.png"
-dest_files=["res://.godot/imported/bhalu_bhalu_normal.png-be0c3b7ea5fa2293b06006d186819cca.ctex"]
+dest_files=["res://.godot/imported/bhalu_bhalu_normal.png-be0c3b7ea5fa2293b06006d186819cca.s3tc.ctex", "res://.godot/imported/bhalu_bhalu_normal.png-be0c3b7ea5fa2293b06006d186819cca.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

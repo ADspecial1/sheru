@@ -5,8 +5,8 @@ extends Node
 ## No police during a turf war (it's gang business). Saved in Game.turfs {"0": true, ...}.
 
 const WAVES := [3, 6, 5]       # extra fighters per wave (wave 1 also has the 5-strong adda crew; wave 3 adds the boss)
-const INCOME := 100000
-const WIN_REWARD := 2000000
+const INCOME := 20000
+const WIN_REWARD := 1000000
 const SULTAN_REWARD := 10000000
 const DEFEND_SECS := 90.0
 
@@ -176,7 +176,7 @@ func on_gang_down(g: Dictionary) -> bool:
 		g.erase("war")
 		g["hostile"] = false
 		fr.money += WIN_REWARD / 4
-		fr.controls.notify("HIDEOUT DEFENDED!  +₹5,00,000", 3.0)
+		fr.controls.notify("HIDEOUT DEFENDED!  +₹2,50,000", 3.0)
 		fr.controls.show_mission("FREE ROAM", "ROYAL HEIGHTS", fr._next_hint())
 		Audio.voice("gang_khatam")
 		return true
@@ -188,17 +188,18 @@ func _win(g: Dictionary) -> void:
 	war = null
 	g.erase("war")
 	g["hostile"] = false
+	st.gang_beaten.emit(i)   # a story "fight" step counts the hideout war too
 	Game.turfs[str(i)] = true
 	Game.save_game()
 	st._reset_gang(g)
 	_claim_visuals(i, true)
 	fr.money += WIN_REWARD
-	fr.controls.notify("TURF TAKEN!  SHERU'S HIDEOUT  +₹20,00,000", 4.0)
-	fr.controls.show_mission("FREE ROAM", "ROYAL HEIGHTS", "The hideout earns ₹1 lakh / minute  •  defend it from attacks")
+	fr.controls.notify("TURF TAKEN!  SHERU'S HIDEOUT  +₹10,00,000", 4.0)
+	fr.controls.show_mission("FREE ROAM", "ROYAL HEIGHTS", "The hideout earns ₹20,000 / minute  •  defend it from attacks")
 	Audio.voice("turf_win")
 	_victory_fx(g["home"])
 	Cloud.track("turfs_won")
-	if owned_count() == st.gangs.size():
+	if i < 3 and [0, 1, 2].all(owned):   # the city's three; the village hideouts are extra
 		get_tree().create_timer(4.5).timeout.connect(func():
 			fr.money += SULTAN_REWARD
 			fr.controls.notify("SULTAN OF THE CITY!  +₹1 CRORE", 5.0)
@@ -270,7 +271,7 @@ func _process(delta: float) -> void:
 		if _income_t >= 60.0:
 			_income_t = 0.0
 			fr.money += INCOME * n
-			fr.controls.add_floater("HIDEOUT INCOME  +₹%d LAKH" % n, Color(1, 0.8, 0.3))
+			fr.controls.add_floater("HIDEOUT INCOME  +₹%s" % preload("res://scripts/life.gd")._fmt(INCOME * n), Color(1, 0.8, 0.3))
 		if defend.is_empty() and war == null:
 			_attack_t -= delta
 			if _attack_t <= 0.0:
@@ -298,7 +299,7 @@ func _start_attack() -> void:
 			mine.append(i)
 	var i: int = mine[randi() % mine.size()]
 	var g: Dictionary = st.gangs[i]
-	defend = {"g": g, "t": DEFEND_SECS}
+	defend = {"g": g, "t": DEFEND_SECS + fr.player.global_position.distance_to(g["home"]) / 20.0}   # the villages are a long drive
 	g["hostile"] = false
 	g["war"] = true   # gang business: no police
 	for k in 5:

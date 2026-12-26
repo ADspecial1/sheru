@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://msbg2upn0155"
-path="res://.godot/imported/sonesher_Image_0.jpg-3151800c601549261ff1a3b1359cd888.ctex"
+path.s3tc="res://.godot/imported/sonesher_Image_0.jpg-3151800c601549261ff1a3b1359cd888.s3tc.ctex"
+path.etc2="res://.godot/imported/sonesher_Image_0.jpg-3151800c601549261ff1a3b1359cd888.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5d3653209ffc24ffa4dfc2e59eb80a4c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/world/cars/sonesher_Image_0.jpg"
-dest_files=["res://.godot/imported/sonesher_Image_0.jpg-3151800c601549261ff1a3b1359cd888.ctex"]
+dest_files=["res://.godot/imported/sonesher_Image_0.jpg-3151800c601549261ff1a3b1359cd888.s3tc.ctex", "res://.godot/imported/sonesher_Image_0.jpg-3151800c601549261ff1a3b1359cd888.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

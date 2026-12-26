@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlucsrdr0q1in"
-path="res://.godot/imported/leopard_leopard_albedo.png-13b9c869ffb82ef9242add13e2b0e417.ctex"
+path.s3tc="res://.godot/imported/leopard_leopard_albedo.png-13b9c869ffb82ef9242add13e2b0e417.s3tc.ctex"
+path.etc2="res://.godot/imported/leopard_leopard_albedo.png-13b9c869ffb82ef9242add13e2b0e417.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "00d28436077fe9782e43bb91c3b851f8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/leopard/leopard_leopard_albedo.png"
-dest_files=["res://.godot/imported/leopard_leopard_albedo.png-13b9c869ffb82ef9242add13e2b0e417.ctex"]
+dest_files=["res://.godot/imported/leopard_leopard_albedo.png-13b9c869ffb82ef9242add13e2b0e417.s3tc.ctex", "res://.godot/imported/leopard_leopard_albedo.png-13b9c869ffb82ef9242add13e2b0e417.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

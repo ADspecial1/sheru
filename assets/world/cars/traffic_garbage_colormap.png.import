@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://csricm641rtlp"
-path="res://.godot/imported/traffic_garbage_colormap.png-d1645ef89a69070f21f74ab0744fa844.ctex"
+path.s3tc="res://.godot/imported/traffic_garbage_colormap.png-d1645ef89a69070f21f74ab0744fa844.s3tc.ctex"
+path.etc2="res://.godot/imported/traffic_garbage_colormap.png-d1645ef89a69070f21f74ab0744fa844.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8fa2e771fb74ce0bd4942f13b0fb9a3c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/world/cars/traffic_garbage_colormap.png"
-dest_files=["res://.godot/imported/traffic_garbage_colormap.png-d1645ef89a69070f21f74ab0744fa844.ctex"]
+dest_files=["res://.godot/imported/traffic_garbage_colormap.png-d1645ef89a69070f21f74ab0744fa844.s3tc.ctex", "res://.godot/imported/traffic_garbage_colormap.png-d1645ef89a69070f21f74ab0744fa844.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

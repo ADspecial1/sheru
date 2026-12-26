@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://7pk8a5x2dnex"
-path="res://.godot/imported/hyena_hyena_metallic-hyena_roughness.png-56ad016cedf773e5fa9abcf271b8225e.ctex"
+path.s3tc="res://.godot/imported/hyena_hyena_metallic-hyena_roughness.png-56ad016cedf773e5fa9abcf271b8225e.s3tc.ctex"
+path.etc2="res://.godot/imported/hyena_hyena_metallic-hyena_roughness.png-56ad016cedf773e5fa9abcf271b8225e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "faa3870d10a807831c79e2952a068a77"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/hyena/hyena_hyena_metallic-hyena_roughness.png"
-dest_files=["res://.godot/imported/hyena_hyena_metallic-hyena_roughness.png-56ad016cedf773e5fa9abcf271b8225e.ctex"]
+dest_files=["res://.godot/imported/hyena_hyena_metallic-hyena_roughness.png-56ad016cedf773e5fa9abcf271b8225e.s3tc.ctex", "res://.godot/imported/hyena_hyena_metallic-hyena_roughness.png-56ad016cedf773e5fa9abcf271b8225e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

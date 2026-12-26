@@ -15,7 +15,7 @@ const STYLES := {
 	"gold":  {"core": Color(1.0, 0.95, 0.75), "tail": Color(1.0, 0.7, 0.15), "sparks": true},
 }
 ## electric cars: arc + glow colour
-const ELECTRIC := {"bijli": Color(0.6, 0.85, 1.0), "jamun": Color(0.7, 0.3, 1.0), "saanp08": Color(0.2, 1.0, 1.0), "saanp09": Color(1.0, 0.3, 0.85)}
+const ELECTRIC := {"bijli": Color(0.6, 0.85, 1.0), "jamun": Color(0.7, 0.3, 1.0), "peetalphan": Color(0.2, 1.0, 1.0), "kaalakarait": Color(1.0, 0.3, 0.85)}
 const EXPOSED_ENGINE := ["racer", "barfani", "brute", "aagbaaz", "kabaadi"]
 
 var fr
@@ -33,7 +33,7 @@ static func style_of(c) -> String:
 	var k: String = c.kind
 	if k in ["aagbaaz", "redsport"]:
 		return "fire"
-	if k.begins_with("saanp") or k.begins_with("naag"):
+	if preload("res://scripts/villages.gd").NAAG_CARS.has(k):
 		return "naag"
 	if k in ["supercar", "sonesher", "sonabhalu"] or int(Game.paint.get(k, -1)) == 5:   # gold cars / GOLD CHROME paint
 		return "gold"
@@ -183,6 +183,20 @@ class CarFx extends Node3D:
 		flames.color_ramp = _ramp([Color(Color.WHITE.lerp(st["core"], 0.6), 0.95), Color(st["core"], 0.9), Color(st["tail"], 0.55), Color(st["tail"], 0.0)])
 		add_child(flames)
 		pts_cache = pts
+		for p in pts:   # hot air behind the pipes (gfx: only with full graphics)
+			var h := MeshInstance3D.new()
+			var hq := QuadMesh.new()
+			hq.size = Vector2(1.5, 1.5) * big
+			h.mesh = hq
+			var hm := ShaderMaterial.new()
+			hm.shader = load("res://assets/world/fx/haze.gdshader")
+			hm.render_priority = -1   # under the flames
+			h.material_override = hm
+			h.position = p + Vector3(0, 0.25, 0.75 * big)
+			h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			h.visible = false
+			add_child(h)
+			haze.append(h)
 		pops = _emitter(48, 0.6, 0.08)
 		pops.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
 		pops.emission_points = pts
@@ -200,6 +214,8 @@ class CarFx extends Node3D:
 			_base_y = mdl.position.y
 
 	var pts_cache := PackedVector3Array()
+	var haze: Array[MeshInstance3D] = []
+	var _heat := 0.0
 
 	## pops emitter roles: "pop" (small flash at the pipes on start), "smoke" (light grey trail after release),
 	## "sparks" (gold cars: a spray of gold sparks from the pipes that bounce on the road while boosting).
@@ -352,6 +368,10 @@ class CarFx extends Node3D:
 		_pop_t -= delta
 		pops.emitting = _pop_t > 0.0 or (boost and st.get("sparks", false))
 		flames.emitting = boost and tank > 0.02
+		_heat = move_toward(_heat, 1.0 if flames.emitting else 0.0, delta * (4.0 if boost else 1.2))   # the air stays hot a moment
+		for h in haze:
+			h.visible = _heat > 0.01 and Game.saver == 0
+			(h.material_override as ShaderMaterial).set_shader_parameter("power", _heat)
 		flames.lifetime = lerpf(0.06, 0.14, tank) * (0.85 + 0.3 * randf()) * float(st.get("big", 1.0))   # length follows the tank, flickers
 		var flick := 0.75 + 0.25 * sin(_t * 47.0) * sin(_t * 31.0)
 		light.light_color = st["tail"] if boost else elec

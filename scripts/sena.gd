@@ -3,10 +3,13 @@ extends Node
 ##   SHER SENA: 4 fighters arrive in a black SUV, fight any gang that is on Sheru, follow him for SENA_SECS, then go.
 ##   MISTRI: a mechanic runs to Sheru's damaged (or wrecked) car and fixes it on the spot, for a fee.
 ## The 3 bodyguards (freeroam.guards) fight too: freeroam._update_guards hands them to fight() while a gang is hostile.
-## Gang members pick the nearest of Sheru / guards / sena (street._member asks ally_near); allies only flinch.
+## Gang members pick the nearest of Sheru / guards / sena (street._member asks ally_near); 6 hits floor an ally for 5 s.
+## They also take on the police who close in on Sheru (fists) and draw pistols on gangs once shots are fired.
 ## Car blasts (car.explode → on_wreck) knock gangs and cops back, hurt Sheru when close and set off cars nearby.
 
 const CarScript := preload("res://scripts/car.gd")
+const WM := preload("res://scripts/weapon_models.gd")
+const Pose := preload("res://scripts/gun_pose.gd")
 const SENA := ["panther", "leopard", "bhalu", "rhino"]
 const SENA_SECS := 120.0
 const SENA_COOLDOWN := 60.0
@@ -201,7 +204,7 @@ func _update_mistri(delta: float) -> void:
 				return
 			_face(n, to, delta)
 			_put(n, n.global_position + to.normalized() * minf(8.0 * delta, to.length()))
-			_play(ap, "run")
+			Beast.gait(ap, 8.0)
 		"fix":
 			c.stun = 0.2   # holds still while he works
 			c.spin = 0.0
@@ -217,7 +220,7 @@ func _update_mistri(delta: float) -> void:
 		"leave":
 			var away: Vector3 = -n.global_transform.basis.z
 			_put(n, n.global_position + away * 4.0 * delta)
-			_play(ap, "walk")
+			Beast.gait(ap, 4.0)
 			if mistri["t"] > 3.0:
 				n.queue_free()
 				mistri = {}
@@ -300,7 +303,7 @@ func _process(delta: float) -> void:
 			var spd := minf(d * 2.8, 9.5)
 			_put(n, n.global_position + to / d * minf(spd * delta, d))
 			_face(n, to, delta)
-			_play(u["anim"], "run" if spd > 4.5 else "walk")
+			Beast.gait(u["anim"], spd)
 		else:
 			_face(n, cf, delta)
 			_play(u["anim"], "stand")
@@ -311,52 +314,148 @@ func fight(u: Dictionary, delta: float) -> bool:
 	if fr.driving:
 		return false
 	var n: Node3D = u["node"]
-	var tg := _target(n.global_position)
-	if tg.is_empty():
-		return false
 	var ap: AnimationPlayer = u["anim"]
-	ap.speed_scale = 1.0
-	var m: Dictionary = tg["m"]
 	u["t"] = u.get("t", 0.0) - delta
 	u["cd"] = u.get("cd", 0.0) - delta
-	var to: Vector3 = m["node"].position - n.global_position
+	if u.get("down", 0.0) > 0.0:   # beaten down for a moment (ally_hit)
+		u["down"] -= delta
+		if u["down"] <= 1.2 and ap.current_animation == "ko":
+			_play(ap, "getup")
+		_gun(u, false, Vector3.ZERO)
+		return true
+	var tg := _target(n.global_position)
+	if tg.is_empty():
+		_gun(u, false, Vector3.ZERO)
+		return false
+	ap.speed_scale = 1.0
+	var e: Node3D = tg["node"]
+	var to: Vector3 = e.global_position - n.global_position
 	to.y = 0.0
 	var d := maxf(to.length(), 0.01)
 	_face(n, to, delta)
+	var armed: bool = tg["cop"].is_empty() and not tg.has("civ") and d > 3.0 and (fr.guns.hot > 0.0 or fr.guns.aiming)   # guns against gangs, fists for the police
+	_gun(u, armed, to)
 	if u["t"] > 0.0:   # mid-punch or flinching
 		return true
-	if d > REACH:
+	if armed and d < 16.0:
+		_play(ap, "stand")
+		if u["cd"] <= 0.0:
+			u["cd"] = randf_range(0.7, 1.3)
+			_fire(u, e, to / d)
+	elif d > REACH:
 		_put(n, n.global_position + to / d * minf(7.5 * delta, d - REACH + 0.2))
-		_play(ap, "run")
+		Beast.gait(ap, 7.5)
 	elif u["cd"] <= 0.0:
 		u["cd"] = 0.75 + randf() * 0.6
 		u["t"] = 0.5
 		_play(ap, ["punch1", "punch2", "kick"].pick_random(), true)
-		var g: Dictionary = tg["g"]
 		var push := to / d * 1.6
 		get_tree().create_timer(0.22).timeout.connect(func():
-			if is_instance_valid(n) and m["state"] != "down" and n.global_position.distance_to(m["node"].position) < REACH + 0.8:
-				st._damage(g, m, 0.3, push, false))
+			if is_instance_valid(n) and is_instance_valid(e) and n.global_position.distance_to(e.global_position) < REACH + 0.8:
+				_land(tg, push))
 	else:
 		_play(ap, "stand")
 	return true
 
 
+## A guard's fist lands.
+func _land(tg: Dictionary, push: Vector3) -> void:
+	var c: Dictionary = tg["cop"]
+	if not c.is_empty():
+		c["gh"] = c.get("gh", 0) + 1
+		if c["gh"] % 2 == 0:
+			st._knock_cop(c, false, 5.0)
+		elif c["t"] <= 0.0:
+			c["atk"] = 0.4
+			_play(c["ap"], "hit_light", true)
+			Audio.sfx("hit_light", -4.0)
+	elif tg.has("g"):
+		if tg["m"]["state"] != "down":
+			st._damage(tg["g"], tg["m"], 0.3, push, false)
+	elif tg["m"]["hp"] > 0:
+		if randf() < 0.5:   # they block: a rival squad is no street gang
+			tg["hit"].call(tg["m"])
+
+
+## The guard's pistol: same model and same two-paw hold as Sheru's (gun_pose.gd). Made the first time he needs it.
+func _gun(u: Dictionary, on: bool, to: Vector3) -> void:
+	if not u.has("gun"):
+		if not on:
+			return
+		var sk: Skeleton3D = u["node"].find_children("*", "Skeleton3D", true, false)[0]
+		var att := BoneAttachment3D.new()
+		for i in sk.get_bone_count():
+			if sk.get_bone_name(i).ends_with("RightHand"):
+				att.bone_idx = i
+		sk.add_child(att)
+		var w := Node3D.new()
+		att.add_child(w)
+		w.scale = Vector3.ONE / att.global_transform.basis.get_scale()
+		var gm := WM.make("pistol")
+		var hold := Pose.hold()
+		gm.transform = Transform3D(hold.basis.scaled(gm.scale), hold.origin)
+		w.add_child(gm)
+		var pose := Pose.new()
+		pose.fore = WM.point(gm, "Fore")
+		sk.add_child(pose)
+		u["gun"] = att
+		u["pose"] = pose
+		u["muzzle"] = gm.find_child("Muzzle", true, false)
+	u["gun"].visible = on
+	u["pose"].want = 1.0 if on else 0.0
+	if on:
+		u["pose"].aim = to + Vector3.DOWN * 0.3
+
+
+func _fire(u: Dictionary, e: Node3D, dir: Vector3) -> void:
+	var a: Vector3 = u["muzzle"].global_position
+	var b := e.global_position + Vector3.UP * 1.3
+	var q := PhysicsRayQueryParameters3D.create(u["node"].global_position + Vector3.UP * 1.6, b, 1, [fr.player.get_rid()])
+	var h: Dictionary = fr.get_world_3d().direct_space_state.intersect_ray(q)
+	var hit := h.is_empty() and randf() < 0.65
+	if not hit:
+		b = h["position"] if h else b + Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.8), 0) + dir * 6.0
+	u["pose"].recoil = 1.0
+	fr.guns.fx.muzzle(a, dir, Color(1, 0.78, 0.4), 0.8)
+	fr.guns._tracer(a, b, "")
+	Audio.sfx("shot_pistol", -9.0, 0.12)
+	if hit:
+		fr.guns._shoot(e, dir, 1, false, false)
+	elif h and h["collider"].is_in_group("cars"):
+		fr.guns._shoot_car(h["collider"], b, dir, 0.03)
+
+
+## Closest one who is after Sheru: {node, cop: {} or the cop, m, g or hit}.
 func _target(from: Vector3) -> Dictionary:
 	var best := {}
 	var bd := 1e9
 	var sp: Vector3 = fr.player.global_position
+	var all := []
 	for g in st.gangs:
-		if not g["hostile"]:
+		if g["hostile"]:
+			for m in g["members"]:
+				if m["state"] != "down":
+					all.append({"node": m["node"], "cop": {}, "m": m, "g": g})
+	if fr.story:
+		for t in fr.story.rivals.thugs:
+			if t["hp"] > 0:
+				all.append({"node": t["node"], "cop": {}, "m": t, "hit": fr.story.rivals.hit})
+		for t in fr.story._thugs:
+			if t["hp"] > 0:
+				all.append({"node": t["node"], "cop": {}, "m": t, "hit": fr.story.hit})
+	for c in st.cops:
+		if c["t"] <= 0.0 and c["node"].global_position.distance_to(sp) < 12.0:   # they guard him, they don't hunt police
+			all.append({"node": c["node"], "cop": c, "m": c})
+	for d in fr.react.fighters():
+		all.append({"node": d["node"], "cop": {}, "m": d, "hit": fr.react.ally_strike, "civ": true})
+	for t in all:
+		var n: Node3D = t["node"]
+		if not is_instance_valid(n) or not n.visible or n.global_position.distance_to(sp) > FIGHT_R:
 			continue
-		for m in g["members"]:
-			var mp: Vector3 = m["node"].position
-			if m["state"] == "down" or not m["node"].visible or mp.distance_to(sp) > FIGHT_R:
-				continue
-			var d := mp.distance_to(from)
-			if d < bd:
-				bd = d
-				best = {"g": g, "m": m}
+		var d := n.global_position.distance_to(from)
+		if d < bd:
+			bd = d
+			best = t
 	return best
 
 
@@ -369,17 +468,25 @@ func ally_near(pos: Vector3, than: float) -> Node3D:
 	for u in troops + fr.guards:
 		var n: Node3D = u["node"]
 		var d := n.global_position.distance_to(pos)
-		if n.visible and d < bd:
+		if n.visible and d < bd and u.get("down", 0.0) <= 0.0:
 			best = n
 			bd = d
 	return best
 
 
+## 6 hits put him on the ground for 5 s.
 func ally_hit(n: Node3D) -> void:
 	for u in troops + fr.guards:
 		if u["node"] == n:
 			u["t"] = 0.4
-			_play(u["anim"], "hit_light", true)
+			u["hurt"] = u.get("hurt", 0) + 1
+			if u["hurt"] >= 6:
+				u["hurt"] = 0
+				u["down"] = 5.0
+				_play(u["anim"], "knockdown", true)
+				u["anim"].queue("ko")
+			else:
+				_play(u["anim"], "hit_light", true)
 			Audio.sfx("hit_light", -6.0)
 			return
 
@@ -441,7 +548,7 @@ func _fwd() -> Vector3:
 
 
 func _put(n: Node3D, p: Vector3) -> void:
-	n.global_position = Vector3(p.x, fr.terrain.lift(p.x, p.z), p.z)
+	fr.stand(n, p, get_process_delta_time(), fr.player.global_position.y if not fr.driving else -INF, fr.player.swimming)
 
 
 func _face(n: Node3D, to: Vector3, delta: float) -> void:
@@ -454,5 +561,6 @@ func _play(ap: AnimationPlayer, clip: String, restart := false) -> void:
 		return
 	if restart or ap.current_animation != clip:
 		ap.play(clip, 0.12)
+		ap.speed_scale = 1.0
 		if restart:
 			ap.seek(0.0, true)

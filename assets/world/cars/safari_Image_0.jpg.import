@@ -3,22 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://qjde3xf2rvo7"
-path="res://.godot/imported/safari_Image_0.jpg-4efbeee2bc63cea72f4290c32c45ad5f.ctex"
+path.s3tc="res://.godot/imported/safari_Image_0.jpg-4efbeee2bc63cea72f4290c32c45ad5f.s3tc.ctex"
+path.etc2="res://.godot/imported/safari_Image_0.jpg-4efbeee2bc63cea72f4290c32c45ad5f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "28c8cd76acb9cf1538a6241e4fd30192"
+"md5": "ff818d434ca69be481ee0005c2170b68"
 }
 
 [deps]
 
 source_file="res://assets/world/cars/safari_Image_0.jpg"
-dest_files=["res://.godot/imported/safari_Image_0.jpg-4efbeee2bc63cea72f4290c32c45ad5f.ctex"]
+dest_files=["res://.godot/imported/safari_Image_0.jpg-4efbeee2bc63cea72f4290c32c45ad5f.s3tc.ctex", "res://.godot/imported/safari_Image_0.jpg-4efbeee2bc63cea72f4290c32c45ad5f.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

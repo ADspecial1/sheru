@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7pxxqm7ngbbh"
-path="res://.godot/imported/rana_rana_normal.png-ec052d1e4b363b28352b86e3368e85d7.ctex"
+path.s3tc="res://.godot/imported/rana_rana_normal.png-ec052d1e4b363b28352b86e3368e85d7.s3tc.ctex"
+path.etc2="res://.godot/imported/rana_rana_normal.png-ec052d1e4b363b28352b86e3368e85d7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9e247ec481bfb5fe1c4571f168d41e76"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/rana/rana_rana_normal.png"
-dest_files=["res://.godot/imported/rana_rana_normal.png-ec052d1e4b363b28352b86e3368e85d7.ctex"]
+dest_files=["res://.godot/imported/rana_rana_normal.png-ec052d1e4b363b28352b86e3368e85d7.s3tc.ctex", "res://.godot/imported/rana_rana_normal.png-ec052d1e4b363b28352b86e3368e85d7.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

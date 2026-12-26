@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buj4fq5hkedpx"
-path="res://.godot/imported/sheru_sheru_albedo.png-32db58f01cb3be56a23beeb8bb73b85a.ctex"
+path.s3tc="res://.godot/imported/sheru_sheru_albedo.png-32db58f01cb3be56a23beeb8bb73b85a.s3tc.ctex"
+path.etc2="res://.godot/imported/sheru_sheru_albedo.png-32db58f01cb3be56a23beeb8bb73b85a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "02f1e864d5114e71ee76949a15480a36"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/sheru/sheru_sheru_albedo.png"
-dest_files=["res://.godot/imported/sheru_sheru_albedo.png-32db58f01cb3be56a23beeb8bb73b85a.ctex"]
+dest_files=["res://.godot/imported/sheru_sheru_albedo.png-32db58f01cb3be56a23beeb8bb73b85a.s3tc.ctex", "res://.godot/imported/sheru_sheru_albedo.png-32db58f01cb3be56a23beeb8bb73b85a.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

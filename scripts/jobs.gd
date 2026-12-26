@@ -10,13 +10,13 @@ extends Node
 ## The last three put Sheru straight on the right ride at the start line.
 
 const JOBS := {
-	"sawaari": ["TAXI", "Pick up the passenger and drive them to their stop", "₹50K - 3 LAKH"],
-	"delivery": ["DELIVERY", "Grab the parcel and deliver it on time", "₹40K - 2 LAKH"],
-	"race": ["STREET RACE", "6 checkpoints against the clock", "₹1 - 10 LAKH"],
-	"goonda": ["WANTED THUG", "Catch the fleeing thug for a police reward", "₹2 - 5 LAKH"],
-	"jetski": ["JET SKI RACE", "7 buoys on the sea, start at Sheru Pier", "₹2 - 12 LAKH"],
-	"rally": ["SHER NAGAR RALLY", "Country roads + jumps against the clock", "₹3 - 15 LAKH"],
-	"sky": ["SKY RACE", "Fly the helicopter through 7 gates", "₹2 - 12 LAKH"],
+	"sawaari": ["TAXI", "Pick up the passenger and drive them to their stop", "₹20K - 1.2 LAKH"],
+	"delivery": ["DELIVERY", "Grab the parcel and deliver it on time", "₹15K - 80K"],
+	"race": ["STREET RACE", "6 checkpoints against the clock", "₹40K - 3 LAKH"],
+	"goonda": ["WANTED THUG", "Catch the fleeing thug for a police reward", "₹60K - 1.5 LAKH"],
+	"jetski": ["JET SKI RACE", "7 buoys on the sea, start at Sheru Pier", "₹60K - 3.6 LAKH"],
+	"rally": ["SHER NAGAR RALLY", "Country roads + jumps against the clock", "₹75K - 4.5 LAKH"],
+	"sky": ["SKY RACE", "Fly the helicopter through 7 gates", "₹60K - 3.6 LAKH"],
 }
 ## Fixed courses (x, z). Water: a lap of SHERU SAGAR (lake x -560..800, z 560..1110), clear of the pier (x 130).
 const SEA_COURSE := [Vector2(250, 700), Vector2(560, 760), Vector2(700, 980), Vector2(300, 1040), Vector2(-250, 1000),
@@ -233,6 +233,7 @@ func _next_leg(msg: String) -> void:
 
 
 func _pay(amount: int, title: String) -> void:
+	amount = int(amount * 0.3 / 1000.0) * 1000   # release economy: a job is a wage, not a jackpot
 	fr.money += amount
 	fr.controls.banner(title, "+₹%s" % fr.life._fmt(amount), 3.0)
 	Audio.sfx("coin", 0.0)

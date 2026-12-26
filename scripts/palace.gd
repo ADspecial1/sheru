@@ -31,6 +31,7 @@ var party: Node3D         # pool party: lights + dancers, only ticked while Sher
 var _dancers: Array = []  # AnimationPlayers
 var _disco: Array = []
 var _party_t := 0.0
+var _at_party := false
 var _cache := {}
 var _glass: Array = []    # W1 kit window glass: glows warm gold at night
 var _night_lights: Node3D # facade uplights, night only
@@ -84,6 +85,21 @@ func box(pos: Vector3, size: Vector3, col: Color, solid := true, rough := 0.8, m
 		var mi := Beast.part(root, Beast.box(size), col, pos, Vector3.ONE, Vector3.ZERO, rough, metal)
 		if col == MARBLE:
 			mi.material_override = Beast.tex_mat("marble", 4.0, Color(1, 0.97, 0.92), 0.2)
+
+
+## What Sheru and his guards stand on (layer 9): the drawn floors lie 5-18 cm above the ground plane, so feet sank in.
+## Cars don't collide with it.
+func plate(x: float, z: float, sx: float, sz: float, top: float) -> void:
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 256
+	sb.collision_mask = 0
+	sb.position = Vector3(x, top - 0.25, z)
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(sx, 0.5, sz)
+	cs.shape = sh
+	sb.add_child(cs)
+	root.add_child(sb)
 
 
 ## Wall from a to b (on the XZ plane) with optional door gaps [[centre_along, width], ...] up to `door_h`.
@@ -174,7 +190,8 @@ func wall(a: Vector2, b: Vector2, y0: float, h: float, gaps := [], door_h := 4.0
 			box(pos2, Vector3(g[1], lh, 0.6) if along_x else Vector3(0.6, lh, g[1]), col)
 			var fp := Vector3(g[0], y0 + door_h, fixed) if along_x else Vector3(fixed, y0 + door_h, g[0])
 			box(fp, Vector3(g[1] + 0.4, 0.3, 0.75) if along_x else Vector3(0.75, 0.3, g[1] + 0.4), GOLD, false, 0.3, 0.45)
-		_open_doors(along_x, fixed, y0, g, minf(door_h, h))
+		if g[1] < 12.0:   # the estate gate is a 32 m gateway: its "doors" lay across the road as two 15 m walls (owner 2026-12-24)
+			_open_doors(along_x, fixed, y0, g, minf(door_h, h))
 	if side != 0:
 		trim(a, b, y0, h, gaps, side, door_h)
 
@@ -222,11 +239,26 @@ func _open_doors(along_x: bool, fixed: float, y0: float, g: Array, door_h: float
 		if along_x:
 			var p := Vector3(hinge + off_along, y0 + (door_h - 0.1) / 2.0, fixed + off_n)
 			Beast.part(root, Beast.box(leaf), Color(0.3, 0.15, 0.06), p, Vector3.ONE, Vector3(0, a, 0), 0.5)
+			_solid(p, leaf, a)
 			Beast.part(root, Beast.box(Vector3(0.08, 0.3, 0.22)), GOLD, Vector3(knob_along, y0 + 1.1, fixed + off_n * 1.8), Vector3.ONE, Vector3(0, a, 0), 0.3, 0.6)
 		else:
 			var p2 := Vector3(fixed + off_n, y0 + (door_h - 0.1) / 2.0, hinge + off_along)
 			Beast.part(root, Beast.box(Vector3(leaf.z, leaf.y, leaf.x)), Color(0.3, 0.15, 0.06), p2, Vector3.ONE, Vector3(0, a, 0), 0.5)
+			_solid(p2, Vector3(leaf.z, leaf.y, leaf.x), a)
 			Beast.part(root, Beast.box(Vector3(0.22, 0.3, 0.08)), GOLD, Vector3(fixed + off_n * 1.8, y0 + 1.1, knob_along), Vector3.ONE, Vector3(0, a, 0), 0.3, 0.6)
+
+
+## Collision only.
+func _solid(pos: Vector3, size: Vector3, yaw := 0.0) -> void:
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	sb.add_child(cs)
+	sb.position = pos
+	sb.rotation.y = yaw
+	root.add_child(sb)
 
 
 ## CC0 furniture piece scaled so its longest side is `size` metres, standing on `pos` (y = floor).
@@ -326,6 +358,7 @@ func _grounds() -> void:
 	wall(Vector2(x0, z1), Vector2(x1, z1), 0, 3.0, [[0.0, 32.0]], 9.0)
 	for gx in [-16.6, 16.6]:   # gate towers (W1 kit, 0.42 scale ≈ 14 m) round the old collision pillars
 		box(Vector3(gx, 3.0, z1), Vector3(1.6, 6.0, 1.6), CREAM)
+		_solid(Vector3(gx, 3.0, z1), Vector3(3.4, 6.0, 3.4))   # as wide as the tower drawn round it
 		kit("tower", Vector3(gx, 0, z1)).scale = Vector3.ONE * 0.42
 	kit("gate", Vector3(0, 0, z1))
 	label("SINGH NIWAS", Vector3(0, 7.4, z1 + 0.72), 170)
@@ -382,6 +415,11 @@ func _shell() -> void:
 	var zf := PALACE.end.y
 	# floors: marble ground, first-floor slabs over the wings, roof over everything
 	box(Vector3(0, 0.08, (zb + zf) / 2), Vector3(80, 0.1, 34), MARBLE, false, 0.25)
+	plate(0, (zb + zf) / 2, 80, 34, 0.13)
+	plate(0, (zb + zf) / 2, 4.5, 33, 0.18)   # hall carpet
+	plate(0, -2, 8, 32, 0.09)                # drive
+	plate(0, -2, 3.2, 32, 0.12)              # its carpet
+	plate(0, (ESTATE.position.y + ESTATE.end.y) / 2, ESTATE.size.x, ESTATE.size.y, 0.05)   # lawn
 	for sx in [-1.0, 1.0]:
 		box(Vector3(sx * 26, F1 - 0.25, (zb + zf) / 2), Vector3(28, 0.5, 34), MARBLE, true, 0.25)
 	box(Vector3(0, ROOF - 0.25, (zb + zf) / 2), Vector3(80.6, 0.5, 34.6), CREAM)
@@ -405,6 +443,10 @@ func _shell() -> void:
 		var sh := kit("niwas_shadow", nw.position)
 		for mi in sh.find_children("*", "MeshInstance3D", true, false):
 			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	for sx in [-1.0, 1.0]:   # the carved facade stands 0.6 m proud of the walls: solid too
+		_solid(Vector3(sx * 40.6, 6, (zb + zf) / 2), Vector3(0.6, 12, 35.2))
+		_solid(Vector3(sx * 25.3, 6, zf + 0.6), Vector3(31.2, 12, 0.6))
+	_solid(Vector3(0, 6, zb - 0.6), Vector3(81.8, 12, 0.6))
 	for i in 14:
 		var wx := -38.0 + i * 5.43 + 2.7
 		if absf(wx) > 10.8:
@@ -969,7 +1011,11 @@ func tick(delta: float, p: Vector3) -> bool:
 		if not (ap as AnimationPlayer).is_playing():
 			ap.play(DANCE[randi() % DANCE.size()], 0.2)
 			ap.speed_scale = randf_range(0.9, 1.3)
-	return p.distance_to(root.global_position + POOL) < 30.0
+	# music + banner only on the pool lawn itself (was a 30 m circle: it reached the street, the gate and the hall)
+	var q := p - root.global_position - POOL
+	var pad := 2.0 if _at_party else 0.0   # hysteresis: no on/off at the edge
+	_at_party = absf(q.x) < 14.5 + pad and absf(q.z) < 10.5 + pad and q.y < 4.0 and not inside(p)
+	return _at_party
 
 
 ## Next floor for a pad at height `fy` (ground → first → roof → ground).
@@ -996,7 +1042,7 @@ func staff(v) -> void:
 		["CHAMPA", "leopard", Vector3(-24, 0, -25.5), PI, "talk", {}, ["Namaste, Sheru bhaiya! The living room is spotless.", "Zara madam's flowers came this morning.", "Feet off the sofa, bhaiya! Just kidding."]],
 		["GULABO", "leopard", Vector3(-21, F1, -33), PI / 2, "talk", {}, ["Your bed is made, bhaiya. Gold silk sheets!", "The khazana is locked. Only you have the key.", "So many crowns... which one today?"]],
 		["PINTU", "jackal", Vector3(39.0, 0, -24), PI / 2, "shop", {"item": "SHER SODA", "price": 500, "heal": 0.5}, ["One Sher Special nimbu soda! Full josh!"]],
-		["MUNSHI JI", "hyena", Vector3(28.6, F1, -26.4), PI, "pay", {"amount": 500000, "label": "₹5 LAKH"}, ["Your pocket money, Sheru baba. Five lakh, cash.", "Already paid, baba! Come back in a few minutes."]],
+		["MUNSHI JI", "hyena", Vector3(28.6, F1, -26.4), PI, "pay", {"amount": 25000, "label": "₹25,000", "every": 1200.0}, ["Your pocket money, Sheru baba. Twenty-five thousand, cash.", "Already paid, baba! Earn the rest in the city."]],
 		["MALI KAKA", "jackal", Vector3(-12, 0, -12), 0.0, "walker", [Vector3(-12, 0, -12), Vector3(-12, 0, 9)], ["The roses are blooming for you, baba.", "Careful! I just watered the lawn."]],
 	]
 	for s in people:

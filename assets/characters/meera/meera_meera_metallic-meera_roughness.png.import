@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://g48thnityd44"
-path="res://.godot/imported/meera_meera_metallic-meera_roughness.png-dd191d69e8c8e3e25bc3b75b811ba23d.ctex"
+path.s3tc="res://.godot/imported/meera_meera_metallic-meera_roughness.png-dd191d69e8c8e3e25bc3b75b811ba23d.s3tc.ctex"
+path.etc2="res://.godot/imported/meera_meera_metallic-meera_roughness.png-dd191d69e8c8e3e25bc3b75b811ba23d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1aed68865024f93f51d83c65f1576ac2"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/meera/meera_meera_metallic-meera_roughness.png"
-dest_files=["res://.godot/imported/meera_meera_metallic-meera_roughness.png-dd191d69e8c8e3e25bc3b75b811ba23d.ctex"]
+dest_files=["res://.godot/imported/meera_meera_metallic-meera_roughness.png-dd191d69e8c8e3e25bc3b75b811ba23d.s3tc.ctex", "res://.godot/imported/meera_meera_metallic-meera_roughness.png-dd191d69e8c8e3e25bc3b75b811ba23d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

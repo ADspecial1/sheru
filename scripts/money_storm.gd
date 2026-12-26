@@ -32,7 +32,7 @@ static func note_material() -> StandardMaterial3D:
 
 
 ## Rain notes over `pos` (target's feet) and grow a cash pile there. Returns after spawning.
-static func spawn(parent: Node3D, pos: Vector3) -> void:
+static func spawn(parent: Node3D, pos: Vector3, heap := true) -> void:
 	var rain := CPUParticles3D.new()
 	var q := QuadMesh.new()
 	q.size = NOTE
@@ -59,6 +59,9 @@ static func spawn(parent: Node3D, pos: Vector3) -> void:
 	parent.add_child(rain)
 	rain.global_position = pos + Vector3(0, 4.2, 0)
 	rain.emitting = true
+	if not heap:   # in mid-air there is nothing to pile up on
+		rain.get_tree().create_timer(rain.lifetime + 0.6, false).timeout.connect(rain.queue_free)
+		return
 
 	# cash pile: thin note slabs heaped into a mound, grows as the rain lands, then melts away
 	var mm := MultiMesh.new()

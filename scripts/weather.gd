@@ -28,7 +28,7 @@ var _thunder_in := -1.0
 var _p: GPUParticles3D
 var _pm: ParticleProcessMaterial
 var _dm: StandardMaterial3D
-var _road: StandardMaterial3D
+var _road: ShaderMaterial
 var _q: QuadMesh
 var _soft: GradientTexture2D      # round soft sprite (dust, splashes)
 var _splash: GPUParticles3D
@@ -190,9 +190,9 @@ func tick(delta: float, here: Vector3) -> void:
 	fog_mul = lerpf(1.0, 0.35, k) * lerpf(1.0, 0.07, mist) * lerpf(1.0, 0.12, dust)
 	fog_col = DAY_FOG.lerp(Color(0.5, 0.53, 0.57), k).lerp(Color(0.88, 0.9, 0.92), mist).lerp(Color(0.93, 0.79, 0.56), dust)
 	# wet asphalt: dark + glossy, puddles with rain rings on top (also after dark, until it dries)
-	_road.roughness = lerpf(0.85, 0.12, wet)
-	_road.albedo_color = Color(0.62, 0.62, 0.66).lerp(Color(0.27, 0.28, 0.31), wet)
-	_road.metallic_specular = lerpf(0.5, 0.9, wet)
+	_road.set_shader_parameter("roughness", lerpf(0.85, 0.12, wet))
+	_road.set_shader_parameter("albedo", Color(0.62, 0.62, 0.66).lerp(Color(0.27, 0.28, 0.31), wet))
+	_road.set_shader_parameter("specular", lerpf(0.5, 0.9, wet))
 	_road.next_pass = _puddles if wet > 0.02 else null
 	_puddles.set_shader_parameter("wet", wet)
 	_puddles.set_shader_parameter("rain", rain_k)

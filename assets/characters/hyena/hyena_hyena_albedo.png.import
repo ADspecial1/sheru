@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dladrfm34eqmk"
-path="res://.godot/imported/hyena_hyena_albedo.png-b846d809f952eb358102bac9326812e3.ctex"
+path.s3tc="res://.godot/imported/hyena_hyena_albedo.png-b846d809f952eb358102bac9326812e3.s3tc.ctex"
+path.etc2="res://.godot/imported/hyena_hyena_albedo.png-b846d809f952eb358102bac9326812e3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "af5268e169e70d62ddc2ec26ed99f7c9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/hyena/hyena_hyena_albedo.png"
-dest_files=["res://.godot/imported/hyena_hyena_albedo.png-b846d809f952eb358102bac9326812e3.ctex"]
+dest_files=["res://.godot/imported/hyena_hyena_albedo.png-b846d809f952eb358102bac9326812e3.s3tc.ctex", "res://.godot/imported/hyena_hyena_albedo.png-b846d809f952eb358102bac9326812e3.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

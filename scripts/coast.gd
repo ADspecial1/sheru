@@ -11,6 +11,7 @@ const SAND := 560.0          # sand to here on all four sides, then a 30 m slope
 const SOUTH := 150.0         # Sheru Beach props were laid out for a coast at z 320: shifted out to the new coast
 const ISLE := Vector3(1100, 0, 0)   # SONE KA TAPU: second island, east, joined by SONE KA PUL
 const ISLE_H := 260.0
+const AIRSTRIP := Rect2(1285, -240, 30, 480)   # world x/z, along z
 ## Every island: [centre, half size, name]. Main + Golden Island + three big regions (world ~5x the first island).
 const HILLS := Vector3(0, 0, -1800)
 const FORT := Vector3(-1800, 0, 0)
@@ -30,6 +31,9 @@ const ISLANDS := [[Vector3.ZERO, 560.0, "main"], [ISLE, 260.0, "golden"], [HILLS
 ## ONE continent (no bridges): every region sits inside WORLD; the gaps between them are countryside.
 ## The only inland water is SHERU SAGAR, the lake in front of Sheru Beach (pier, jet ski, boat). Ocean all round.
 const WORLD := Rect2(-2500, -2500, 8300, 4950)   # x -2500..5800, z -2500..2450
+const SeaScript := preload("res://scripts/sea.gd")   # the southern ocean and its islands
+const SHEET := Vector2(15300, 14200)            # drawn water, centred on SeaScript.SEA
+const CELLS := Vector2(151, 131)                # its mesh cells
 const LAKE := Rect2(-560, 560, 1360, 550)       # x -560..800, z 560..1110
 ## Land roads where the old bridges were + links to the villages: [from, to] (axis aligned)
 const LINKS := [[Vector3(RING + 6, 0, 0), Vector3(943, 0, 0)], [Vector3(20, 0, -RING - 6), Vector3(20, 0, -1110)],
@@ -141,6 +145,12 @@ func _mm_place(mesh: Mesh, mat: Material, xforms: Array, vis: float, cols := [])
 
 ## MultiMesh of the first mesh of a GLB (keeps its own materials).
 func _mm_glb(path: String, xforms: Array, vis := 0.0) -> void:
+	var prop := path.get_file().get_basename()
+	var real: Mesh = fr.flora.stand_in(prop)
+	if real:
+		var k: float = fr.flora.STAND_IN[prop][1]
+		_mm_place(real, null, xforms.map(func(x: Transform3D) -> Transform3D: return x * Transform3D(Basis.from_scale(Vector3.ONE * k), Vector3.ZERO)), vis)
+		return
 	var n: Node3D = load(path).instantiate()
 	var mi: MeshInstance3D = n.find_children("*", "MeshInstance3D", true, false)[0]
 	var base: Transform3D = fr._rel_xform(mi, n)
@@ -226,7 +236,7 @@ func _island() -> void:
 		while t2 <= 420.0:
 			if absf(absf(t2) - 260.0) > 18.0 and absf(absf(t2) - 140.0) > 18.0 and absf(t2 - 20.0) > 18.0:
 				fr._building(Vector3(t2, 0, sgn * (RING - 30.0)), Vector2(18, 18))
-				if not (sgn > 0.0 and absf(t2) < 60.0):   # east middle: DUBEY CARS showroom (street.DEALER_POS)
+				if not (sgn > 0.0 and t2 > -60.0 and t2 < 100.0):   # east middle: DUBEY CARS showroom (street.DEALER_POS) + shooting range lane (z 80)
 					fr._building(Vector3(sgn * (RING - 30.0), 0, t2), Vector2(18, 18))
 			t2 += 70.0
 	# palm groves on the outer side of the highway + along every beach
@@ -258,7 +268,7 @@ func _island() -> void:
 			add_child(mi)
 			var sb := StaticBody3D.new()
 			var cs := CollisionShape3D.new()
-			cs.shape = hill.create_convex_shape()
+			cs.shape = hill.create_trimesh_shape()
 			sb.add_child(cs)
 			sb.position = mi.position
 			add_child(sb)
@@ -320,9 +330,46 @@ func _lighthouse(at: Vector3) -> void:
 
 
 ## On land (not in the ocean round the continent or in SHERU SAGAR)?
+var ripples   # ripples.gd: waves pushed by swimmers and boats
+var _sea_mat: ShaderMaterial
+
+
+## Open water at p (whatever stands on it: pier, boat)?
+static func over_water(p: Vector3) -> bool:
+	var q := Vector2(p.x, p.z)
+	return not WORLD.has_point(q) and SeaScript.shore(p) >= 0.0 or LAKE.has_point(q)
+
+
+## Height of the drawn sea at x/z: the shader's waves at the corners of the mesh cell, flat across its triangle.
+func water_y(x: float, z: float) -> float:
+	var o := SeaScript.SEA.get_center() - SHEET / 2.0
+	var c := SHEET / CELLS
+	var i := floorf((x - o.x) / c.x)
+	var j := floorf((z - o.y) / c.y)
+	var u := (x - o.x) / c.x - i
+	var v := (z - o.y) / c.y - j
+	var h := func(a: float, b: float) -> float:
+		var wx := o.x + a * c.x
+		var wz := o.y + b * c.y
+		var dx := absf(wx - LAKE.get_center().x) - LAKE.size.x / 2.0
+		var dz := absf(wz - LAKE.get_center().y) - LAKE.size.y / 2.0
+		var d := -maxf(dx, dz) if maxf(dx, dz) < 0.0 else maxf(absf(wx - WORLD.get_center().x) - WORLD.size.x / 2.0, absf(wz - WORLD.get_center().y) - WORLD.size.y / 2.0)
+		if wz > 2700.0:
+			for isl in SeaScript.ISLES:
+				d = minf(d, Vector2(wx - isl[0].x, wz - isl[0].z).length() - isl[1])
+		return (sin(wx * 0.08 + _t * 1.3) * 0.25 + sin(wz * 0.11 - _t * 1.7) * 0.2) * (0.3 + clampf(d / 120.0, 0.0, 1.0))
+	var p10: float = h.call(i + 1, j)
+	var p01: float = h.call(i, j + 1)
+	if u + v < 1.0:
+		var p00: float = h.call(i, j)
+		return WATER_Y + p00 + (p10 - p00) * u + (p01 - p00) * v
+	var p11: float = h.call(i + 1, j + 1)
+	return WATER_Y + p11 + (p01 - p11) * (1.0 - u) + (p10 - p11) * (1.0 - v)
+
+
 func on_land(p: Vector3) -> bool:
 	var q := Vector2(p.x, p.z)
-	return WORLD.grow(4.0).has_point(q) and not LAKE.grow(-4.0).has_point(q)
+	return WORLD.grow(4.0).has_point(q) and not LAKE.grow(-4.0).has_point(q) or SeaScript.shore(p) < 4.0
 
 
 ## Name of the region (ISLANDS entry) that holds p, "" in the countryside between them.
@@ -411,8 +458,14 @@ func _island_base(c: Vector3, h: float, top: Material, _sand_w := 70.0) -> void:
 	_vis(c + Vector3(0, 0.02, 0), Vector3(h * 2, 0.04, h * 2), Color.WHITE).material_override = top
 
 
+var map_roads := []   # [from, to, width] of every region road, for the map (hud.gd)
+
+
 ## Square loop road (half size r) with centre dashes.
 func _loop_road(c: Vector3, r: float) -> void:
+	for s in [-1.0, 1.0]:
+		map_roads.append([c + Vector3(-r, 0, s * r), c + Vector3(r, 0, s * r), 12.0])
+		map_roads.append([c + Vector3(s * r, 0, -r), c + Vector3(s * r, 0, r), 12.0])
 	var asphalt := Beast.tex_mat("asphalt", 6.0, Color(0.62, 0.62, 0.66))
 	var dashes := []
 	for sgn in [-1.0, 1.0]:
@@ -428,11 +481,54 @@ func _loop_road(c: Vector3, r: float) -> void:
 
 ## Straight road strip between two points on the same x or z line.
 func _road(a: Vector3, b: Vector3, w := 12.0) -> void:
+	map_roads.append([a, b, w])
 	var asphalt := Beast.tex_mat("asphalt", 6.0, Color(0.62, 0.62, 0.66))
 	var mid := (a + b) / 2.0
 	var along_x := absf(a.z - b.z) < 0.1
 	var len := a.distance_to(b)
 	_vis(Vector3(mid.x, ROAD_X_Y if along_x else ROAD_Z_Y, mid.z), Vector3(len, 0.04, w) if along_x else Vector3(w, 0.04, len), Color.WHITE).material_override = asphalt
+
+
+## A hill with shoulders, gullies and a craggy top.
+func _hill(r: float, h: float, n: int) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = n * 7 + 3
+	noise.frequency = 0.022
+	noise.fractal_octaves = 4
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const A := 48
+	const R := 14
+	for j in R + 1:
+		for i in A + 1:
+			var t := float(j) / R
+			var a := float(i % A) / A * TAU
+			var p := Vector2(cos(a), sin(a)) * r * t
+			var g := noise.get_noise_2dv(p)
+			var y := h * pow(0.5 + 0.5 * cos(t * PI), 1.25) * (1.0 + 0.45 * g) + h * 0.10 * absf(noise.get_noise_2dv(p * 3.1)) * (1.0 - t)
+			st.add_vertex(Vector3(p.x, y - 0.25 * smoothstep(0.93, 1.0, t), p.y))
+	for j in R:
+		for i in A:
+			var k := j * (A + 1) + i
+			for q in [k, k + A + 1, k + A + 2, k, k + A + 2, k + 1]:
+				st.add_index(q)
+	st.generate_normals()
+	return st.commit()
+
+
+var _hillm: ShaderMaterial
+
+
+func _hill_mat() -> ShaderMaterial:   # the countryside's grass and rock, on a mesh that has its own heights
+	if _hillm == null:
+		_hillm = ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = (load("res://assets/world/terrain/terrain.gdshader") as Shader).code.replace("shader_type spatial;", "shader_type spatial;\n#define OWN_MESH")
+		_hillm.shader = sh
+		_hillm.set_shader_parameter("grass_tex", load("res://assets/world/tex/grass.jpg"))
+		_hillm.set_shader_parameter("rock_tex", load("res://assets/world/tex/rock.jpg"))
+		_hillm.set_shader_parameter("rock_relief", load("res://assets/world/tex/rock_n.png"))
+	return _hillm
 
 
 # ---------------------------------------------------------------- PINE HILLS (north): forest, hills, lake, village
@@ -473,37 +569,21 @@ func _pine_hills() -> void:
 		var hp := c + Vector3(rng.randf_range(-560, 560), 0, rng.randf_range(-560, 560))
 		if absf(absf(hp.x - c.x) - 420.0) < 60.0 or absf(absf(hp.z - c.z) - 420.0) < 60.0 or hp.distance_to(lake) < 140.0 or absf(hp.x - 20.0) < 50.0:
 			continue
-		var hill := CylinderMesh.new()
-		hill.top_radius = rng.randf_range(6, 14)
-		hill.bottom_radius = rng.randf_range(45, 80)
-		hill.height = rng.randf_range(20, 45)
-		hill.radial_segments = 10
-		hill.rings = 2
+		rng.randf_range(6, 14)   # keeps the later random places as they were
+		var hill := _hill(rng.randf_range(45, 80), rng.randf_range(20, 45), i)
 		var mi := MeshInstance3D.new()
 		mi.mesh = hill
-		mi.material_override = grass
-		mi.position = hp + Vector3(0, hill.height / 2.0, 0)
+		mi.material_override = _hill_mat()
+		mi.position = hp
 		mi.visibility_range_end = 900.0
 		add_child(mi)
 		var sb := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
-		cs.shape = hill.create_convex_shape()
+		cs.shape = hill.create_trimesh_shape()
 		sb.add_child(cs)
 		sb.position = mi.position
 		add_child(sb)
-	# pine forest: clusters of low-poly pines (two MultiMeshes: trunks + foliage)
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.35
-	trunk.bottom_radius = 0.5
-	trunk.height = 4.0
-	trunk.radial_segments = 6
-	var crown := CylinderMesh.new()
-	crown.top_radius = 0.1
-	crown.bottom_radius = 3.4
-	crown.height = 9.0
-	crown.radial_segments = 7
-	var trunks := []
-	var crowns := []
+	# pine forest: clusters of real pines (flora.gd)
 	for cl in 34:
 		var cc := c + Vector3(rng.randf_range(-600, 600), 0, rng.randf_range(-600, 600))
 		if absf(absf(cc.x - c.x) - 420.0) < 25.0 or absf(absf(cc.z - c.z) - 420.0) < 25.0 or cc.distance_to(lake) < 110.0 or absf(cc.x - 20.0) < 20.0:
@@ -511,10 +591,7 @@ func _pine_hills() -> void:
 		for t in 14:
 			var tp := cc + Vector3(rng.randf_range(-28, 28), 0, rng.randf_range(-28, 28))
 			var sc := rng.randf_range(0.8, 1.5)
-			trunks.append(Transform3D(Basis().scaled(Vector3.ONE * sc), tp + Vector3(0, 2.0 * sc, 0)))
-			crowns.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), tp + Vector3(0, 8.0 * sc, 0)))
-	_mm_mesh(trunk, Beast.mat(Color(0.35, 0.22, 0.12), 0.9), trunks, 320.0)
-	_mm_mesh(crown, Beast.mat(Color(0.12, 0.38, 0.2), 0.8), crowns, 320.0)
+			fr.flora.plant("pine", tp, rng.randf() * TAU, sc)
 	# hill village along the loop road
 	for k in 10:
 		fr._building(c + Vector3(-300 + k * 60.0, 0, 420.0 - 30.0), Vector2(18, 18))
@@ -959,15 +1036,14 @@ func _isle2() -> void:
 	sb.add_child(cs)
 	sb.position = mi.position
 	add_child(sb)
-	# airstrip + a private jet (Sheru's, of course)
+	# airstrip: LION ONE takes off from here (freeroam.gd puts the jet down)
 	var ax := c.x + 200.0
-	_vis(Vector3(ax, ROAD_Z_Y, 0), Vector3(30, 0.04, 380), Color.WHITE).material_override = asphalt
+	_vis(Vector3(ax, ROAD_Z_Y, 0), Vector3(AIRSTRIP.size.x, 0.04, AIRSTRIP.size.y), Color.WHITE).material_override = asphalt
 	var marks := []
-	for k in 18:
-		marks.append(_xf(Vector3(ax, MARK_Y, -170 + k * 20.0)))
+	for k in 23:
+		marks.append(_xf(Vector3(ax, MARK_Y, -220 + k * 20.0)))
 	_mm_mesh(Beast.box(Vector3(0.8, 0.02, 8.0)), Beast.mat(Color.WHITE, 0.6), marks)
-	_jet(Vector3(ax, 0, 120))
-	_label("SHERU AIRSTRIP", Vector3(ax, 6, -190), 120, Color(1, 0.85, 0.35), PI)
+	_label("SHERU AIRSTRIP", Vector3(ax - 24, 6, -190), 120, Color(1, 0.85, 0.35), PI)
 	# palms + villas + a few umbrellas on its beaches
 	var palms := []
 	for k in 80:
@@ -976,6 +1052,8 @@ func _isle2() -> void:
 		var pos: Vector3 = c + [Vector3(u, 0, v), Vector3(u, 0, -v), Vector3(-v, 0, u), Vector3(v, 0, u)][k % 4]
 		if absf(pos.z) < 14 and pos.x < c.x:
 			continue   # keep the bridge road clear
+		if absf(pos.x - ax) < 26.0:
+			continue   # and both ends of the airstrip
 		palms.append(_xf(pos, randf() * TAU, randf_range(2.2, 3.0)))
 	_mm_glb("res://assets/world/props/palm_a.glb", palms, 170.0)
 	for k in 8:
@@ -984,32 +1062,6 @@ func _isle2() -> void:
 
 func CoastScriptRing() -> float:
 	return RING + 6.0
-
-
-## A private jet from simple shapes (fuselage, wings, tail, engines), parked on the airstrip.
-func _jet(at: Vector3) -> void:
-	var white := Color(0.95, 0.95, 0.97)
-	var gold := Color(1, 0.78, 0.25)
-	var body := CapsuleMesh.new()
-	body.radius = 1.6
-	body.height = 24.0
-	body.radial_segments = 16
-	body.rings = 6
-	Beast.part(self, body, white, at + Vector3(0, 3.0, 0), Vector3.ONE, Vector3(PI / 2, 0, 0), 0.3, 0.3)
-	_vis(at + Vector3(0, 2.4, 1.5), Vector3(22, 0.35, 4.5), white, 0.3, 0.3)            # wings
-	_vis(at + Vector3(0, 6.2, 10.5), Vector3(0.4, 5.0, 3.5), gold, 0.3, 0.6)             # tail fin
-	_vis(at + Vector3(0, 8.4, 11.2), Vector3(7.5, 0.3, 2.2), white, 0.3, 0.3)            # tail plane
-	for s5 in [-2.6, 2.6]:
-		var eng := CylinderMesh.new()
-		eng.top_radius = 0.7
-		eng.bottom_radius = 0.7
-		eng.height = 3.4
-		eng.radial_segments = 12
-		Beast.part(self, eng, Color(0.75, 0.75, 0.78), at + Vector3(s5, 3.8, 7.5), Vector3.ONE, Vector3(PI / 2, 0, 0), 0.3, 0.7)
-	for k in 6:   # windows
-		_vis(at + Vector3(1.55, 3.4, -6.0 + k * 2.0), Vector3(0.1, 0.5, 0.9), Color(0.1, 0.15, 0.25), 0.1, 0.5)
-	_vis(at + Vector3(0, 3.0, 0), Vector3(1.0, 0.25, 22), gold, 0.3, 0.6)               # gold stripe
-	_label("LION ONE", at + Vector3(1.7, 4.4, 2), 70, gold, PI / 2)
 
 
 # ---------------------------------------------------------------- beach (Sheru Beach props; container is shifted to the south coast)
@@ -1081,9 +1133,9 @@ func _scaled(xforms: Array, path: String, size: float) -> Array:
 
 func _sea() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = WORLD.size + Vector2(6000, 6000)
-	plane.subdivide_width = 140
-	plane.subdivide_depth = 100
+	plane.size = SHEET
+	plane.subdivide_width = int(CELLS.x) - 1
+	plane.subdivide_depth = int(CELLS.y) - 1
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
@@ -1093,22 +1145,46 @@ uniform vec4 shallow : source_color = vec4(0.0, 0.55, 0.68, 0.9);
 uniform vec3 horizon : source_color = vec3(0.5, 0.7, 0.86);
 uniform vec4 land;   // continent: centre xz, half size xz (coast.WORLD)
 uniform vec4 lake;   // SHERU SAGAR (coast.LAKE)
+uniform vec3 isles[5];   // sea.gd ISLES: x, z, radius
+uniform sampler2D ripple : filter_linear, repeat_disable;   // ripples.gd: slope + foam round the player
+uniform vec4 field = vec4(0.0);   // its corner x z, 1 / size, strength
+varying vec3 wp;
+uniform float t;     // coast._t: swimmers and boats ride the same waves (water_y)
 varying float shore;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 dl = abs(w.xz - lake.xy) - lake.zw;
 	float d = max(dl.x, dl.y) < 0.0 ? -max(dl.x, dl.y) : max(abs(w.x - land.x) - land.z, abs(w.z - land.y) - land.w);
+	if (w.z > 2700.0) { for (int i = 0; i < 5; i++) { d = min(d, distance(w.xz, isles[i].xy) - isles[i].z); } }
 	shore = clamp(d / 120.0, 0.0, 1.0);
-	float h = sin(w.x * 0.08 + TIME * 1.3) * 0.25 + sin(w.z * 0.11 - TIME * 1.7) * 0.2;
+	wp = w;
+	float h = sin(w.x * 0.08 + t * 1.3) * 0.25 + sin(w.z * 0.11 - t * 1.7) * 0.2;
 	VERTEX.y += h * (0.3 + shore);
-	NORMAL = normalize(vec3(-cos(w.x * 0.08 + TIME * 1.3) * 0.02, 1.0, cos(w.z * 0.11 - TIME * 1.7) * 0.022));
+	NORMAL = normalize(vec3(-cos(w.x * 0.08 + t * 1.3) * 0.02, 1.0, cos(w.z * 0.11 - t * 1.7) * 0.022));
 }
 void fragment() {
 	vec4 c = mix(shallow, deep, shore);
+	float near = 1.0 - smoothstep(25.0, 90.0, length(VERTEX));   // small waves close by
+	vec2 s = vec2(0.0);
+	float foam = 0.0;
+	if (near > 0.0) {
+		vec2 p = wp.xz;
+		s += vec2(cos(p.x * 1.9 + p.y * 0.7 + t * 2.1), cos(p.y * 2.3 - p.x * 0.6 - t * 1.8)) * 0.035;
+		s += vec2(cos(p.x * 4.7 - p.y * 3.1 - t * 3.3), cos(p.y * 5.3 + p.x * 2.6 + t * 2.9)) * 0.022;
+		vec2 q = (p - field.xy) * field.z;
+		if (field.w > 0.0 && q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0) {
+			vec3 r = texture(ripple, q).rgb;
+			s += (r.rg - 0.50196) * 3.2 * field.w;
+			foam = r.b * field.w;
+			foam *= 0.65 + 0.35 * sin(p.x * 9.0 + sin(p.y * 7.0 + t) * 2.0) * sin(p.y * 8.0 - t);
+		}
+		NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(s.x, 0.0, s.y, 0.0)).xyz * near);
+	}
 	float far = smoothstep(120.0, 650.0, length(VERTEX));   // own soft haze (city fog is off for water)
 	ALBEDO = mix(c.rgb, horizon, far);
-	ROUGHNESS = 0.06;
-	METALLIC = 0.25;
+	ALBEDO = mix(ALBEDO, vec3(0.92, 0.97, 1.0), clamp(foam, 0.0, 0.85));
+	ROUGHNESS = mix(0.06, 0.6, foam);
+	METALLIC = 0.25 * (1.0 - foam);
 	SPECULAR = 0.8;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	EMISSION = vec3(0.02, 0.05, 0.08) * fres * (1.0 - far);
@@ -1118,10 +1194,15 @@ void fragment() {
 	m.shader = sh
 	m.set_shader_parameter("land", Vector4(WORLD.get_center().x, WORLD.get_center().y, WORLD.size.x / 2, WORLD.size.y / 2))
 	m.set_shader_parameter("lake", Vector4(LAKE.get_center().x, LAKE.get_center().y, LAKE.size.x / 2, LAKE.size.y / 2))
+	m.set_shader_parameter("isles", PackedVector3Array(SeaScript.ISLES.map(func(i): return Vector3(i[0].x, i[0].z, i[1]))))
+	_sea_mat = m
+	ripples = load("res://scripts/ripples.gd").new()
+	ripples.sea = m
+	add_child(ripples)
 	var sea := MeshInstance3D.new()
 	sea.mesh = plane
 	sea.material_override = m
-	sea.position = Vector3(WORLD.get_center().x, WATER_Y, WORLD.get_center().y)   # under the land (opaque above it)
+	sea.position = Vector3(SeaScript.SEA.get_center().x, WATER_Y, SeaScript.SEA.get_center().y)   # under the land (opaque above it)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sea)
 	_foam = StandardMaterial3D.new()   # surf line along Sheru Beach (lake's north shore)
@@ -1291,7 +1372,7 @@ func _garden(c: Vector3, idx: int) -> void:
 		var n := Beast.glb(WALK_KINDS[(idx * 2 + k) % WALK_KINDS.size()])
 		add_child(n)
 		var ap := Beast.anim(n)
-		ap.play("walk")
+		Beast.gait(ap, 0.13 * 10.5)
 		_walkers.append({"node": n, "ap": ap, "centre": c, "r": 10.5, "a": randf() * TAU, "speed": 0.13 * (1 if k == 0 else -1)})
 
 
@@ -1410,6 +1491,8 @@ func _bandstand(c: Vector3) -> void:
 # ---------------------------------------------------------------- per frame (cheap)
 func tick(delta: float, me: Vector3) -> void:
 	_t += delta
+	if _sea_mat:
+		_sea_mat.set_shader_parameter("t", _t)
 	if _beam:
 		_beam.rotation.y = _t * 0.6
 	if maxf(absf(me.x), absf(me.z)) > LAND - 40.0:   # beach life only near the coast
@@ -1421,7 +1504,7 @@ func tick(delta: float, me: Vector3) -> void:
 			_foam.albedo_color.a = 0.35 + 0.25 * sin(_t * 1.6)
 	for wk in _walkers:
 		var n: Node3D = wk["node"]
-		if n.global_position.distance_to(me) > 90.0:
+		if n.global_position.distance_to(me) > 90.0 or wk.get("out", 0.0) > 0.0:   # react.gd has him
 			continue
 		wk["a"] += wk["speed"] * delta
 		var c: Vector3 = wk["centre"]
@@ -1433,7 +1516,7 @@ func tick(delta: float, me: Vector3) -> void:
 	# fell into the sea: splash and back onto the sand
 	var who: Node3D = fr.car if fr.driving else fr.player
 	var wp: Vector3 = who.global_position
-	if wp.y < WATER_Y - 0.6 and not on_land(wp):
+	if wp.y < WATER_Y - (0.6 if fr.driving else 9.0) and not on_land(wp):   # on foot he swims
 		var best := Vector3.ZERO
 		var bd := 1e9
 		for isl in ISLANDS:   # back onto the nearest island

@@ -46,6 +46,7 @@ func open(k: String) -> void:
 	stores.fr.controls.visible = false
 	_holster(true)
 	_preview_cam(true)
+	_guards(false)
 	get_tree().paused = true
 
 
@@ -54,7 +55,18 @@ func close() -> void:
 	stores.fr.controls.visible = true
 	_holster(false)
 	_preview_cam(false)
+	_guards(true)
 	get_tree().paused = false
+
+
+## The bodyguards wait outside the picture.
+var _hid := []
+func _guards(on: bool) -> void:
+	if not on:
+		_hid = stores.fr.guards.map(func(g): return g["node"]).filter(func(n): return is_instance_valid(n) and n.visible)
+	for n in _hid:
+		if is_instance_valid(n):
+			n.visible = on
 
 
 func _select_tab(new_tab: String) -> void:
@@ -75,7 +87,7 @@ func _frame_cam_for_tab() -> void:
 	if model == null:
 		return
 	var p := model.global_position
-	var fwd := Vector3(-1, 0, 0)
+	var fwd: Vector3 = stores.place(kind).basis * Vector3(-1, 0, 0)
 	match tab:
 		"shoes":
 			_cam_dist = 2.45
@@ -112,12 +124,13 @@ func _preview_cam(on: bool) -> void:
 		_cam = Camera3D.new()
 		_cam.fov = 40
 		stores.fr.add_child(_cam)
-	var c: Vector3 = StoresScript.center(kind)
+	var at: Transform3D = stores.place(kind)
 	var pl: Node3D = stores.fr.player
-	pl.global_position = Vector3(c.x - 3.0, pl.global_position.y, c.z + 1.5)
-	model.global_rotation.y = PI / 2
+	var spot := at * Vector3(-3.0, 0, 1.5)
+	pl.global_position = Vector3(spot.x, pl.global_position.y, spot.z)
+	model.global_rotation.y = PI / 2 + at.basis.get_euler().y
 	var p := model.global_position
-	var fwd := Vector3(-1, 0, 0)
+	var fwd := at.basis * Vector3(-1, 0, 0)
 	if _key == null:
 		_key = SpotLight3D.new()
 		_key.light_color = Color(1, 0.88, 0.7)
@@ -126,7 +139,7 @@ func _preview_cam(on: bool) -> void:
 		_key.spot_angle = 32.0
 		stores.fr.add_child(_key)
 	_key.visible = true
-	_key.global_position = p + fwd * 3.0 + Vector3(0, 3.2, -1.5)
+	_key.global_position = p + fwd * 3.0 + at.basis * Vector3(0, 3.2, -1.5)
 	_key.look_at(p + Vector3.UP * 1.1)
 	if kind == "kapda":
 		_frame_cam_for_tab()
@@ -156,7 +169,7 @@ func _draw() -> void:
 	_btns = {}
 	var s := get_viewport_rect().size
 	var pw := s.x * 0.5
-	draw_rect(Rect2(0, 0, pw, s.y), Color(0.04, 0.035, 0.05, 0.94))
+	draw_rect(Rect2(0, 0, pw, s.y), Color(UIKit.NIGHT, 0.94))
 	draw_rect(Rect2(pw, 0, 4, s.y), UIKit.GOLD_DARK)
 	var kapda := kind == "kapda"
 	UIKit.text(self, UIKit.bold(), Vector2(28, 58), "SHER KAPDA HOUSE" if kapda else "SHER BHOJAN", 48, UIKit.GOLD)
@@ -173,7 +186,7 @@ func _draw() -> void:
 
 	if _toast_t > 0.0:
 		var tr := Rect2(pw + 40, s.y * 0.12, s.x - pw - 80, 70)
-		UIKit.panel(self, tr, 14, UIKit.GOLD, Color(0.05, 0.04, 0.03, minf(1.0, _toast_t * 2.0) * 0.9), 2)
+		UIKit.panel(self, tr, 14, UIKit.GOLD, Color(UIKit.NIGHT, minf(1.0, _toast_t * 2.0) * 0.92), 2)
 		var tfs := int(minf(34.0, 34.0 * (tr.size.x - 30) / maxf(1.0, UIKit.bold().get_string_size(_toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x)))
 		UIKit.text(self, UIKit.bold(), tr.position + Vector2(0, 48), _toast, tfs, Color(1, 0.92, 0.6, minf(1.0, _toast_t * 2.0)), HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
 
@@ -186,7 +199,7 @@ func _draw_kapda(s: Vector2, pw: float) -> void:
 		var tr := Rect2(24 + ti * (tab_w + 6), 104, tab_w, 42)
 		var active := sl == tab
 		UIKit.panel(self, tr, 10, UIKit.GOLD if active else UIKit.GOLD_DARK,
-			Color(0.24, 0.18, 0.08, 0.96) if active else Color(0.08, 0.07, 0.10, 0.9), 2)
+			UIKit.CARD if active else Color(0.08, 0.07, 0.10, 0.9), 2)
 		UIKit.text(self, UIKit.bold(), tr.position + Vector2(0, 30), StoresScript.SLOT_NAMES[sl], 24,
 			UIKit.GOLD if active else Color(0.85, 0.85, 0.88), HORIZONTAL_ALIGNMENT_CENTER, tab_w)
 		_btns["tab_" + sl] = tr
@@ -204,7 +217,7 @@ func _draw_kapda(s: Vector2, pw: float) -> void:
 		var r := Rect2(24 - (1.0 - k) * 32, top + i * (rh + 6), pw - 48, rh)
 		var on := id == sel
 		UIKit.panel(self, r, 12, UIKit.GOLD if on else UIKit.GOLD_DARK,
-			Color(0.14, 0.11, 0.06, 0.95) if on else UIKit.PANEL, 2)
+			UIKit.CARD if on else UIKit.PANEL, 2)
 		# Swatch
 		var sw := Rect2(r.position + Vector2(10, 10), Vector2(rh - 20, rh - 20))
 		draw_rect(sw, it.get("swatch", Color.WHITE))
@@ -286,7 +299,7 @@ func _draw_khana(s: Vector2, pw: float) -> void:
 		var k := clampf((_t - i * 0.04) / 0.2, 0.0, 1.0)
 		var r := Rect2(24 - (1.0 - k) * 40, top + i * (rh + 6), pw - 48, rh)
 		var on := id == sel
-		UIKit.panel(self, r, 12, UIKit.GOLD if on else UIKit.GOLD_DARK, Color(0.14, 0.11, 0.06, 0.95) if on else UIKit.PANEL, 2)
+		UIKit.panel(self, r, 12, UIKit.GOLD if on else UIKit.GOLD_DARK, UIKit.CARD if on else UIKit.PANEL, 2)
 		_food_icon(id, r.position + Vector2(rh * 0.5 + 6, rh * 0.5), rh * 0.36)
 		var tx: float = r.position.x + rh + 8.0
 		UIKit.text(self, UIKit.bold(), Vector2(tx, r.position.y + rh * 0.62), it["name"], int(rh * 0.46), Color.WHITE)

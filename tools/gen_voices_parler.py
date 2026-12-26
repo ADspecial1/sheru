@@ -90,6 +90,7 @@ CAST = {
     "rhino": ("Aman speaks in a very deep, slow, heavy and angry voice.", 0.85, None),
     "leopard": ("Aman speaks in a sharp, cold and disciplined voice, like a soldier.", 1.0, None),
     "zara": ("Divya speaks in a sweet, soft, cute and playful young voice with a smile, slightly high-pitched, at a moderate pace. The recording is very clear and close-up with no background noise.", 1.05, None),
+    "chota": ("Divya speaks in a cheerful, cute, high-pitched and excited voice, like a small boy, quickly. The recording is very clear and close-up with no background noise.", 1.18, None),
     "naag": ("Rohit speaks slowly in a hissing, sly, cold and menacing voice, stretching the s sounds. The recording is very clear and close-up with no background noise.", 1.04, "sly"),
     "bhalu": ("Aman speaks in a very deep, rough, booming and loud voice, like a big gangster boss. The recording is very clear and close-up with no background noise.", 0.82, None),
     "sarpanch": ("Aman speaks slowly in an old, warm, worried and pleading voice, like a village elder. The recording is very clear and close-up with no background noise.", 0.93, None),
@@ -131,6 +132,8 @@ def main():
     CAST.update(_RADC)
     if "--radio" in sys.argv:
         only = set(_RAD)
+    from vo_h2 import H2   # Chota Sheru, the truce scene, BHAI call
+    LINES.update(H2)
     if "--en" in sys.argv:   # English voice set (tools/vo_english.py)
         from vo_english import EN
         LINES.clear()

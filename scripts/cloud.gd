@@ -33,7 +33,7 @@ var _ga: Array = []          # queued GA4 events, sent with the minute flush
 var _ga_session := 0
 var _play_t := 0.0
 var _flush_t := 0.0
-var _live_t := 55.0          # heartbeat soon after start, then every 60 s
+var _live_t := 145.0          # heartbeat soon after start, then every 60 s
 var _device := ""            # random id (user://device.cfg), only for the "online now" count
 
 
@@ -138,7 +138,7 @@ func _session() -> void:
 
 func click(ad_id: String) -> void:
 	_clicks[ad_id] = _clicks.get(ad_id, 0) + 1
-	_flush_t = 60.0   # send soon
+	_flush_t = 300.0   # send soon
 
 
 ## One sponsor impression (freeroam calls this when an ad billboard is on screen and near).
@@ -155,19 +155,24 @@ func _process(delta: float) -> void:
 		else:
 			ga("screen_view", {"screen_name": _screen})
 	_live_t += delta
-	if _live_t >= 60.0:
+	if _live_t >= 150.0:   # panel: "online" = seen in the last 3 min; Firestore free tier = 20k writes a day for everybody
 		_live_t = 0.0
 		_heartbeat()
-		ga("user_engagement", {"engagement_time_msec": 60000})   # keeps the player "active" in GA4 Realtime
+		ga("user_engagement", {"engagement_time_msec": 150000})   # keeps the player "active" in GA4 Realtime
 		_ga_send()
 	_flush_t += delta
 	_play_t += delta
 	if _play_t >= 60.0:
 		_play_t -= 60.0
 		track("playtime_min")
-	if _flush_t < 60.0 or (_views.is_empty() and _clicks.is_empty() and _metrics.is_empty()):
+	if _flush_t < 300.0 or (_views.is_empty() and _clicks.is_empty() and _metrics.is_empty()):
 		return
 	_flush_t = 0.0
+	if Game.args()[0] != "--none":   # a test run is not a player
+		_views.clear()
+		_clicks.clear()
+		_metrics.clear()
+		return
 	var date := Time.get_date_string_from_system(true)
 	var writes := []
 	var ids := _views.keys()
@@ -185,6 +190,8 @@ func _process(delta: float) -> void:
 	for coll in ["metrics", "ad_metrics"]:   # Google-ad counters (rw_*, in_*) live in their own doc
 		var mt := []
 		for k in _metrics:
+			if not k in METRICS:   # only in Google Analytics: one unknown name makes the rules refuse the whole batch
+				continue
 			if (coll == "ad_metrics") == (k.begins_with("rw_") or k.begins_with("in_")):
 				mt.append({"fieldPath": k, "increment": {"integerValue": str(mini(_metrics[k], 50))}})
 		if not mt.is_empty():
@@ -193,6 +200,8 @@ func _process(delta: float) -> void:
 	_views.clear()
 	_clicks.clear()
 	_metrics.clear()
+	if writes.is_empty():
+		return
 	var http := HTTPRequest.new()
 	add_child(http)
 	http.request_completed.connect(func(_r, code, _h, body):
@@ -205,6 +214,8 @@ func _process(delta: float) -> void:
 
 ## Realtime: live/<device> = {screen, ver, t: server time}. The panel counts docs with t in the last 3 minutes.
 func _heartbeat() -> void:
+	if Game.args()[0] != "--none":
+		return
 	var cur := get_tree().current_scene
 	var w := {"update": {"name": "projects/sheru-d1f30/databases/(default)/documents/live/" + _device,
 		"fields": {"screen": {"stringValue": String(cur.name).left(20) if cur else "boot"},

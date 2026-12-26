@@ -37,6 +37,7 @@ uniform float metal_mirror : hint_range(0.0, 1.0) = 0.35;
 uniform float cloth_rough_min : hint_range(0.0, 1.0) = 0.82;
 uniform float cloth_specular : hint_range(0.0, 1.0) = 0.2;
 // KAPDA outfits (stores.gd): mask R = suit, B = gold trim (tools/make_sheru_mask.py). Shading kept via luminance.
+uniform float age : hint_range(0.0, 1.0) = 0.0;   // Dada ji: fur goes silver (eyes, nose and scar keep their colour)
 uniform bool use_outfit = false;
 uniform sampler2D outfit_mask : hint_default_black, filter_linear_mipmap;
 uniform vec4 outfit_suit : source_color = vec4(0.94, 0.94, 0.95, 1.0);
@@ -62,6 +63,9 @@ uniform vec4 w_dark : source_color = vec4(0.08, 0.08, 0.09, 1.0);
 uniform vec4 w_accent : source_color = vec4(0.75, 0.56, 0.22, 1.0);
 uniform vec4 w_gold : source_color = vec4(0.96, 0.76, 0.32, 1.0);
 uniform float w_accent_metal = 0.0;
+uniform bool use_suit_map = false;   // tailored suit (tools/sheru_suit.py): UV2 texture, R shade, G leather/accent, B gold
+uniform sampler2D suit_map : hint_default_white, filter_linear_mipmap_anisotropic;
+uniform vec4 w_shirt : source_color = vec4(0.0);   // a = 1: own colour for the shirt panel (its strip of the suit map)
 uniform float w_dark_rough = 0.28;
 
 varying float fres;
@@ -81,10 +85,20 @@ void fragment() {
 		float g = clamp(COLOR.g, 0.0, 1.0);
 		float b = clamp(COLOR.b, 0.0, 1.0);
 		float ao = clamp(COLOR.a, 0.45, 1.0);
+		if (use_suit_map) {
+			vec3 sm = texture(suit_map, UV2).rgb;
+			b = sm.b;
+			g = sm.g * (1.0 - b);
+			p = 1.0 - max(g, b);
+			ao = clamp(ao * sm.r, 0.35, 1.0);
+		}
 		dark_zone = clamp(1.0 - max(p, max(g, b)), 0.0, 1.0);
 		vec4 fb = texture(fabric_tex, UV * fab_scale);
 		float fine = texture(fabric_tex, UV * fab_scale * 2.2).b;
 		vec3 c_pri = outfit_suit.rgb;
+		if (use_suit_map && w_shirt.a > 0.5 && UV2.y > 0.066 && UV2.y < 0.119) {
+			c_pri = w_shirt.rgb;
+		}
 		c_pri *= 1.0 + (fb.r - 0.5) * 0.32 * fab_w.x;
 		c_pri = mix(c_pri, stripe_color.rgb, fb.g * fab_w.y);
 		c_pri = mix(c_pri, motif_color.rgb, fine * fab_w.z);
@@ -121,6 +135,12 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, col, suit);
 		trim = gold_on ? 0.0 : m.b;
 		ALBEDO = mix(ALBEDO, trim_off_color.rgb * lum, trim);
+	}
+	if (age > 0.0) {
+		float al = dot(ALBEDO, vec3(0.299, 0.587, 0.114));
+		float sat = (max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)) - min(ALBEDO.r, min(ALBEDO.g, ALBEDO.b))) / max(max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)), 0.01);
+		float fur = 1.0 - smoothstep(0.62, 0.80, sat);
+		ALBEDO = mix(ALBEDO, vec3(0.93, 0.95, 1.0) * mix(al, sqrt(al) * 0.86, 0.45), age * fur * 0.88);
 	}
 	ROUGHNESS = roughness;
 	METALLIC = metallic;

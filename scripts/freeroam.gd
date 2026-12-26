@@ -14,6 +14,8 @@ const CoastScript := preload("res://scripts/coast.gd")
 const VillagesScript := preload("res://scripts/villages.gd")
 const TerrainScript := preload("res://scripts/terrain.gd")
 const FloraScript := preload("res://scripts/flora.gd")
+const SeaScript := preload("res://scripts/sea.gd")
+var sea            # the southern ocean
 const GarageScript := preload("res://scripts/garage_ui.gd")
 const LifeScript := preload("res://scripts/life.gd")
 const JobsScript := preload("res://scripts/jobs.gd")
@@ -34,24 +36,24 @@ const SenaScript := preload("res://scripts/sena.gd")
 
 const BLOCK := 40.0
 ## G2 open rides: Sheru stays visible on the seat (local offset from the vehicle origin, -Z = front). Tune here.
-const SEAT := {"scooter": Vector3(0, 0.15, 0.15), "cycle_rickshaw": Vector3(0, 0.45, -0.55)}
+const SEAT := {"scooter": Vector3(0, 0.15, 0.15), "cycle_rickshaw": Vector3(0, 0.45, -0.55), "jetski": Vector3(0, -0.12, 0.45), "boat": Vector3(-0.12, 0.32, 0.95)}
 const ROAR_COOLDOWN := 3.0
 const ROAD_W := 11.0
 const HALF_BLOCKS := 7          # city spans -7..7 blocks (~600 m)
 const VIKRANT_POS := Vector3(-4, 0, 3.5)
 const RANA_POS := Vector3(4, 0, 3.5)
 const TALK_DIST := 4.5
-const GUARD_SLOTS := [Vector2(-1.8, 0.5), Vector2(1.8, 0.5), Vector2(0.0, -2.4)]   # (side, behind): flank left/right + one leads (keeps the camera line clear)
+const GUARD_SLOTS := [Vector2(-1.8, 0.5), Vector2(1.8, 0.5), Vector2(1.0, 2.2)]   # (side, behind): left, right, back. Never in front (owner 2026-12-23)
 const PAISA_UDAO_COST := 100000
 const PIER_END := Vector3(130, 0, 686)   # SHERU PIER end platform (coast._pier at (130,0,400) + SOUTH, length 130)
 ## Family missions (talk to the NPC to start). car: car kind required; pts: checkpoints; time: limit (0 = none).
 const FAMILY_MISSIONS := {
-	"rana": {"title": "SHEHER KA DAURA", "car": "limo", "time": 0.0, "reward": 10000000,
+	"rana": {"title": "SHEHER KA DAURA", "car": "limo", "time": 0.0, "reward": 500000,
 		"pts": [Vector3(60, 0, 20), Vector3(100, 0, -60), Vector3(-20, 0, -100), Vector3(0, 0, 24)],
 		"start": "My lion is back! Take the limo, take the guards... today the city sees who the Singh family's lion is.",
 		"win": "Well done, son. This city is yours... just take good care of it.",
 		"need": "Get in the Royal Limo"},
-	"vikrant": {"title": "GARAGE KA RAJA", "car": "supercar", "time": 75.0, "reward": 5000000,
+	"vikrant": {"title": "GARAGE KA RAJA", "car": "supercar", "time": 75.0, "reward": 300000,
 		"pts": [Vector3(20, 0, 60), Vector3(100, 0, 60), Vector3(100, 0, -20), Vector3(20, 0, -60), Vector3(-60, 0, -20), Vector3(0, 0, 24)],
 		"start": "Want to race, little brother? Grab the Gold Lightning from the garage... let's see who's faster.",
 		"win": "Hmm... you won today, Sheru. We'll see next time.",
@@ -90,6 +92,8 @@ var story: StoryScript
 var zara: ZaraScript
 var turf: TurfScript
 var coast: CoastScript
+var react: Node
+var bazaar: Node3D
 var villages: VillagesScript
 var terrain: TerrainScript   # W2 countryside hills (flat fallback when the baked map is missing)
 var flora: FloraScript       # W2 trees/rocks: baked forests + plant() for gardens
@@ -115,7 +119,7 @@ var _lift_lock := false
 var _night_only: Array = []      # shown at night only
 var _lamp_spots := PackedVector3Array()   # every streetlight bulb (world space): the LAMP_LIGHTS nearest get a real light at night
 const LAMP_LIGHTS := 6   # + up to 2-3 firework flashes (traffic.gd) stays under the mobile 8-lights-per-mesh cap
-var _lamp_lights: Array[SpotLight3D] = []
+var _lamp_lights: Array[OmniLight3D] = []
 var _lamp_t := 0.0
 var _bulb_mat: StandardMaterial3D  # streetlight bulbs: emission up at night
 var _lines: Array = []        # dialogue queue: [npc id, text, secs, voice id]
@@ -132,6 +136,7 @@ var money := 1000000000   # ₹100 Cr: Sheru is rich, money is for fun
 var driving := false
 var stage := 0
 var cash_collected := 0
+var gfx   # gfx.gd: reflections, blur, sun shafts, relief
 var game_minutes := 9.0 * 60.0
 var roar_cd := 0.0
 var air_time := 0.0
@@ -167,6 +172,10 @@ func _ready() -> void:
 	terrain.build()
 	var tf := Time.get_ticks_msec()
 	flora.build()
+	if terrain.ok:
+		var gr = load("res://scripts/grass.gd").new()
+		gr.fr = self
+		add_child(gr)
 	print("[perf] terrain %d ms, flora %d ms" % [tf - tt, Time.get_ticks_msec() - tf])
 	for a in Game.args():
 		if a.begins_with("--terrain-dump="):
@@ -178,7 +187,7 @@ func _ready() -> void:
 	player.set_script(PlayerScript)
 	player.position = Vector3(0, 1, 22)
 	add_child(player)
-	player.collision_mask |= 2   # ramps
+	player.collision_mask |= 2 | 256   # ramps, palace floors (palace.gd plate)
 
 	# Shahi Limo waits on the road outside the gate; the rest live in the Singh Niwas garage
 	for c in [["limo", Vector3(7, 0.5, 22), PI / 2], ["supercar", Vector3(-11, 0.5, 5.5), PI],
@@ -193,6 +202,18 @@ func _ready() -> void:
 		cb.crashed.connect(_on_crash)
 		cb.drift_score.connect(_on_drift)
 		cars.append(cb)
+	for who: String in VillagesScript.RIVAL_GARAGE:   # the rivals' cars outside their garages: take one and they come after it
+		for k in 2:
+			var rc := CharacterBody3D.new()
+			rc.set_script(CarScript)
+			rc.kind = {"naag": "traffic_suv", "bhalu": "traffic_lux"}[who]
+			rc.position = VillagesScript.RIVAL_GARAGE[who] + Vector3(-14.0 - k * 3.6, 0.5, -1)   # the shed is on the other side
+			rc.rotation.y = PI
+			rc.set_meta("rival", who)
+			add_child(rc)
+			rc.crashed.connect(_on_crash)
+			rc.drift_score.connect(_on_drift)
+			cars.append(rc)
 	car = cars[0]
 	_build_dealer()
 	for i in Game.garage.size():
@@ -216,15 +237,31 @@ func _ready() -> void:
 	add_child(jet)
 	jet.crashed.connect(_on_crash)
 	cars.append(jet)
+	# LION ONE: the same jet on SHERU AIRSTRIP (Sone Ka Tapu), at the south end, nose up the strip
+	var lion := CharacterBody3D.new()
+	lion.set_script(PlaneScript)
+	lion.title = "LION ONE"
+	lion.coast = coast
+	lion.runway = CoastScript.AIRSTRIP
+	lion.position = Vector3(CoastScript.AIRSTRIP.get_center().x, 0.3, CoastScript.AIRSTRIP.end.y - 18.0)
+	add_child(lion)
+	lion.crashed.connect(_on_crash)
+	cars.append(lion)
 	# jet ski + speedboat moored at the end of SHERU PIER (south beach)
-	for b in [["jetski", PIER_END + Vector3(11, 0, 0)], ["boat", PIER_END + Vector3(-13, 0, -2)]]:
+	sea = SeaScript.new()   # the southern ocean: islands, cruise terminal, SHERU SAMRAT
+	add_child(sea)
+	sea.build(self)
+	for b in [["jetski", PIER_END + Vector3(11, 0, 0), PI], ["boat", PIER_END + Vector3(-13, 0, -2), PI]] + sea.moorings():
 		var bt := CharacterBody3D.new()
 		bt.set_script(BoatScript)
 		bt.kind = b[0]
 		bt.coast = coast
 		bt.position = b[1]
-		bt.rotation.y = PI   # nose out to sea
+		bt.rotation.y = b[2]   # nose out to sea
 		add_child(bt)
+		if bt.kind == "cruise":
+			sea.ship = bt
+			sea.party(bt, Vector3(0, BoatScript.LIDO, 16), PI, "SHERU SAMRAT DECK PARTY!", 10.0)
 		bt.crashed.connect(_on_crash)
 		cars.append(bt)
 	_spawn_traffic()
@@ -232,7 +269,7 @@ func _ready() -> void:
 	traffic.name = "Traffic"
 	add_child(traffic)
 	traffic.setup(self)
-	var bazaar: Node3D = load("res://scripts/bazaar.gd").new()   # G22 GHANTA GHAR CHOWK, Old City (west outskirts)
+	bazaar = load("res://scripts/bazaar.gd").new()   # G22 GHANTA GHAR CHOWK, Old City (west outskirts)
 	add_child(bazaar)
 	bazaar.setup(self)
 
@@ -243,6 +280,9 @@ func _ready() -> void:
 	ui.add_child(controls)
 	controls.button_pressed.connect(_on_button)
 	ui.add_child(VehicleHudScript.new().setup(self))
+	gfx = load("res://scripts/gfx.gd").new()
+	gfx.fr = self
+	add_child(gfx)
 	weather = WeatherScript.new().setup(self)   # G20 monsoon / dust / village morning fog
 	add_child(weather)   # G14: after controls, so it sees touches first
 	var gl := CanvasLayer.new()   # MERI GAADIYAN screen above the HUD
@@ -298,6 +338,10 @@ func _ready() -> void:
 	jobs.setup(self)
 	life_ui.life = life
 	life_ui.jobs = jobs
+	player.fr = self
+	react = load("res://scripts/react.gd").new()   # punches, cars, fear: how people take it
+	add_child(react)
+	react.setup(self)
 	guns = GunsScript.new()
 	add_child(guns)
 	guns.setup(self)
@@ -329,30 +373,45 @@ func _ready() -> void:
 		{"pos": preload("res://scripts/bazaar.gd").C, "color": Color(0.95, 0.55, 0.2), "name": "GHANTA GHAR"},
 		{"pos": Vector3(0, 0, 370 + CoastScript.SOUTH), "color": Color(1, 0.85, 0.5), "name": "SHERU BEACH"},
 		{"pos": Vector3(CoastScript.SAND - 25, 0, -CoastScript.SAND + 25), "color": Color(1, 0.3, 0.25), "name": "SHER DEEP"},
-		{"pos": CoastScript.ISLE + Vector3(0, 0, -60), "color": Color(1, 0.8, 0.25), "name": "SONE KA TAPU"},
+		{"pos": CoastScript.ISLE + Vector3(0, 0, -60), "color": Color(1, 0.8, 0.25), "name": "SONE KA TAPU", "region": 260.0},
 		{"pos": CoastScript.ISLE + Vector3(200, 0, 120), "color": Color(0.85, 0.85, 0.9), "name": "AIRSTRIP"},
-		{"pos": CoastScript.HILLS, "color": Color(0.4, 0.8, 0.4), "name": "PINE HILLS"},
-		{"pos": CoastScript.FORT, "color": Color(1, 0.7, 0.35), "name": "SAND FORT"},
-		{"pos": CoastScript.HARBOUR, "color": Color(0.6, 0.75, 1), "name": "HARBOUR CITY"},
+		{"pos": CoastScript.HILLS, "color": Color(0.4, 0.8, 0.4), "name": "PINE HILLS", "region": 700.0},
+		{"pos": CoastScript.FORT, "color": Color(1, 0.7, 0.35), "name": "SAND FORT", "region": 700.0},
+		{"pos": CoastScript.HARBOUR, "color": Color(0.6, 0.75, 1), "name": "HARBOUR CITY", "region": 650.0},
 		{"pos": Vector3(20, 0, 120), "color": Color(0.3, 0.85, 0.35), "name": "SHERU GARDEN"},
 		{"pos": GunsScript.SHOP_POS, "color": Color(1, 0.4, 0.2), "name": "BANDOOK GHAR"},
 		{"pos": StoresScript.KAPDA_POS, "color": Color(0.85, 0.5, 1), "name": "SHER KAPDA HOUSE"},
 		{"pos": StoresScript.BHOJAN_POS, "color": Color(1, 0.6, 0.2), "name": "SHER BHOJAN"},
-		{"pos": CoastScript.NAGAR, "color": Color(0.95, 0.85, 0.3), "name": "SHER NAGAR"},
+		{"pos": CoastScript.NAGAR, "color": Color(0.95, 0.85, 0.3), "name": "SHER NAGAR", "region": 950.0},
 		{"pos": PIER_END, "color": Color(0.3, 0.8, 1), "name": "JET SKI + BOAT"},
-		{"pos": CoastScript.SHAPUA, "color": Color(1, 0.6, 0.2), "name": "SHAPUA GAON"},
-		{"pos": CoastScript.BHALU, "color": Color(0.75, 0.5, 0.3), "name": "BHALU GAON"},
-		{"pos": Vector3(CoastScript.LAKE.get_center().x, 0, CoastScript.LAKE.get_center().y), "color": Color(0.5, 0.8, 1), "name": "SHERU SAGAR"}]
-	controls.map_pois = pois + street.markers().filter(func(m): return m.has("name"))
+		{"pos": SeaScript.QUAY + Vector3(0, 0, 60), "color": Color(0.35, 0.75, 1), "name": "CRUISE TERMINAL"},
+		{"pos": SeaScript.ISLES[0][0], "color": Color(1, 0.45, 0.7), "name": "MASTI TAPU", "region": 190.0},
+		{"pos": SeaScript.ISLES[1][0], "color": Color(1, 0.8, 0.25), "name": "KHAZANA TAPU", "region": 230.0},
+		{"pos": SeaScript.ISLES[2][0], "color": Color(0.5, 0.8, 0.9), "name": "MACHHI GAON", "region": 160.0},
+		{"pos": SeaScript.ISLES[3][0], "color": Color(1, 0.4, 0.2), "name": "JWALA TAPU", "region": 330.0},
+		{"pos": SeaScript.ISLES[4][0], "color": Color(0.8, 0.8, 0.85), "name": "SHER CHATTAAN", "region": 120.0},
+		{"pos": CoastScript.SHAPUA, "color": Color(1, 0.6, 0.2), "name": "SHAPUA GAON", "region": 950.0},
+		{"pos": CoastScript.BHALU, "color": Color(0.75, 0.5, 0.3), "name": "BHALU GAON", "region": 1350.0},
+		{"pos": Vector3(CoastScript.LAKE.get_center().x, 0, CoastScript.LAKE.get_center().y), "color": Color(0.5, 0.8, 1), "name": "SHERU SAGAR", "region": 600.0}]
+	pois.append_array([{"pos": Vector3(-25, 0, 9), "color": Color(1, 0.8, 0.25), "name": "SHERU GARAGE"},
+		{"pos": VillagesScript.DEALER["bhalu"], "color": Color(0.75, 0.5, 0.25), "name": "BHALU MOTORS"},
+		{"pos": VillagesScript.DEALER["naag"], "color": Color(0.3, 0.75, 0.35), "name": "SAANP MOTORS"}])
+	_pois = pois + villages.pins()
 	controls.map_half = CoastScript.WORLD.size.x / 2.0 + 100.0   # the whole continent
-	controls.map_center = CoastScript.WORLD.get_center()
 	controls.map_land = CoastScript.WORLD
+	controls.map_area = CoastScript.WORLD.merge(Rect2(-1700, 2450, 4600, 2450))
+	for i in SeaScript.ISLES.size():
+		var line := PackedVector2Array()
+		for k in 36:
+			var a := wrapf(k * TAU / 36.0, -PI, PI)
+			line.append(Vector2(SeaScript.ISLES[i][0].x, SeaScript.ISLES[i][0].z) + Vector2.from_angle(a) * SeaScript.edge(i, a))
+		controls.map_tapu.append([line, SeaScript.ISLES[i][3]])
 	controls.map_lake = CoastScript.LAKE
-	controls.map_isles = [[CoastScript.ISLE, 260.0, Color(0.55, 0.75, 0.45)], [CoastScript.HILLS, 700.0, Color(0.35, 0.62, 0.35)],
-		[CoastScript.FORT, 700.0, Color(0.92, 0.75, 0.5)], [CoastScript.HARBOUR, 650.0, Color(0.62, 0.64, 0.68)],
-		[CoastScript.NAGAR, CoastScript.NAGAR_H, Color(0.6, 0.78, 0.4)], [CoastScript.SHAPUA, CoastScript.SHAPUA_H, Color(0.72, 0.78, 0.38)],
-		[CoastScript.BHALU, CoastScript.BHALU_H, Color(0.28, 0.5, 0.3)]]
-	controls.map_bridges = CoastScript.LINKS
+	controls.map_isles = [[CoastScript.ISLE, 260.0, Color("c79a45"), ""], [CoastScript.HILLS, 700.0, Color("35604f"), "pine"],
+		[CoastScript.FORT, 700.0, Color("c08a52"), "dune"], [CoastScript.HARBOUR, 650.0, Color("5f7084"), "block"],
+		[CoastScript.NAGAR, CoastScript.NAGAR_H, Color("7f8f45"), "crop"], [CoastScript.SHAPUA, CoastScript.SHAPUA_H, Color("a08d3f"), "crop"],
+		[CoastScript.BHALU, CoastScript.BHALU_H, Color("3c5c3a"), "pine"]]
+	controls.map_roads = coast.map_roads
 	for i in 18:
 		_spawn_pickup()
 	var rc := []
@@ -617,6 +676,16 @@ func _taaj_tower(pos: Vector3) -> void:
 	col.shape = cs
 	col.position.y = 30.0
 	sb.add_child(col)
+	var foot := CylinderMesh.new()   # the drawn base is a hexagon: its corners stood outside the round shape
+	foot.radial_segments = 6
+	foot.rings = 1
+	foot.top_radius = 14.0
+	foot.bottom_radius = 14.0
+	foot.height = 8.0
+	var fc := CollisionShape3D.new()
+	fc.shape = foot.create_convex_shape()
+	fc.position.y = 4.0
+	sb.add_child(fc)
 	var y := 0.0
 	var r := 14.0
 	for tier in 6:
@@ -714,7 +783,8 @@ func _building(center: Vector3, footprint: Vector2) -> void:
 	_tint_building(m, id, pool)
 	var top := aabb.size.y * sc * tall
 	var foot := Vector3(aabb.size.x * sc, 0, aabb.size.z * sc)
-	Beast.part(sb, Beast.box(Vector3(foot.x * 1.04, 0.45, foot.z * 1.04)), Color(0.55, 0.54, 0.52), Vector3(0, top, 0))   # concrete parapet (was a toy gold band)
+	if pool != HOUSES:   # pitched roofs: the slab floated over the ridge
+		Beast.part(sb, Beast.box(Vector3(foot.x * 1.04, 0.45, foot.z * 1.04)), Color(0.55, 0.54, 0.52), Vector3(0, top, 0))   # concrete parapet (was a toy gold band)
 	Beast.part(sb, Beast.box(Vector3(foot.x * 1.03, 0.6, foot.z * 1.03)), Color(0.35, 0.3, 0.27), Vector3(0, 0.3, 0))
 	if pool != HOUSES and footprint.x > 9 and rng.randf() < 0.3:
 		_billboard(sb, Vector3(0, top + 0.2, 0), minf(foot.x, foot.z) * 0.8)
@@ -834,6 +904,14 @@ func _build_hoardings() -> void:
 			add_child(bb)
 			for x in [-5.0, 5.0]:
 				Beast.part(bb, Beast.box(Vector3(0.5, 7.0, 0.5)), Color(0.15, 0.15, 0.17), Vector3(x, 3.5, 0), Vector3.ONE, Vector3.ZERO, 0.5, 0.5)
+				var psb := StaticBody3D.new()
+				var pcs := CollisionShape3D.new()
+				var psh := BoxShape3D.new()
+				psh.size = Vector3(0.5, 7.0, 0.5)
+				pcs.shape = psh
+				psb.position = Vector3(x, 3.5, 0)
+				psb.add_child(pcs)
+				bb.add_child(psb)
 			Beast.part(bb, Beast.box(Vector3(16.6, 8.6, 0.4)), Color(0.08, 0.08, 0.1), Vector3(0, 11, -0.1))
 			Beast.part(bb, Beast.box(Vector3(16.8, 0.3, 0.6)), Color(1, 0.78, 0.25), Vector3(0, 6.6, 0), Vector3.ONE, Vector3.ZERO, 0.3, 0.5)
 			var q := QuadMesh.new()
@@ -921,12 +999,19 @@ func _billboard(parent: Node3D, at: Vector3, width: float) -> void:
 
 ## One MultiMesh for many copies of a single-mesh CC0 prop (vis > 0: hide beyond that distance).
 func _mm(prop: String, xforms: Array, vis: float, parent: Node3D = null) -> MultiMeshInstance3D:
-	var src: Node3D = load("res://assets/world/props/%s.glb" % prop).instantiate()
-	var mi: MeshInstance3D = src.find_children("*", "MeshInstance3D", true, false)[0]
-	var base := _rel_xform(mi, src)
+	var mesh: Mesh = FloraScript.stand_in(prop)
+	var base := Transform3D()
+	if mesh:
+		base = base.scaled(Vector3.ONE * float(FloraScript.STAND_IN[prop][1]))
+	else:
+		var src: Node3D = load("res://assets/world/props/%s.glb" % prop).instantiate()
+		var mi: MeshInstance3D = src.find_children("*", "MeshInstance3D", true, false)[0]
+		base = _rel_xform(mi, src)
+		mesh = mi.mesh
+		src.free()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mi.mesh
+	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i] * base)
@@ -935,7 +1020,6 @@ func _mm(prop: String, xforms: Array, vis: float, parent: Node3D = null) -> Mult
 	if vis > 0.0:
 		mmi.visibility_range_end = vis
 	(parent if parent else self).add_child(mmi)
-	src.free()
 	return mmi
 
 
@@ -1023,13 +1107,21 @@ var _party_music := false
 func _update_palace() -> void:
 	if palace == null:
 		return
-	var at_party: bool = palace.tick(get_process_delta_time(), car.global_position if driving else player.global_position)
+	CarScript.focus = car.global_position if driving else player.global_position
+	var at_party: bool = palace.tick(get_process_delta_time(), CarScript.focus) and not driving   # driving past the gate is not a party
+	var sea_party: String = sea.tick(get_process_delta_time(), CarScript.focus) if not driving else ""
+	if driving:
+		sea.tick(get_process_delta_time(), CarScript.focus)
+	else:
+		sea.treasure(player.global_position)
+	at_party = at_party or sea_party != ""
 	if at_party != _party_music and fam == "":
 		_party_music = at_party
 		Audio.music("music_fight" if at_party else "music_menu")
 		if at_party:
-			controls.notify("SINGH BHAI KI POOL PARTY!", 2.0)
-			Audio.voice("pool_party", false)
+			controls.notify(sea_party if sea_party != "" else "SINGH BHAI KI POOL PARTY!", 2.0)
+			if sea_party == "":
+				Audio.voice("pool_party", false)
 	if driving or _demo_cam:
 		return
 	var p: Vector3 = player.global_position
@@ -1076,6 +1168,12 @@ func _chai_stall(pos: Vector3) -> void:
 	(counter.get_child(1) as MeshInstance3D).material_override = wood
 	var back := Beast.part(self, Beast.box(Vector3(3, 2.4, 0.12)), Color.WHITE, pos + Vector3(0, 1.2, -1.0))
 	back.material_override = wood
+	var bc := CollisionShape3D.new()   # the back board is solid too (a child of the counter: no extra body)
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(3, 2.4, 0.12)
+	bc.shape = bs
+	bc.position = Vector3(0, 0.65, -1.4)
+	counter.add_child(bc)
 	for sx in [-1.45, 1.45]:
 		for sz in [-1.0, 1.3]:
 			Beast.part(self, _cyl(0.04, 2.7 if sz > 0 else 2.45), Color(0.25, 0.25, 0.27), pos + Vector3(sx, (2.7 if sz > 0 else 2.45) / 2.0, sz), Vector3.ONE, Vector3.ZERO, 0.4, 0.8)
@@ -1117,14 +1215,12 @@ func _build_mansion() -> void:
 
 
 func _build_props() -> void:
-	# Stunt ramps on roads: (road index, along, runs along X?, direction)
-	for r in [[-1, 140.0, true, 1.0], [1, 60.0, false, 1.0], [-2, -60.0, true, -1.0], [2, 100.0, false, -1.0],
-			[4, -140.0, true, 1.0], [-4, 180.0, false, 1.0], [5, 220.0, true, -1.0], [-6, -220.0, false, -1.0]]:
-		var c := _road_coord(r[0])
-		var pos := Vector3(r[1], 0, c) if r[2] else Vector3(c, 0, r[1])
-		_ramp(pos, (0.0 if r[2] else PI / 2) + (0.0 if r[3] > 0 else PI))
+	# Stunt ramps: mid-block on the three roads the traffic never uses (x -20, z 20, z -20), jumping away from the house.
+	# [centre, yaw]: 0 = jump towards -X, PI = +X, PI/2 = +Z, -PI/2 = -Z. Checked by `--demo=world`.
+	for r in [[Vector3(160, 0, -20), PI], [Vector3(-160, 0, 20), 0.0], [Vector3(-20, 0, -160), -PI / 2], [Vector3(-20, 0, 160), PI / 2]]:
+		_ramp(r[0], r[1])
 	# Crate pyramids (smashable chaos)
-	for base in [Vector3(-20, 0, 32), Vector3(140, 0, -32), Vector3(-60, 0, 60)]:
+	for base in [Vector3(-20, 0, 32), Vector3(-100, 0, -20), Vector3(-20, 0, 90)]:
 		for row in 4:
 			for c in 4 - row:
 				_crate(base + Vector3(c * 1.25 - (4 - row) * 0.6, 0.6 + row * 1.2, 0))
@@ -1138,7 +1234,8 @@ func _ramp(pos: Vector3, yaw: float) -> void:
 	pm.size = Vector3(13.0, 2.6, 6.5)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 2
-	sb.position = pos + Vector3(0, 1.3, 0)
+	sb.add_to_group("ramps")
+	sb.position = pos + Vector3(0, 1.3, 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, 2.5)   # its own (left) lane: the other one stays open, its back is a wall
 	sb.rotation.y = yaw
 	var col := CollisionShape3D.new()
 	col.shape = pm.create_convex_shape()
@@ -1186,6 +1283,7 @@ func _on_crash(strength: float, at: Vector3) -> void:
 
 func _crate(pos: Vector3) -> void:
 	var rb := RigidBody3D.new()
+	rb.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	rb.position = pos
 	rb.mass = 2.0
 	rb.add_to_group("props")
@@ -1302,6 +1400,8 @@ func _on_button(id: String) -> void:
 			var nc = _near_car()
 			if nc and nc.get("wrecked") == true:
 				controls.notify("WRECKED!  PHONE → MISTRI", 1.8)
+			elif nc and nc.kind == "cruise" and not nc.aboard(player.global_position):
+				_board(nc)
 			elif nc:
 				_enter_car()
 		"talk":
@@ -1391,6 +1491,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F: _on_button("punch")
 			KEY_T: _on_button("talk")
 			KEY_G: _on_button("paisa")
+			KEY_C: guns.toggle_aim()
+			KEY_Q: guns.reload()
+			KEY_TAB: guns.button("gun_wheel")
 			KEY_ESCAPE: _on_button("pause")
 
 
@@ -1420,22 +1523,31 @@ func _enter_car() -> void:
 	player.set_active(false)
 	if SEAT.has(car.kind) and player.anim:   # scooter / cycle-rickshaw: visible rider, a frozen seated frame
 		player.visible = true
-		player.anim.play("tied" if player.anim.has_animation("tied") else "getup", 0.1)
+		player.anim.play("stand" if car.kind == "boat" else "tied" if player.anim.has_animation("tied") else "getup", 0.1)
 		player.anim.seek(0.2, true)
 		player.anim.speed_scale = 0.0
+		if car.kind == "jetski":
+			_sit_astride()
 	car.active = true
 	rig.target = car
-	rig.dist = {"heli": 13.0, "jet": 30.0, "jetski": 7.0, "bus": 16.0, "scooter": 3.5, "cycle_rickshaw": 5.0}.get(car.kind, 9.0)
-	rig.height = {"heli": 0.8, "jet": 3.0, "jetski": 1.8, "bus": 4.5, "scooter": 1.8}.get(car.kind, 2.2)
+	rig.dist = {"heli": 13.0, "jet": 30.0, "jetski": 7.0, "cruise": 150.0, "bus": 16.0, "scooter": 3.5, "cycle_rickshaw": 5.0}.get(car.kind, 9.0)
+	rig.height = {"heli": 0.8, "jet": 3.0, "jetski": 1.8, "cruise": 34.0, "bus": 4.5, "scooter": 1.8}.get(car.kind, 2.2)
 	rig.follow_heading = true
 	if car.kind == "heli":
 		controls.banner("SHERU ONE", "HOLD UP TO TAKE OFF  •  DOWN TO LAND", 2.6)
 		return
 	if car.kind == "jet":
-		controls.banner("SHER-1", "LEVER = THROTTLE  •  AT 137 KM/H PULL THE STICK DOWN TO FLY", 3.2)
+		controls.banner(car.title, "LEVER = THROTTLE  •  AT 137 KM/H PULL THE STICK DOWN TO FLY", 3.2)
 		return
+	if car.has_meta("rival"):
+		var who: String = car.get_meta("rival")
+		car.remove_meta("rival")
+		if car.spec.has("steal") and not Game.garage.has(car.kind):   # already his (bought): nothing to win
+			_loot = car
+		if not turf.owned(street.rival_index(who)) and story.rivals.who == "" and not story.running() and turf.war == null:
+			story.rivals.hunt(who, 3, 1, "", 0, true)
 	if car.spec["name"] != "":
-		controls.banner(car.spec["name"], "TOP SPEED %d KM/H  •  NITRO READY" % int(car.spec["speed"] * 3.6), 2.2)
+		controls.banner(car.spec["name"], "TOP SPEED %d KM/H  •  NITRO READY" % int((car.drive_top() if car.has_method("drive_top") else float(car.spec["speed"])) * 3.6), 2.2)
 
 
 func _exit_car() -> void:
@@ -1445,11 +1557,15 @@ func _exit_car() -> void:
 	if car is BoatScript:   # step off at the pier or onto a beach; the boat goes back to its mooring
 		var at := _boat_exit_spot(car)
 		if at == Vector3.INF:
-			controls.notify("GO TO THE PIER OR A BEACH TO GET OFF", 1.8)
-			return
+			at = car.global_position + car.global_transform.basis.x * (car.spec["wid"] / 2.0 + 1.2)   # overboard: he swims, the boat waits
+			at.y = coast.WATER_Y - 0.8
 		driving = false
 		car.active = false
-		car.moor()
+		if car.kind == "cruise":
+			car.speed = 0.0
+			car._solids.collision_layer = 1
+		elif at.y > 0.0 and CoastScript.LAKE.has_point(Vector2(car.global_position.x, car.global_position.z)):   # at sea she waits where he left her
+			car.moor()
 		player.global_position = at
 		player.reset_physics_interpolation()
 		player.set_active(true)
@@ -1484,6 +1600,40 @@ func _exit_car() -> void:
 	rig.follow_heading = false
 	_guard_fwd = -car.global_transform.basis.z
 	_guards_step_out()
+
+
+## He has no seated clip: hips and knees bent by hand over the frozen frame, arms out to the bars (any new clip clears it).
+func _sit_astride() -> void:
+	player.anim.advance(0.0)
+	player.anim.pause()
+	var sk: Skeleton3D = player.model.find_children("*", "Skeleton3D", true, false)[0]
+	for b in sk.get_bone_count():
+		var n := sk.get_bone_name(b)
+		var side := 1.0 if n.contains("Left") else -1.0
+		var turn := Vector3.ZERO   # degrees about the body's x (fore/aft) and z (outward)
+		if n.ends_with("UpLeg"):
+			turn = Vector3(ASTRIDE[0], 0, ASTRIDE[1] * side)
+		elif n.ends_with("LeftLeg") or n.ends_with("RightLeg"):
+			turn = Vector3(ASTRIDE[2], 0, 0)
+		elif n.ends_with("Spine"):
+			turn = Vector3(ASTRIDE[3], 0, 0)
+		if turn == Vector3.ZERO:
+			continue
+		var up := sk.get_bone_global_pose(sk.get_bone_parent(b)).basis.get_rotation_quaternion()
+		var now := sk.get_bone_global_pose(b).basis.get_rotation_quaternion()
+		sk.set_bone_pose_rotation(b, up.inverse() * Quaternion.from_euler(turn * PI / 180.0) * now)
+
+
+const ASTRIDE := [-72.0, 16.0, 88.0, 14.0]   # hip, knees apart, knee, lean
+
+
+## Up SHERU SAMRAT's side (from the pier, a boat or the water) onto the lido deck.
+func _board(s) -> void:
+	player.global_position = s.to_global(BoatScript.HELM + Vector3(0, 0.2, 8))
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
+	rig.yaw = s.global_rotation.y + PI   # the party is aft
+	controls.banner("SHERU SAMRAT", "PARTY AFT  •  THE HELM IS FORWARD: TAKE HER OUT TO SEA", 3.2)
 
 
 ## Mini-games: put Sheru straight into a ride (jobs.gd). xf = where the ride waits (null = where it is now).
@@ -1522,6 +1672,20 @@ func _ride_land(xf: Transform3D) -> void:
 ## Where Sheru steps off a boat: the pier platform when close, else the nearest lake bank / land within 25 m (INF = none).
 func _boat_exit_spot(b) -> Vector3:
 	var p: Vector3 = b.global_position
+	if b.kind == "cruise":
+		return b.to_global(BoatScript.HELM)
+	if sea.ship and sea.ship.hull_dist(p) < 12.0:   # alongside SHERU SAMRAT: up onto her deck
+		return sea.ship.to_global(BoatScript.HELM + Vector3(0, 0, 8))
+	if absf(p.x - SeaScript.QUAY.x) < 25.0 and p.z > SeaScript.QUAY.z and p.z < SeaScript.QUAY.z + SeaScript.QUAY_LEN + 15.0:
+		return Vector3(SeaScript.QUAY.x + clampf(p.x - SeaScript.QUAY.x, -5.0, 5.0), 1.2, minf(p.z, SeaScript.QUAY.z + SeaScript.QUAY_LEN - 3.0))
+	if SeaScript.shore(p) < 25.0:   # an island beach
+		for i in SeaScript.ISLES.size():
+			var ic: Vector3 = SeaScript.ISLES[i][0]
+			var a := atan2(p.z - ic.z, p.x - ic.x)
+			var r: float = SeaScript.edge(i, a)
+			if Vector2(p.x - ic.x, p.z - ic.z).length() < r + 25.0:
+				var q := ic + Vector3(cos(a), 0, sin(a)) * (r - 10.0)
+				return Vector3(q.x, maxf(footing(q, 12.0), sea.ground(i, q.x, q.z)) + 0.4, q.z)
 	if Vector2(p.x - PIER_END.x, p.z - PIER_END.z).length() < 40.0:
 		return PIER_END + Vector3(0, 1.2, 0)
 	var lk := CoastScript.LAKE   # SHERU SAGAR: step out onto the nearest bank
@@ -1560,12 +1724,9 @@ func _roar() -> void:
 	tw.tween_property(ring, "scale", Vector3.ONE * 14, 0.6)
 	tw.tween_property(m, "albedo_color:a", 0.0, 0.6)
 	tw.chain().tween_callback(ring.queue_free)
-	# Lion pose punch
+	# the real roar: chest out, arms wide, slam
 	if not driving:
-		var mdl: Node3D = player.model
-		var pt := create_tween()
-		pt.tween_property(mdl, "scale", Vector3.ONE * 1.25, 0.12)
-		pt.tween_property(mdl, "scale", Vector3.ONE, 0.3)
+		player.roar()
 	# Blast props
 	for p in get_tree().get_nodes_in_group("props"):
 		var rb := p as RigidBody3D
@@ -1659,9 +1820,17 @@ func _process(delta: float) -> void:
 	var here: Vector3 = car.global_position if driving else player.global_position
 	coast.tick(delta, here)
 	if not showroom_built and here.distance_to(StreetScript.DEALER_POS) < 260.0:
-		_ensure_showroom()
-	if showroom_built and here.distance_to(StreetScript.DEALER_POS + BHALU_WING) < 140.0:
-		_spin_wings(delta)
+		showroom_built = true
+		_queue_stock(SHOWROOM, StreetScript.DEALER_POS)
+	_stock_tick()
+	for who: String in VillagesScript.DEALER:
+		var wd: float = here.distance_to(VillagesScript.DEALER[who])
+		if wd < 260.0 and not _wing_built.has(who):
+			_wing_built[who] = true
+			_wing_staff.call_deferred(who)
+			_queue_stock(BHALU_ROOM if who == "bhalu" else SAANP_ROOM, VillagesScript.DEALER[who])
+		if wd < 140.0:
+			_spin_wings(delta)
 	# thick fog hides the city's building cut-off; out in the regions you can see far
 	var in_city := maxf(absf(here.x), absf(here.z)) < 600.0
 	if weather:
@@ -1671,7 +1840,7 @@ func _process(delta: float) -> void:
 		_lamp_t = 0.25
 		_update_lamps()
 	if _env.fog_mode == Environment.FOG_MODE_DEPTH:   # day (G20 weather shortens it: rain, dust, village mist)
-		var fm: float = weather.fog_mul if weather else 1.0
+		var fm: float = (weather.fog_mul if weather else 1.0) * Game.view_mul
 		_env.fog_depth_end = lerpf(_env.fog_depth_end, (DAY_FOG_END_CITY if in_city else DAY_FOG_END_OPEN) * fm, minf(1.0, delta * 0.8))
 		_env.fog_depth_begin = minf(DAY_FOG_BEGIN, _env.fog_depth_end * (0.25 if fm > 0.3 else 0.03))   # thick mist / dust starts at the camera
 	else:
@@ -1690,11 +1859,12 @@ func _process(delta: float) -> void:
 		_drift_live = 0.0
 		controls.drift_live = 0.0
 	_update_hidden()
+	_saap_yard(here)
 	var nc_paint = _near_car() if not driving else null
 	controls.paint_on = nc_paint != null and nc_paint.can_paint() and Game.garage.has(nc_paint.kind)
 	controls.shop_label = ""
 	var at_dealer: bool = _at_dealer()
-	if at_dealer and not _dealer_hi:
+	if at_dealer and not _dealer_hi and player.global_position.distance_to(StreetScript.DEALER_POS) < 90.0:   # Mr. Dubey greets in his own hall only
 		Audio.voice("dealer_hi", false)
 	_dealer_hi = at_dealer
 	if not driving:
@@ -1711,9 +1881,11 @@ func _process(delta: float) -> void:
 		controls.nitro = car.nitro
 		controls.car_hp = car.hp if car.get("hp") != null else 1.0
 		var k: float = clampf(absf(car.speed) / 40.0, 0.0, 1.0)
-		rig.cam.fov = lerpf(rig.cam.fov, 70.0 + k * 10.0 + (8.0 if car.boosting else 0.0), minf(1.0, delta * 4.0))
-	elif rig.cam.fov != 70.0:
-		rig.cam.fov = lerpf(rig.cam.fov, 70.0, minf(1.0, delta * 4.0))
+		rig.wide = lerpf(rig.wide, k * 10.0 + (8.0 if car.boosting else 0.0), minf(1.0, delta * 4.0))
+	else:
+		rig.wide = lerpf(rig.wide, 0.0, minf(1.0, delta * 4.0)) if rig.wide > 0.05 else 0.0
+	rig.cam.far = 700.0 * Game.view_mul   # weak phone: nothing past the (shorter) fog is drawn at all
+	_sun.shadow_enabled = Game.saver == 0
 	game_minutes = fmod(game_minutes + delta * 2.0, 24.0 * 60.0)
 	var hh := int(game_minutes / 60.0)
 	var mm := int(game_minutes) % 60
@@ -1738,7 +1910,7 @@ func _process(delta: float) -> void:
 	hud.flying = driving and car.kind in ["heli", "jet"]
 	hud.altitude = car.global_position.y
 	var heli_snd: bool = driving and car.kind == "heli"
-	var top: float = 32.0 if heli_snd else car.spec.get("speed", 32.0)
+	var top: float = 32.0 if heli_snd else (car.drive_top() if car.has_method("drive_top") else car.spec.get("speed", 32.0))
 	Audio.engine(driving, clampf(maxf(absf(car.speed) / top, car.get("thrust") if car.get("thrust") != null else 0.0), 0.0, 1.0), "heli_loop" if heli_snd else car.spec.get("sound", "engine_loop"))
 	Audio.skid(driving and not hud.flying and car.get("drifting") == true, clampf(absf(car.speed) / 30.0, 0.0, 1.0))
 	hud.fps = Engine.get_frames_per_second()
@@ -1937,7 +2109,14 @@ func _fam_end(won: bool) -> void:
 	_update_map_npcs()
 
 
+var _pois: Array = []      # fixed places on the map
+var _pois_key := ""
+
+
 func _update_map_npcs() -> void:
+	if street and _pois_key != str(Game.turfs) + "|":   # hideouts first (their pins win); again whenever one changes hands
+		_pois_key = str(Game.turfs) + "|"
+		controls.map_pois = street.markers().filter(func(m): return m.has("name")) + _pois
 	var l := [{"pos": VIKRANT_POS, "color": Color(1, 0.5, 0.1)}, {"pos": RANA_POS, "color": Color(1, 0.85, 0.4)}]
 	if checkpoint:
 		l.append({"pos": checkpoint.position, "color": Color(1, 0.9, 0.2)})
@@ -1961,6 +2140,12 @@ func _near_car():
 	for c in cars:
 		if c in forsale:
 			continue
+		if c.kind == "cruise":
+			var r: float = c.reach(player.global_position)
+			if r < 3.5 and r < bd:
+				best = c
+				bd = r
+			continue
 		var d: float = player.global_position.distance_to(c.global_position)
 		if d < c.spec["len"] / 2.0 + 2.5 and d < bd:
 			best = c
@@ -1979,9 +2164,11 @@ func _near_forsale():
 ## gold platforms, two staggered rows, noses to the open front. Display cars are real cars, locked until bought
 ## (saved in Game.garage). The 3 hidden cars are here too: buy them, or find them free under covers in the city.
 func _at_dealer() -> bool:
+	for at: Vector3 in VillagesScript.DEALER.values():   # BHALU / SAANP MOTORS
+		var w: Vector3 = player.global_position - at
+		if absf(w.x) < 30.0 and absf(w.z) < 31.0:
+			return true
 	var p: Vector3 = player.global_position - StreetScript.DEALER_POS
-	if absf(p.x - BHALU_WING.x) < 30.0 and absf(absf(p.z) - SAANP_WING.z) < 31.0:   # BHALU / SAANP wings
-		return true
 	return absf(p.x) < 30.0 and absf(p.z) < 52.0
 
 
@@ -2025,15 +2212,14 @@ func _build_dealer() -> void:
 	_build_gang_wings()
 
 
-## G17 gang showrooms across the north-south road east of DUBEY CARS (lawn x 412..448), glass fronts (-X) to
-## that road, one each side of the link road (z 0): BHALU MOTORS north, SAANP MOTORS south. Compact 36 x 46 m
-## halls, two tight rows of raised turntables (cars spin until bought), lit plinths, glossy floor, gang decor.
-## Rows are DEALER_POS offsets like SHOWROOM, so `_ensure_showroom` builds their cars lazily with the hero cars.
-const BHALU_WING := Vector3(72, 0, -45)
-const SAANP_WING := Vector3(72, 0, 45)
-const BHALU_ROOM := [["brute", 65.0, -62.0], ["safari", 65.0, -53.5], ["jungleking", 65.0, -45.0], ["sonabhalu", 65.0, -36.5], ["kabaadi", 65.0, -28.0],
-		["laalpatti", 80.0, -62.0], ["shahadraja", 80.0, -53.5], ["jamun", 80.0, -45.0], ["aagbaaz", 80.0, -36.5], ["harimirch", 80.0, -28.0]]
-const SAANP_ROOM := []   # G17b: the 10 SAANP cars go here (same pattern, z 28..62) once finished
+## G17 gang showrooms, each in its own village (villages.gd DEALER): BHALU MOTORS in Bhalu Gaon, SAANP MOTORS in Shapua.
+## Compact 36 x 46 m halls, glass front (-X) to the village's main lane, two tight rows of raised turntables (cars spin
+## until bought), lit plinths, glossy floor, gang decor. Rows are offsets from the hall's centre; `_ensure_wing` builds
+## a hall's cars and staff when Sheru comes near.
+const BHALU_ROOM := [["brute", -7.0, -17.0], ["safari", -7.0, -8.5], ["jungleking", -7.0, 0.0], ["sonabhalu", -7.0, 8.5], ["kabaadi", -7.0, 17.0],
+		["laalpatti", 8.0, -17.0], ["shahadraja", 8.0, -8.5], ["jamun", 8.0, 0.0], ["aagbaaz", 8.0, 8.5], ["harimirch", 8.0, 17.0]]
+## Naagraj sells his five plainer cars (owner OK 2026-12-25); his best stay steal-only. All ten stand in the shed at SAAP GARAGE.
+const SAANP_ROOM := [["purananaag", -4.0, -17.0], ["kaantakobra", -4.0, -8.5], ["malaimamba", -4.0, 0.0], ["rajnaag", -4.0, 8.5], ["haradhaman", -4.0, 17.0]]
 const WING_THEME := {
 	"bhalu": {"title": "BHALU MOTORS", "sub": "JUNGLE KE RAJA KI GAADIYAN", "trim": Color(0.95, 0.66, 0.18), "lamp": Color(1.0, 0.62, 0.2),
 		"floor": ["planks", 3.0, Color(0.5, 0.33, 0.2)], "wall": ["planks", 2.5, Color(0.42, 0.3, 0.22)], "npc": "bhalu"},
@@ -2046,8 +2232,8 @@ var _wing_spin := []     # turntable top discs
 
 
 func _build_gang_wings() -> void:
-	_build_wing(StreetScript.DEALER_POS + BHALU_WING, WING_THEME["bhalu"], BHALU_ROOM, "bear")
-	_build_wing(StreetScript.DEALER_POS + SAANP_WING, WING_THEME["saanp"], SAANP_ROOM, "cobra")
+	_build_wing(VillagesScript.DEALER["bhalu"], WING_THEME["bhalu"], BHALU_ROOM, "bear")
+	_build_wing(VillagesScript.DEALER["naag"], WING_THEME["saanp"], SAANP_ROOM, "cobra")
 
 
 func _wing_mm(mesh: Mesh, mat: Material, xf: Array) -> void:
@@ -2080,7 +2266,7 @@ func _build_wing(c: Vector3, th: Dictionary, rows: Array, crest: String) -> void
 	var trim: Color = th["trim"]
 	var lamp: Color = th["lamp"]
 	var fl: Array = th["floor"]
-	var floor_mat: StandardMaterial3D = Beast.tex_mat(fl[0], fl[1], fl[2], 0.12).duplicate()   # lacquered: lights reflect
+	var floor_mat: StandardMaterial3D = Beast.tex_mat(fl[0], fl[1], fl[2], 0.12, false).duplicate()   # lacquered: lights reflect
 	floor_mat.roughness = 0.12 if crest == "bear" else 0.25
 	floor_mat.metallic_specular = 0.8 if crest == "bear" else 0.35   # marble: polished, not a mirror of the sky
 	Beast.part(self, Beast.box(Vector3(HX * 2, 0.04, HZ * 2)), Color.WHITE, c + Vector3(0, 0.06, 0)).material_override = floor_mat
@@ -2233,7 +2419,7 @@ func _build_wing(c: Vector3, th: Dictionary, rows: Array, crest: String) -> void
 	beam.cap_top = false
 	beam.cap_bottom = false
 	for s in rows:
-		var at: Vector3 = StreetScript.DEALER_POS + Vector3(s[1], 0, s[2])
+		var at: Vector3 = c + Vector3(s[1], 0, s[2])
 		_wing_spots[s[0]] = at
 		var tt := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
@@ -2282,21 +2468,22 @@ func _build_wing(c: Vector3, th: Dictionary, rows: Array, crest: String) -> void
 
 ## Wing staff + per-frame spin (cars on turntables until bought / driven away). The staff model is heavy: made
 ## with the cars (lazy), not with the world.
-func _wing_staff() -> void:
-	for w in [[BHALU_WING, "bhalu"], [SAANP_WING, "saanp"]]:
-		var m := Beast.glb(WING_THEME[w[1]]["npc"])
-		if m == null:
-			continue
+func _wing_staff(who: String) -> void:
+	var hall: Vector3 = VillagesScript.DEALER[who]
+	var m := Beast.glb(who)
+	if m:
 		add_child(m)
-		m.position = StreetScript.DEALER_POS + w[0] + Vector3(-18.0 + 4.9, 0, 23.0 - 2.6)
+		m.position = hall + Vector3(-18.0 + 4.9, 0, 23.0 - 2.6)
 		m.rotation.y = PI / 2   # faces the glass front / customers
 		var ap := Beast.anim(m)
 		if ap:
 			ap.play("talk" if ap.has_animation("talk") else "idle")
+	if who != "naag":
+		return
 	var st := Beast.glb("naag")   # SAANP MOTORS: giant brass Naagraj statue at the back wall
 	if st:
 		add_child(st)
-		st.position = StreetScript.DEALER_POS + SAANP_WING + Vector3(18.0 - 3.2, 1.06, 0)
+		st.position = hall + Vector3(18.0 - 3.2, 1.06, 0)
 		st.rotation.y = PI / 2
 		st.scale = Vector3.ONE * 3.2
 		var brass := Beast.mat(WING_THEME["saanp"]["trim"], 0.22, 1.0)
@@ -2349,12 +2536,78 @@ func _showroom_rows() -> Array:
 ## The 10 display cars are the heaviest part of the world build (~25 % of it), so they are made only when
 ## Sheru gets near DUBEY CARS or the garage needs one (buy / test drive).
 func _ensure_showroom() -> void:
+	_flush_stock()
 	if showroom_built:
 		return
 	showroom_built = true
-	_wing_staff()
-	var c := StreetScript.DEALER_POS
-	for s in _showroom_rows():
+	_show_cars(SHOWROOM, StreetScript.DEALER_POS)
+
+
+## Driving up to a dealer: his cars are read on a thread and put down one at a time (all in one frame = a freeze).
+var _stock_q := []   # [showroom row, hall centre]
+var _stock_wait := 0
+
+
+func _queue_stock(rows: Array, c: Vector3) -> void:
+	for s in rows:
+		var path: String = CarScript.glb(s[0])
+		if ResourceLoader.exists(path):
+			_stock_q.append([s, c])
+
+
+func _stock_tick() -> void:
+	_stock_wait -= 1
+	if _stock_q.is_empty() or _stock_wait > 0:
+		return
+	var path: String = CarScript.glb(_stock_q[0][0][0])
+	if not _streamed(path):
+		return
+	var keep = ResourceLoader.load_threaded_get(path)   # held until car.gd loads it from the cache
+	var q: Array = _stock_q.pop_front()
+	if keep:
+		_show_cars([q[0]], q[1])
+	_stock_wait = 6
+
+
+## True once a file is read on a thread. ONE file at a time for the whole world: several at once can lock up while their
+## shaders are new (game.gd _preload_world).
+var _reading := ""
+func _streamed(path: String) -> bool:
+	match ResourceLoader.load_threaded_get_status(path):
+		ResourceLoader.THREAD_LOAD_LOADED, ResourceLoader.THREAD_LOAD_FAILED:
+			return true
+		ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:   # not asked for yet: wait for the file being read now
+			if _reading == "" or ResourceLoader.load_threaded_get_status(_reading) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				_reading = path
+				ResourceLoader.load_threaded_request(path)
+	return false
+
+
+## Somebody needs the cars now (garage screen, tests).
+func _flush_stock() -> void:
+	while not _stock_q.is_empty():
+		var q: Array = _stock_q.pop_front()
+		var keep = load(CarScript.glb(q[0][0]))
+		if keep:
+			_show_cars([q[0]], q[1])
+
+
+var _wing_built := {}   # who -> true
+
+
+func _ensure_wing(who: String) -> void:
+	_flush_stock()
+	if _wing_built.has(who):
+		return
+	_wing_built[who] = true
+	_wing_staff(who)
+	_show_cars(BHALU_ROOM if who == "bhalu" else SAANP_ROOM, VillagesScript.DEALER[who])
+
+
+func _show_cars(rows: Array, c: Vector3) -> void:
+	for s in rows:
+		if not CarScript.KINDS.has(s[0]) or not ResourceLoader.exists("res://assets/world/cars/%s.glb" % s[0]):
+			continue
 		var kind: String = s[0]
 		var at := c + Vector3(s[1], 0, s[2])
 		var cb := CharacterBody3D.new()
@@ -2379,11 +2632,64 @@ func _ensure_showroom() -> void:
 		if not Game.garage.has(kind):
 			forsale.append(cb)
 			var hid: bool = cb.spec.get("hidden", false)
-			tag.text = "%s\n%s%s" % [cb.spec["name"], CarScript.price_text(cb.spec["price"]), "\nOR FIND IT FREE IN THE CITY" if hid else ""]
+			tag.text = "%s\n%s%s" % [cb.spec["name"], CarScript.price_text(cb.spec["price"]), "\nOR FIND IT FREE IN THE CITY" if hid and not cb.spec.has("steal") else ""]
 			tag.modulate = Color(1, 0.85, 0.35)
 		else:
 			tag.text = cb.spec["name"] + "\nYOURS"
 			tag.modulate = Color(0.5, 1, 0.6)
+
+
+## The gangs' ten-car sheds beside SAAP GARAGE / BHALU GARAGE: loaded in the background as Sheru comes near, one put down
+## per frame. Steal one, shake the gang off: it is Sheru's for good (parked at home from the next start).
+var _yard_q: Array = []      # [who, kind]
+var _yard_on := {}
+var _loot = null
+func _saap_yard(here: Vector3) -> void:
+	for who: String in VillagesScript.YARD:
+		if _yard_on.has(who) or here.distance_to(VillagesScript.RIVAL_GARAGE[who]) > 380.0:
+			continue
+		_yard_on[who] = true
+		for k in VillagesScript.YARD[who]:
+			if not Game.garage.has(k) and ResourceLoader.exists(CarScript.glb(k)):
+				_yard_q.append([who, k])
+	if not _yard_q.is_empty():
+		var path := CarScript.glb(_yard_q[0][1])
+		if _streamed(path):
+			var keep = ResourceLoader.load_threaded_get(path)   # held until car.gd loads it from the cache
+			var q: Array = _yard_q.pop_front()
+			if keep:
+				_park_rival(q[0], q[1])
+	if _loot == null:
+		return
+	if not is_instance_valid(_loot) or _loot.wrecked:
+		_loot = null
+	elif driving and car == _loot and story.rivals.who == "" and VillagesScript.RIVAL_GARAGE.values().all(func(g): return car.global_position.distance_to(g) > 110.0):
+		_loot = null
+		Game.garage.append(car.kind)
+		var shown = _forsale_of(car.kind)   # the one at SAANP MOTORS is his too now
+		if shown:
+			_mark_owned(shown)
+		Game.save_game()
+		controls.banner(car.spec["name"], "STOLEN FROM %s  •  NOW IT IS YOURS" % ("BHALU SARDAR" if car.spec.has("wrap") else "NAAGRAJ"), 3.5)
+		Audio.sfx("coin", 0.0)
+		Audio.voice("car_bought")
+
+
+func _park_rival(who: String, kind: String) -> void:
+	var cb := CharacterBody3D.new()
+	cb.set_script(CarScript)
+	cb.kind = kind
+	cb.position = VillagesScript.bay(VillagesScript.YARD[who].find(kind), who) + Vector3(0, 0.5, 0)
+	cb.rotation.y = PI
+	cb.set_meta("rival", who)
+	add_child(cb)
+	cb.crashed.connect(_on_crash)
+	cb.drift_score.connect(_on_drift)
+	cb.controls = controls
+	rig.exclude(cb)
+	cars.append(cb)
+	for gi in cb.find_children("*", "GeometryInstance3D", true, false):
+		(gi as GeometryInstance3D).visibility_range_end = 160.0
 
 
 func _road_strip(at: Vector3, size: Vector3) -> void:
@@ -2443,6 +2749,10 @@ var _area_t := 0.0
 
 
 func _area_at(p: Vector3) -> String:
+	if SeaScript.at(p) >= 0:
+		return SeaScript.ISLES[SeaScript.at(p)][2]
+	if sea and sea.ship and sea.ship.aboard(p):
+		return "SHERU SAMRAT"
 	if not coast.on_land(p):
 		return "SHERU SAGAR" if CoastScript.LAKE.has_point(Vector2(p.x, p.z)) else "SAMUNDAR"
 	var v: String = villages.area_at(p)
@@ -2480,7 +2790,7 @@ func _area_at(p: Vector3) -> String:
 	if b in CoastScript.PARK_BLOCKS:
 		return "SHERU GARDEN" if b == CoastScript.PARK_BLOCKS[0] else "FLOWER GARDEN"
 	for i in street.gangs.size():
-		if b == StreetScript.GANGS[i]["block"]:
+		if StreetScript.GANGS[i].has("block") and b == StreetScript.GANGS[i]["block"]:
 			return "SHERU KA ADDA" if turf.owned(i) else StreetScript.GANGS[i]["name"]
 	if p.distance_to(DOCKS_POS) < 40.0:
 		return "DOCKS"
@@ -2663,13 +2973,13 @@ func _on_life(id: String, arg: String) -> void:
 func _on_garage(id: String, kind: String, arg: int) -> void:
 	match id:
 		"buy", "card":
-			_ensure_showroom()
+			_ensure_stock(kind)
 			var c = _forsale_of(kind)
 			if c:
 				_buy_car(c, id == "card")
-			garage.forsale = forsale.map(func(x): return x.kind)
+			garage.forsale = _forsale_kinds()
 		"test":
-			_ensure_showroom()
+			_ensure_stock(kind)
 			var c = _forsale_of(kind)
 			if c:
 				_test_drive(c, true)
@@ -2688,9 +2998,17 @@ func _on_garage(id: String, kind: String, arg: int) -> void:
 			Game.save_game()
 
 
+## The garage screen buys / test-drives from anywhere: make sure the hall that has this car is stocked.
+func _ensure_stock(kind: String) -> void:
+	if BHALU_ROOM.any(func(s): return s[0] == kind):
+		_ensure_wing("bhalu")
+	elif SAANP_ROOM.any(func(s): return s[0] == kind):
+		_ensure_wing("naag")
+	else:
+		_ensure_showroom()
+
+
 func _forsale_kinds() -> Array:
-	if showroom_built:
-		return forsale.map(func(c): return c.kind)
 	return _showroom_rows().map(func(s): return s[0]).filter(func(k): return not Game.garage.has(k))
 
 
@@ -2748,7 +3066,7 @@ func _buy_car(c = null, card := false) -> void:
 			h["node"].queue_free()
 			hidden_spots.erase(h)
 	Audio.sfx("coin", 0.0)
-	controls.notify(("%s AB AAPKI!  •  CAR CARD" % c.spec["name"]) if card else ("%s AB AAPKI!  -₹%d CR" % [c.spec["name"], price / 10000000]), 3.0)
+	controls.notify(("%s AB AAPKI!  •  CAR CARD" % c.spec["name"]) if card else ("%s AB AAPKI!  -%s" % [c.spec["name"], CarScript.price_text(price)]), 3.0)
 	Audio.voice("car_bought")
 	Cloud.track("cars_bought")
 	_deliver_home(c.kind, Game.garage.size() - 1)
@@ -2767,8 +3085,8 @@ func _on_drift(metres: float) -> void:
 	controls.drift_mult = mult
 	if _drift_m >= 60.0:
 		_drift_m -= 60.0
-		money += 10000 * mult
-		controls.add_floater("DRIFT ×%d  +₹%s" % [mult, 10000 * mult], Color(1, 0.8, 0.3))
+		money += 400 * mult
+		controls.add_floater("DRIFT ×%d  +₹%s" % [mult, 400 * mult], Color(1, 0.8, 0.3))
 
 
 ## Gold light beam at the big-map waypoint (visible from far away).
@@ -2815,12 +3133,89 @@ func _guards_step_out() -> void:
 		var g: Node3D = guards[i]["node"]
 		var side := -1.0 if i % 2 == 0 else 1.0
 		g.global_position = car.global_position + b.x * side * half + b.z * (0.6 + i * 0.9)
-		g.global_position.y = terrain.lift(g.global_position.x, g.global_position.z)
+		stand(g, g.global_position, 1.0, player.global_position.y, true)
 		g.reset_physics_interpolation()
 		g.visible = true
 		g.scale = Vector3.ONE * 0.6
 		g.create_tween().tween_property(g, "scale", Vector3.ONE, 0.25).set_delay(0.15 * i)
 	Audio.sfx("click", 0.0, 0.1)
+
+
+var _foot_q: PhysicsRayQueryParameters3D
+
+
+## What feet at x/z stand on: pier, ramp, roof, hill. `top` = the height he comes from. -INF = nothing (open water).
+func footing(p: Vector3, top: float) -> float:
+	if _foot_q == null:
+		_foot_q = PhysicsRayQueryParameters3D.new()
+		_foot_q.collision_mask = 1 | 2 | 256   # world, ramps, palace floors
+	_foot_q.from = Vector3(p.x, top + 1.5, p.z)
+	_foot_q.to = Vector3(p.x, minf(top, 0.0) - 6.0, p.z)
+	var skip: Array[RID] = [player.get_rid()]
+	for k in 4:   # cars and crates are not ground
+		_foot_q.exclude = skip
+		var h := get_world_3d().direct_space_state.intersect_ray(_foot_q)
+		if h.is_empty():
+			break
+		if h["collider"] is StaticBody3D:
+			return h["position"].y
+		skip.append(h["rid"])
+	return -INF if coast.over_water(p) else terrain.lift(p.x, p.z)
+
+
+## Puts somebody who walks by position (guards, police, gangs, people) at p with his feet on what is there.
+## Deep water: swims if `swim` or already in it, else false and he stays where he is.
+func stand(n: Node3D, p: Vector3, delta: float, top := -INF, swim := false) -> bool:
+	var y := footing(p, maxf(top, n.global_position.y))
+	var deep: bool = coast.over_water(p) and y < coast.WATER_Y - Beast.SWIM_DEPTH + 0.2
+	if deep and not swim and not n.has_meta("afloat") and n.global_position.distance_to(p) < 6.0:
+		return false
+	if deep:
+		y = coast.water_y(p.x, p.z) - Beast.SWIM_DEPTH
+		if not n.has_meta("afloat"):
+			n.set_meta("afloat", true)
+			splash(p, 0.5)
+	elif n.has_meta("afloat"):
+		n.remove_meta("afloat")
+	p.y = lerpf(n.global_position.y, y, minf(1.0, delta * 12.0)) if absf(n.global_position.y - y) < 3.0 else y
+	n.global_position = p
+	return true
+
+
+func splash(at: Vector3, big: float) -> void:
+	coast.ripples.push(at, 0.6 + 0.5 * big, -0.35 * big)
+	var sp := CPUParticles3D.new()
+	sp.one_shot = true
+	sp.emitting = true
+	sp.amount = int(24.0 + 30.0 * big)
+	sp.lifetime = 0.8
+	sp.explosiveness = 0.9
+	sp.direction = Vector3.UP
+	sp.spread = 38.0
+	sp.initial_velocity_min = 2.0 * big + 1.0
+	sp.initial_velocity_max = 5.5 * big + 1.5
+	sp.gravity = Vector3(0, -12, 0)
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	sp.emission_sphere_radius = 0.5
+	var q := SphereMesh.new()
+	q.radial_segments = 6
+	q.rings = 3
+	q.radius = 0.06
+	q.height = 0.12
+	q.material = Beast.mat(Color(0.86, 0.95, 1.0), 0.2)
+	sp.mesh = q
+	add_child(sp)
+	sp.global_position = Vector3(at.x, coast.water_y(at.x, at.z), at.z)
+	get_tree().create_timer(1.2).timeout.connect(sp.queue_free)
+	Audio.sfx("splash", linear_to_db(clampf(big, 0.2, 1.0)))
+
+
+func _swim_clip(ap: AnimationPlayer, moving: bool) -> void:
+	coast.ripples.push((ap.get_parent() as Node3D).global_position if ap.get_parent() is Node3D else player.global_position, 0.5, 0.015 * sin(Time.get_ticks_msec() * (0.009 if moving else 0.004)))
+	var c := "swim" if moving else "tread"
+	if ap.has_animation(c) and ap.current_animation != c:
+		ap.play(c, 0.3)
+		ap.speed_scale = 1.0
 
 
 func _update_guards(delta: float) -> void:
@@ -2839,29 +3234,40 @@ func _update_guards(delta: float) -> void:
 		var slot: Vector2 = GUARD_SLOTS[i]
 		var target: Vector3 = player.global_position + right * slot.x - _guard_fwd * slot.y
 		target = _guard_clear(player.global_position, target)   # never a slot inside a wall (guards walked through buildings)
+		var py: float = player.global_position.y
+		if not player.swimming and coast.over_water(target) and footing(target, py) < coast.WATER_Y - 1.0:   # on the pier: single file, not beside it
+			target = player.global_position
+			for way: Vector3 in [-_guard_fwd, right, -right]:
+				var q: Vector3 = player.global_position + way * 1.3 * (i + 1)
+				if footing(q, py) > coast.WATER_Y - 1.0:
+					target = q
+					break
 		target.y = 0.0
 		var d := target - g.global_position
 		d.y = 0.0
 		var dist := d.length()
 		var face := _guard_fwd
 		if dist > 20.0 or (dist > 1.0 and _guard_clear(g.global_position, target) != target):   # far behind, or a wall in the way: step in at the slot
-			g.global_position = Vector3(target.x, terrain.lift(target.x, target.z), target.z)
+			g.global_position = Vector3(target.x, footing(target, py), target.z) if not coast.over_water(target) or footing(target, py) > -100.0 else player.global_position
+			stand(g, target, 1.0, py, player.swimming)
 			d = Vector3.ZERO
 			dist = 0.0
-		if dist > 0.35:
-			var spd := minf(dist * 2.8, 9.0)
-			g.global_position += d.normalized() * minf(spd * delta, dist)
-			g.global_position.y = terrain.lift(g.global_position.x, g.global_position.z)   # W2 hills
+		if dist > (0.05 if g.has_meta("afloat") and not player.swimming else 0.35):   # still in the water beside his place on the deck: not there yet
+			var spd := minf(maxf(dist, 0.35) * 2.8, 9.0)
+			if not stand(g, g.global_position + d.normalized() * minf(spd * delta, dist), delta, py, player.swimming):   # water between us: step in at the slot
+				g.global_position = Vector3(target.x, footing(target, py), target.z)
 			face = d.normalized()
-			# same clips/rates as Sheru (player.gd): walk up to 2.6x, run above 5 m/s; 1 m/s of hysteresis so it can't flicker.
-			# Was walk capped at 1.6x while keeping up at 4.5 m/s: feet covered 2.6 m/s = skating / "moonwalk".
-			var clip := "run" if spd > (4.0 if ap.current_animation == "run" else 5.0) else "walk"
-			if ap.current_animation != clip:
-				ap.play(clip, 0.2)
-			ap.speed_scale = clampf(spd / (6.5 if clip == "run" else 1.6), 0.7, 2.6)
-		elif ap.current_animation != "stand":
-			ap.play("stand", 0.3)
-			ap.speed_scale = 1.0
+			if g.has_meta("afloat"):
+				_swim_clip(ap, true)
+			else:
+				Beast.gait(ap, spd)
+		else:
+			stand(g, g.global_position, delta, py, true)
+			if g.has_meta("afloat"):
+				_swim_clip(ap, false)
+			elif ap.current_animation != "stand":
+				ap.play("stand", 0.3)
+				ap.speed_scale = 1.0
 		g.rotation.y = lerp_angle(g.rotation.y, atan2(-face.x, -face.z), minf(1.0, delta * 8.0))
 
 
@@ -2961,7 +3367,7 @@ func _demo(delta: float) -> void:
 		return
 	if "--demo=props" in Game.args():   # W-grownup look check: ramp, chai stall, city aerial, street level (1 s each)
 		var st := _stall_seen if _stall_seen != Vector3.INF else Vector3.ZERO
-		var views := [[Vector3(158, 3, -12), Vector3(140, 1, -20)], [st + Vector3(4, 2.5, 7), st + Vector3(0, 1.5, 0)],
+		var views := [[Vector3(178, 3, -12), Vector3(160, 1, -20)], [st + Vector3(4, 2.5, 7), st + Vector3(0, 1.5, 0)],
 			[Vector3(10, 30, 110), Vector3(60, 5, -40)], [Vector3(20, 2, 30), Vector3(20, 8, -60)],
 			[Vector3(2160, 4, 1490), Vector3(2200, 1, 1500)], [Vector3(2060, 25, 1420), Vector3(2100, 0, 1500)],   # Shapua haat, houses
 			[Vector3(3.5, 1.8, 7.5), Vector3(0, 0.2, 3.0)],   # palace flower beds round the fountain
@@ -3809,6 +4215,7 @@ func _demo(delta: float) -> void:
 		return
 	if "--demo=showroomcars" in Game.args():   # 3/4 front still of each showroom car, 1 s each, HUD hidden
 		_ensure_showroom()   # lazy showroom: without this no car exists and the camera stares at the void
+		_ensure_wing("bhalu")
 		var ks: Array = ["sherx", "vajra", "toofansv", "rajav12", "bijli", "hyper", "racer", "sonesher", "bhoot", "barfani"] + BHALU_ROOM.map(func(r): return r[0])
 		var si := int(_demo_t)
 		if si < ks.size():
@@ -3819,7 +4226,7 @@ func _demo(delta: float) -> void:
 				_demo_cam.fov = 45
 				for c in get_tree().get_nodes_in_group("hud"): c.visible = false
 				if has_node("HUD"): get_node("HUD").visible = false
-			var pick = cars.filter(func(x): return x.kind == ks[si] and x.global_position.distance_to(StreetScript.DEALER_POS) < 140)
+			var pick = cars.filter(func(x): return x.kind == ks[si] and (x.global_position.distance_to(StreetScript.DEALER_POS) < 140 or x.global_position.distance_to(VillagesScript.DEALER["bhalu"]) < 60))
 			if not pick.is_empty():
 				var p: Vector3 = pick[0].global_position
 				_demo_cam.global_position = p + Vector3(-7.5, 2.6, 5.0)
@@ -3934,8 +4341,9 @@ func _demo(delta: float) -> void:
 			get_tree().quit()
 		return
 	if "--demo=bhalu" in Game.args():   # G17: BHALU MOTORS wing shots (wide, then along each row), quits after
-		_ensure_showroom()
-		var w := StreetScript.DEALER_POS + (SAANP_WING if "--wing=saanp" in Game.args() else BHALU_WING)
+		var who := "naag" if "--wing=saanp" in Game.args() else "bhalu"
+		_ensure_wing(who)
+		var w: Vector3 = VillagesScript.DEALER[who]
 		var shots := [[w + Vector3(-40, 6, 0), w + Vector3(0, 4, 0)], [w + Vector3(-16, 3.0, -18), w + Vector3(0, 1.0, 0)],
 				[w + Vector3(-16, 3.0, 18), w + Vector3(4, 1.0, 0)], [w + Vector3(-11, 1.8, -8.5), w + Vector3(-7, 0.9, -12)],
 				[w + Vector3(-15, 3.2, 0), w + Vector3(16, 4.5, 0)], [w + Vector3(-8, 2.2, 16), w + Vector3(-14, 1.2, 20.4)]]
@@ -4240,10 +4648,11 @@ func _demo(delta: float) -> void:
 				var ds := street.cop_cars.map(func(cc): return int(cc["car"].global_position.distance_to(car.global_position)))
 				print("[chase] t=%.0f speed=%.0f copcars=%s bust=%.2f jail=%.0f heat=%.1f" % [_demo_t, car.speed, ds, street.bust, street.jail_t, street.heat])
 		return
-	if "--demo=act2" in Game.args():   # SAAP AUR BHALU: all 6 missions in a row (travel = teleport, fights won after 4 s)
+	if "--demo=act2" in Game.args():   # a whole chapter in a row, STORY=fort (default SAAP AUR BHALU); travel = teleport, fights won after 4 s
+		var pid := "builtin_" + (OS.get_environment("STORY") if OS.has_environment("STORY") else "saap_bhalu")
 		if _demo_step == 0 and _demo_t > 1.0:
 			for st0 in Cloud.stories:
-				if st0["id"] == "builtin_saap_bhalu":
+				if st0["id"] == pid:
 					story.start(st0, 0)
 			_demo_step = 1
 		elif _demo_step == 1 and story.running():
@@ -4262,6 +4671,23 @@ func _demo(delta: float) -> void:
 						car = cars[1]
 						car.global_position = player.global_position + Vector3(3, 0.6, 0)
 						_enter_car()
+				"fight":
+					if driving:
+						_exit_car()
+					if _demo_t - _demo_t2 > 4.0:
+						var fg: Dictionary = street.gangs[story.gang_index(st["gang"])]
+						for m in fg["members"]:
+							if m["state"] != "down":
+								street._damage(fg, m, 9.0, Vector3.ZERO)
+				"hunt":
+					if driving:
+						_exit_car()
+					if _demo_t - _demo_t2 > 4.0:
+						for c in story.rivals.cars:   # step up to each car, so the crew jumps out
+							if c["crew"] > 0 and is_instance_valid(c["car"]):
+								player.global_position = c["car"].global_position + Vector3(6, 0.6, 0)
+						for th in story.rivals.thugs:
+							th["hp"] = 0
 				"brawl":
 					if driving:
 						_exit_car()
@@ -4269,14 +4695,19 @@ func _demo(delta: float) -> void:
 						for th in story._thugs:
 							th["hp"] = 0
 		elif _demo_step == 1 and not story.running():
-			var done := int(Game.story_progress.get("builtin_saap_bhalu", 0))
+			var done := int(Game.story_progress.get(pid, 0))
 			print("[act2] mission done t=%.0f money=%d progress=%d" % [_demo_t, money, done])
-			if done < 6:
+			var total := 0
+			for st0 in Cloud.stories:
+				if st0["id"] == pid:
+					total = st0["pack"]["missions"].size()
+			if done < total:
 				for st0 in Cloud.stories:
-					if st0["id"] == "builtin_saap_bhalu":
+					if st0["id"] == pid:
 						story.start(st0)
 				_demo_last = ""
 			else:
+				print("[act2] CHAPTER DONE %s %d/%d" % [pid, done, total])
 				_demo_step = 2
 		return
 	if "--demo=pack" in Game.args():   # play the built-in story pack start to finish
@@ -4453,11 +4884,11 @@ func _demo(delta: float) -> void:
 	if "--demo=streets" in Game.args():   # G4: walkers, a cow stops traffic (honk), Diwali night (scripts/traffic.gd)
 		traffic.demo(_demo_t)
 		return
-	if "--demo=ramp" in Game.args():   # supercar at full speed over ramp 1 (road -1, x=40)
+	if "--demo=ramp" in Game.args():   # supercar at full speed over ramp 1 (160, -20)
 		if _demo_step == 0 and _demo_t > 0.5:
 			car = cars[1] if cars.size() > 1 else car
-			car.global_position = Vector3(110, 0.6, _road_coord(-1))
-			car.rotation = Vector3(0, PI / 2, 0)
+			car.global_position = Vector3(105, 0.6, -22.5)
+			car.rotation = Vector3(0, -PI / 2, 0)
 			car.reset_physics_interpolation()
 			player.global_position = car.global_position + Vector3(0, 0.5, 2.5)
 			_enter_car()
@@ -4673,7 +5104,7 @@ func _end_raat() -> void:
 	_update_map_npcs()
 
 
-## Real streetlight pools: LAMP_LIGHTS pooled SpotLights (straight down: a warm pool on the road) jump to the bulbs nearest the camera (night only). No fake glows.
+## Real streetlight pools: LAMP_LIGHTS pooled OmniLights jump to the bulbs nearest the camera (night only). No fake glows.
 func _update_lamps() -> void:
 	var night: bool = _sun.light_energy < 0.5 and _bulb_mat != null and _bulb_mat.emission_energy_multiplier > 0.0
 	var cam := get_viewport().get_camera_3d()
@@ -4799,8 +5230,8 @@ func _end_act1() -> void:
 	_story_nodes.clear()
 	_story_done("faisla")
 	fam = ""
-	money += 50000000
-	controls.notify("ACT 1 KHATAM  +₹5 Cr", 4.0)
+	money += 10000000
+	controls.notify("ACT 1 KHATAM  +₹1 Cr", 4.0)
 	Audio.announce("ann_passed")
 	# Open world never ends: the fight chapter lives in the menu (FIGHT MODE), the city keeps going.
 	controls.show_mission("ACT 1 KHATAM", "OPEN WORLD", "The city is yours  •  FIGHT MODE in the menu")

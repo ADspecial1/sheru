@@ -77,6 +77,7 @@ func build() -> void:
 	mat.set_shader_parameter("step_m", STEP)
 	mat.set_shader_parameter("grass_tex", load("res://assets/world/tex/grass.jpg"))
 	mat.set_shader_parameter("rock_tex", load("res://assets/world/tex/rock.jpg"))
+	mat.set_shader_parameter("rock_relief", load("res://assets/world/tex/rock_n.png"))
 	var near := _grid(int(CHUNK / STEP), mat)
 	var far := _grid(int(CHUNK / (STEP * 4.0)), mat)
 	var W: Rect2 = CoastScript.WORLD

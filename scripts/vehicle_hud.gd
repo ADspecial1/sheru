@@ -9,10 +9,10 @@ extends Control
 ## Input goes through what each vehicle already reads (controls.move / controls.held, plane.throttle), plus
 ## plane.set_controls(dict) when plane.gd has it. Multitouch: every finger is tracked by its touch index.
 
-const GOLD := Color(1.0, 0.78, 0.25)
-const INK := Color(0.1, 0.07, 0.02)
-const BG := Color(0.04, 0.04, 0.06, 0.62)
-const RED := Color(0.9, 0.15, 0.15)
+const GOLD := UIKit.GOLD
+const INK := UIKit.INK
+const BG := Color(0.035, 0.06, 0.133, 0.66)
+const RED := UIKit.RED
 const CAM_STEPS := [1.0, 1.7, 0.6]
 const FAKE := -7   # touch index we park in controls.held so hud.gd never erases our holds
 
@@ -118,6 +118,19 @@ func _active() -> bool:
 	return kind != "" and visible and not fr.controls.paused and not fr.controls.big_map and not fr.controls.phone_open
 
 
+## Phone, map or pause opened (or the app lost focus) with a thumb on a button: its release never arrives here, so the
+## button stayed pressed for good ("the car steers right by itself").
+func _let_go() -> void:
+	_touch.clear()
+	_stick = Vector2.ZERO
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		_let_go()
+		queue_redraw()   # _process stops while paused: without this the buttons stay drawn over the pause menu
+
+
 func _input(event: InputEvent) -> void:
 	if not _active():
 		return
@@ -187,16 +200,24 @@ func _set_lever(p: Vector2) -> void:
 
 # ---------------------------------------------------------------- drive the vehicle
 
+var _bot: bool = "--auto" in Game.args() or "--demo" in " ".join(Game.args())
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	var k := ""
 	if fr.driving and fr.car and fr.car.active and not fr.player.visible:   # on foot by any path (exit, wreck eject, arrest) = hidden
 		k = {"heli": "heli", "jet": "jet"}.get(fr.car.kind, "car")
-	if k != kind or fr.car != veh:
+	if k != kind or veh != (fr.car if k != "" else null):   # on foot veh is null: without this it "switched" every frame and zeroed the joystick
 		_switch(k)
 	if kind == "":
 		return
+	if not _active():
+		_let_go()
 	var c = fr.controls
+	if _bot and _touch.is_empty() and _stick == Vector2.ZERO:   # a self-test is driving: untouched buttons must not overrule it
+		queue_redraw()
+		return
 	match kind:
 		"car":
 			var steer := _stick.x if _stick_mode() else float(pressed("right")) - float(pressed("left"))
@@ -231,7 +252,7 @@ func _process(delta: float) -> void:
 func _hold(id: String, on: bool) -> void:
 	if on:
 		fr.controls.held[id] = FAKE
-	elif fr.controls.held.get(id, null) == FAKE:
+	elif is_same(fr.controls.held.get(id, null), FAKE):   # may hold a bool
 		fr.controls.held.erase(id)
 
 
@@ -309,7 +330,7 @@ func _button(id: String, c: Vector2, r: float, label: String) -> void:
 	var on := pressed(id) or (id == "airbrake" and _airbrake)
 	draw_circle(c + Vector2(0, 4), r + 4, Color(0, 0, 0, 0.3))
 	draw_circle(c, r, GOLD if on else BG)
-	draw_arc(c, r, 0, TAU, 48, GOLD, 3.0, true)
+	draw_arc(c, r, 0, TAU, 48, Color(UIKit.CYAN, 0.8), 3.0, true)
 	var col := INK if on else Color.WHITE
 	match id:
 		"left", "yaw_l":
@@ -339,14 +360,14 @@ func _draw_stick() -> void:
 	var held := pressed("stick")
 	var c := _stick_c if held else _stick_home()
 	draw_circle(c, 110, Color(0, 0, 0, 0.25))
-	draw_arc(c, 110, 0, TAU, 48, Color(GOLD, 0.7), 3.0, true)
-	draw_circle(c + _stick * 110.0, 46, GOLD if held else Color(GOLD, 0.75))
+	draw_arc(c, 110, 0, TAU, 48, Color(UIKit.CYAN, 0.7), 3.0, true)
+	draw_circle(c + _stick * 110.0, 46, UIKit.CYAN if held else Color(UIKit.CYAN, 0.75))
 	var hint: String = {"car": "STEER", "heli": "MOVE", "jet": "PITCH / ROLL"}[kind]
 	UIKit.text(self, UIKit.bold(), c + Vector2(-110, -124), hint, 22, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, 220)
 
 
 func _panel(r: Rect2) -> void:
-	UIKit.panel(self, r, 14, UIKit.GOLD_DARK, Color(0.04, 0.04, 0.06, 0.72), 2)
+	UIKit.panel(self, r, 14, UIKit.GOLD_DARK, Color(UIKit.NIGHT, 0.72), 2)
 
 
 func _draw_car() -> void:
@@ -364,9 +385,9 @@ func _draw_car() -> void:
 	var c := Vector2(s.x / 2.0, s.y - 104)
 	var r := 78.0
 	var kmh: float = absf(float(veh.speed)) * 3.6
-	var top: float = float(veh.spec.get("speed", 60.0)) * 3.6 * 1.45
+	var top: float = (veh.drive_top() if veh.has_method("drive_top") else float(veh.spec.get("speed", 60.0))) * 3.6 * 1.45
 	draw_circle(c + Vector2(0, 4), r + 12, Color(0, 0, 0, 0.35))
-	draw_circle(c, r + 8, Color(0.04, 0.04, 0.06, 0.8))
+	draw_circle(c, r + 8, Color(UIKit.NIGHT, 0.8))
 	var a0 := deg_to_rad(135.0)
 	var sweep := deg_to_rad(270.0)
 	draw_arc(c, r, a0, a0 + sweep, 48, Color(1, 1, 1, 0.15), 10.0, true)
@@ -422,7 +443,7 @@ func _draw_jet() -> void:
 	var s := get_viewport_rect().size
 	# throttle lever
 	var lr := _lever_rect()
-	UIKit.panel(self, lr, 16, UIKit.GOLD_DARK, Color(0.04, 0.04, 0.06, 0.6), 2)
+	UIKit.panel(self, lr, 16, UIKit.GOLD_DARK, Color(UIKit.NIGHT, 0.6), 2)
 	var fill := Rect2(lr.position.x + 8, lr.end.y - 8 - (lr.size.y - 16) * _lever, lr.size.x - 16, (lr.size.y - 16) * _lever)
 	draw_rect(fill, Color(GOLD, 0.45))
 	var hy := lr.end.y - 8 - (lr.size.y - 16) * _lever
@@ -503,7 +524,7 @@ func _runway_guide() -> void:
 	var s := get_viewport_rect().size
 	var c := Vector2(s.x / 2.0, 154.0)
 	var box := Rect2(c - Vector2(110, 80), Vector2(220, 152))
-	UIKit.panel(self, box, 12, UIKit.GOLD_DARK, Color(0.04, 0.04, 0.06, 0.55), 2)
+	UIKit.panel(self, box, 12, UIKit.GOLD_DARK, Color(UIKit.NIGHT, 0.55), 2)
 	for i in range(-2, 3):   # dot scales
 		draw_circle(c + Vector2(i * 36, 0), 4, Color(1, 1, 1, 0.5))
 		draw_circle(c + Vector2(0, i * 24), 4, Color(1, 1, 1, 0.5))
@@ -546,6 +567,7 @@ func _ride(k: String) -> void:
 
 func _demo() -> void:
 	var wait := func(secs: float) -> void: await get_tree().create_timer(secs).timeout
+	Game.settings["steer"] = "buttons"
 	_ride("limo")
 	await wait.call(1.0)
 	var overlaps := []

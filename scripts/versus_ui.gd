@@ -64,7 +64,7 @@ func _draw() -> void:
 	var lw := s.x * 0.46
 	var lx := -lw + lw * k
 	var lp := PackedVector2Array([Vector2(lx, py), Vector2(lx + lw, py), Vector2(lx + lw - 50, py + 120), Vector2(lx, py + 120)])
-	draw_polygon(lp, PackedColorArray([Color(0.45, 0.3, 0.02, 0.92), Color(0.75, 0.55, 0.1, 0.92), Color(0.45, 0.3, 0.02, 0.92), Color(0.2, 0.12, 0.0, 0.92)]))
+	draw_polygon(lp, PackedColorArray([Color(0.03, 0.3, 0.36, 0.94), Color(0.06, 0.55, 0.62, 0.94), Color(0.03, 0.3, 0.36, 0.94), Color(0.01, 0.12, 0.18, 0.94)]))
 	draw_line(lp[0], lp[1], K.GOLD_LIGHT, 4, true)
 	K.portrait(self, Vector2(lx + 90, py + 60), 48, "lion", K.GOLD_LIGHT)
 	K.text(self, K.bold(), Vector2(lx + 160, py + 70), "SHERU", 72, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, -1, 7)
@@ -72,7 +72,7 @@ func _draw() -> void:
 
 	var rx := s.x + lw - lw * k - lw
 	var rp := PackedVector2Array([Vector2(rx, py), Vector2(rx + lw, py), Vector2(rx + lw, py + 120), Vector2(rx + 50, py + 120)])
-	draw_polygon(rp, PackedColorArray([Color(0.7, 0.06, 0.04, 0.92), Color(0.35, 0.0, 0.0, 0.92), Color(0.2, 0.0, 0.0, 0.92), Color(0.5, 0.02, 0.02, 0.92)]))
+	draw_polygon(rp, PackedColorArray([Color(0.89, 0.13, 0.42, 0.94), Color(0.5, 0.03, 0.22, 0.94), Color(0.25, 0.0, 0.12, 0.94), Color(0.62, 0.05, 0.28, 0.94)]))
 	draw_line(rp[0], rp[1], K.GOLD, 4, true)
 	K.portrait(self, Vector2(rx + lw - 90, py + 60), 48, e_kind, K.RED if is_boss else K.GOLD)
 	K.text(self, K.bold(), Vector2(rx, py + 70), e_name, 72 if e_name.length() < 14 else 54, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, lw - 160, 7)
@@ -91,7 +91,7 @@ func _draw() -> void:
 			var b1 := c + Vector2(cos(a - 0.2), sin(a - 0.2)) * 70 * sc
 			var b2 := c + Vector2(cos(a + 0.2), sin(a + 0.2)) * 70 * sc
 			draw_polygon(PackedVector2Array([b1, tip, b2]), PackedColorArray([Color(1, 0.3, 0.0, 0.8 * vk), Color(1, 0.85, 0.2, 0.0), Color(1, 0.3, 0.0, 0.8 * vk)]))
-		draw_circle(c, 92 * sc, Color(0.08, 0.02, 0.02, vk))
+		draw_circle(c, 92 * sc, Color(K.NIGHT, vk))
 		draw_arc(c, 92 * sc, 0, TAU, 48, Color(K.GOLD, vk), 6, true)
 		draw_arc(c, 80 * sc, 0, TAU, 48, Color(K.RED, vk), 3, true)
 		K.text(self, K.bold(), c + Vector2(-150, 44 * sc), "VS", int(140 * sc), Color(K.GOLD_LIGHT, vk), HORIZONTAL_ALIGNMENT_CENTER, 300, 10)

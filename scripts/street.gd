@@ -6,13 +6,16 @@ extends Node3D
 
 const BLOCK := 40.0   # = freeroam.BLOCK (block centres sit at BLOCK * index)
 const GANGS := [
-	{"name": "HYENA GANG", "kind": "hyena", "boss": "rhino", "block": Vector2i(-5, -4)},
-	{"name": "JACKAL GANG", "kind": "jackal", "boss": "leopard", "block": Vector2i(5, 4)},
-	{"name": "RHINO GANG", "kind": "rhino", "boss": "rhino", "block": Vector2i(-5, 5)},
+	{"name": "HYENA GANG", "kind": "hyena", "boss": "rhino", "block": Vector2i(-5, -4), "hp": 1.5, "dmg": 1.0},
+	{"name": "JACKAL GANG", "kind": "jackal", "boss": "leopard", "block": Vector2i(5, 4), "hp": 1.6, "dmg": 1.1},
+	{"name": "RHINO GANG", "kind": "rhino", "boss": "rhino", "block": Vector2i(-5, 5), "hp": 1.9, "dmg": 1.25},
+	# the rivals' own villages (villages.gd HIDEOUT): bigger crews, tougher; loaded when Sheru comes near
+	{"name": "SAAP GANG", "kind": "naag", "boss": "naag", "rival": "naag", "n": 7, "hp": 2.2, "dmg": 1.35},
+	{"name": "BHALU SENA", "kind": "bhalu", "boss": "bhalu", "rival": "bhalu", "n": 7, "hp": 2.8, "dmg": 1.6},
 ]
 const THANA_BLOCK := Vector2i(-3, 2)
 const DEALER_POS := Vector3(358, 0, 0)   # DUBEY CARS mega showroom: east outskirts, front faces the city outer road (x 300)
-const REWARD := 500000
+const REWARD := 250000
 const FINE := 100000
 const JAIL_SECS := 30.0
 const GANG_SPEED := 6.8
@@ -23,7 +26,7 @@ const MAX_FOOT_COPS := 6        # phone budget: each cop is a 15-30k tri GLB
 const BRIBE_PER_STAR := 200000  # RISHWAT to the cops holding you (≤ 3 stars, no Inspector)
 const JAIL_BRIBE := 500000
 const FRIEND_BRIBE := 1000000
-const FRIEND_REWARD := 1500000
+const FRIEND_REWARD := 600000
 const FRIEND_AGAIN := 600.0     # Ballu gets himself arrested again after 10 min
 const INSP := "INSPECTOR VIKRAAL"
 ## BAG (non-gun items; guns live in guns.gd). Saved in Game.items: id -> count.
@@ -70,8 +73,21 @@ static func block_pos(b: Vector2i) -> Vector3:
 static func special_blocks() -> Array:
 	var l := [THANA_BLOCK]
 	for g in GANGS:
-		l.append(g["block"])
+		if g.has("block"):
+			l.append(g["block"])
 	return l
+
+
+static func home_of(def: Dictionary) -> Vector3:
+	return block_pos(def["block"]) if def.has("block") else load("res://scripts/villages.gd").HIDEOUT[def["rival"]]
+
+
+## Gang index of a rival ("naag" / "bhalu"), -1 = none.
+static func rival_index(who: String) -> int:
+	for i in GANGS.size():
+		if GANGS[i].get("rival", "-") == who:
+			return i
+	return -1
 
 
 func setup(freeroam) -> void:
@@ -86,12 +102,20 @@ func setup(freeroam) -> void:
 		var dd: Node = load("res://scripts/dmg_demo.gd").new()
 		dd.set("fr", fr)
 		add_child(dd)
+	if "--demo=prod" in Game.args():   # release rules: money, guns, police, gangs (scripts/prod_check.gd)
+		var pc: Node = load("res://scripts/prod_check.gd").new()
+		pc.fr = fr
+		add_child(pc)
+	if "--demo=bases" in Game.args():   # rival villages: hideouts, garages, villagers, map (scripts/bases_check.gd)
+		var bc: Node = load("res://scripts/bases_check.gd").new()
+		bc.set("fr", fr)
+		add_child(bc)
 	_lock_friend(false)
 
 
 # ---------------------------------------------------------------- build
 func _build_adda(def: Dictionary) -> void:
-	var c := block_pos(def["block"])
+	var c := home_of(def)
 	Beast.part(self, Beast.box(Vector3(27, 0.06, 27)), Color(0.32, 0.29, 0.27), c + Vector3(0, 0.03, 0))
 	fr._static_box(c + Vector3(0, 2.2, -11), Vector3(22, 4.4, 0.6), Color(0.5, 0.42, 0.36))
 	fr._static_box(c + Vector3(-11, 2.2, -4), Vector3(0.6, 4.4, 14), Color(0.5, 0.42, 0.36))
@@ -138,15 +162,38 @@ func _build_adda(def: Dictionary) -> void:
 	glow.omni_range = 9.0
 	add_child(glow)
 	var g := {"def": def, "home": c, "members": [], "hostile": false, "respawn": 0.0, "tag": tag}
-	for i in 5:
-		_spawn_member(g, i)
+	if def.has("rival"):
+		g["lazy"] = 0   # members made so far (_process)
+	else:
+		for i in 5:
+			_spawn_member(g, i)
 	gangs.append(g)
+
+
+## A village crew: one model a frame once Sheru is near, asleep while he is far.
+func _village_crew(g: Dictionary, p: Vector3) -> void:
+	var near: bool = p.distance_to(g["home"]) < 220.0
+	if g.has("lazy") and near:
+		_spawn_member(g, g["lazy"])
+		var m: Dictionary = g["members"][-1]
+		if g["hostile"]:
+			m["state"] = "chase"
+		elif fr.turf and fr.turf.owned(gangs.find(g)):
+			m["state"] = "down"
+			m["node"].visible = false
+		g["lazy"] += 1
+		if g["lazy"] >= int(g["def"]["n"]):
+			g.erase("lazy")
+	if g.get("near", true) != near:
+		g["near"] = near
+		for m in g["members"]:
+			m["node"].process_mode = Node.PROCESS_MODE_INHERIT if near else Node.PROCESS_MODE_DISABLED
 
 
 func _spawn_member(g: Dictionary, i: int) -> void:
 	var boss := i == 0
 	var n := Beast.glb(g["def"]["boss"] if boss else g["def"]["kind"])
-	var ang := TAU * i / 5.0 + 0.3
+	var ang: float = TAU * i / float(g["def"].get("n", 5)) + 0.3
 	var home: Vector3 = g["home"] + Vector3(cos(ang), 0, sin(ang)) * 3.0
 	n.position = home
 	n.rotation.y = atan2(cos(ang), sin(ang))   # face the barrel
@@ -164,7 +211,10 @@ func _spawn_member(g: Dictionary, i: int) -> void:
 	var ap := Beast.anim(n)
 	ap.play("talk" if i % 2 == 0 else "idle_casual")
 	ap.seek(randf() * 2.0)
-	g["members"].append({"node": n, "ap": ap, "hp": 2.0 if boss else 1.0, "boss": boss, "home": home,
+	if g["def"].has("rival"):
+		for gi in n.find_children("*", "GeometryInstance3D", true, false):
+			(gi as GeometryInstance3D).visibility_range_end = 180.0
+	g["members"].append({"node": n, "ap": ap, "hp": (2.0 if boss else 1.0) * g["def"].get("hp", 1.0), "boss": boss, "home": home,
 		"yaw": n.rotation.y, "state": "idle", "t": 0.0, "cd": randf()})
 
 
@@ -177,7 +227,7 @@ func spawn_fighter(g: Dictionary, kind: String, pos: Vector3, boss := false, hp 
 	add_child(n)
 	var ap := Beast.anim(n)
 	ap.play("roar" if boss else "stand")
-	var m := {"node": n, "ap": ap, "hp": hp, "boss": boss, "home": pos, "yaw": 0.0,
+	var m := {"node": n, "ap": ap, "hp": hp * g["def"].get("hp", 1.0), "boss": boss, "home": pos, "yaw": 0.0,
 		"state": "idle" if waiting else "chase", "t": 1.2 if boss else 0.0, "cd": 0.5 + randf(), "temp": true}
 	g["members"].append(m)
 	return m
@@ -330,6 +380,8 @@ func _process(delta: float) -> void:
 	var p: Vector3 = fr.car.global_position if fr.driving else fr.player.global_position
 	var fighting := false
 	for g in gangs:
+		if g["def"].has("rival"):
+			_village_crew(g, p)
 		if g["respawn"] > 0.0:
 			g["respawn"] -= delta
 			if g["respawn"] <= 0.0:
@@ -346,6 +398,7 @@ func _process(delta: float) -> void:
 func _hud() -> void:
 	fr.controls.wanted = heat
 	fr.controls.bust = bust
+	fr.controls.evading = heat > 0.0 and hiding()
 	fr.controls.jail_left = jail_t
 	fr.controls.offer_t = offer_t
 	fr.controls.hunter = INSP if not _insp().is_empty() else ""
@@ -361,6 +414,7 @@ func _play(m: Dictionary, clip: String) -> void:
 	var ap: AnimationPlayer = m["ap"]
 	if ap and ap.current_animation != clip and ap.has_animation(clip):
 		ap.play(clip, 0.15)
+		ap.speed_scale = 1.0
 
 
 func _face(n: Node3D, to: Vector3, delta: float) -> void:
@@ -392,9 +446,27 @@ func _member(g: Dictionary, m: Dictionary, p: Vector3, delta: float) -> void:
 		_face(n, to, delta)
 		if m["t"] > 0.0:   # mid-punch
 			return
+		if ally == null and d > 5.0 and fr.guns and fr.guns.threat(n):   # a gun is on him: he runs for cover, or comes on in a zigzag
+			m["cv_t"] = m.get("cv_t", 0.0) - delta
+			if m["cv_t"] <= 0.0:
+				m["cv_t"] = randf_range(1.8, 3.2)
+				m["cv"] = _cover(n.position, p) if randf() < 0.65 else Vector3.INF
+			if m["cv"] != Vector3.INF:
+				var go: Vector3 = m["cv"] - n.position
+				go.y = 0.0
+				if go.length() > 0.25:
+					_face(n, go, delta)
+					n.position += go.normalized() * minf(GANG_SPEED * delta, go.length())
+					Beast.gait(m["ap"], GANG_SPEED)
+				else:
+					_play(m, "stand")
+				return
+			to = to.rotated(Vector3.UP, sin(m["cv_t"] * 4.0) * 0.8)
 		if d > 1.5:
-			n.position += to / d * minf(GANG_SPEED * delta, d - 1.4)
-			_play(m, "run")
+			if fr.stand(n, n.position + to / d * minf(GANG_SPEED * delta, d - 1.4), delta):
+				Beast.gait(m["ap"], GANG_SPEED)
+			else:
+				_play(m, "stand")
 		elif m["cd"] <= 0.0 and (ally != null or not fr.driving):
 			m["cd"] = 1.0 + randf() * 0.7
 			m["t"] = 0.55
@@ -406,7 +478,7 @@ func _member(g: Dictionary, m: Dictionary, p: Vector3, delta: float) -> void:
 					if is_instance_valid(ally) and n.position.distance_to(ally.global_position) < 2.2:
 						fr.sena.ally_hit(ally)
 				elif n.position.distance_to(fr.player.global_position) < 2.2:
-					_hurt(0.09 if m["boss"] else 0.05))
+					_hurt((0.09 if m["boss"] else 0.05) * g["def"].get("dmg", 1.0)))
 		else:
 			_play(m, "stand")
 	elif m["state"] == "back":
@@ -419,7 +491,24 @@ func _member(g: Dictionary, m: Dictionary, p: Vector3, delta: float) -> void:
 		else:
 			_face(n, to, delta)
 			n.position += to.normalized() * minf(3.0 * delta, to.length())
-			_play(m, "walk")
+			Beast.gait(m["ap"], 3.0)
+
+
+## Nearest spot (3-7 m) where something solid stands between him and Sheru; INF = none.
+func _cover(at: Vector3, from: Vector3) -> Vector3:
+	var sp: PhysicsDirectSpaceState3D = fr.get_world_3d().direct_space_state
+	for r in [3.0, 5.0, 7.0]:
+		for i in 8:
+			var c: Vector3 = at + Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 8.0) * r
+			if c.distance_to(from) < 5.0:
+				continue
+			var hid := sp.intersect_ray(PhysicsRayQueryParameters3D.create(from + Vector3.UP * 1.5, c + Vector3.UP * 1.0, 1, [fr.player.get_rid()]))
+			if hid.is_empty() or hid["position"].distance_to(c) > 6.0:
+				continue
+			var way := sp.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.0, c + Vector3.UP * 1.0, 1))
+			if way.is_empty():
+				return c
+	return Vector3.INF
 
 
 func _on_punch(hit_pos: Vector3, fwd: Vector3) -> void:
@@ -491,7 +580,7 @@ func _gang_beaten(g: Dictionary) -> void:
 	g["respawn"] = 180.0
 	gang_beaten.emit(gangs.find(g))
 	fr.money += REWARD
-	fr.controls.notify("%s DEFEATED!  +₹5,00,000" % g["def"]["name"], 3.0)
+	fr.controls.notify("%s DEFEATED!  +₹2,50,000" % g["def"]["name"], 3.0)
 	Audio.sfx("coin", 0.0)
 	Audio.voice("gang_khatam")
 	Cloud.track("gangs_beaten")
@@ -507,16 +596,28 @@ func double_reward() -> void:
 		Audio.sfx("coin", 0.0))
 
 
-func _reset_gang(g: Dictionary) -> void:
+## A story step needs this gang standing: a beaten one, or one whose hideout Sheru owns, comes back for it
+## (before this the step could never end once the hideout was taken).
+func story_gang(i: int) -> void:
+	if i < 0 or gangs[i].has("war"):
+		return
+	for m in gangs[i]["members"]:
+		if m["state"] != "down":
+			return
+	_reset_gang(gangs[i], true)
+
+
+func _reset_gang(g: Dictionary, story := false) -> void:
 	clear_temp(g, true)
-	if fr.turf and fr.turf.owned(gangs.find(g)):   # Sheru's adda now: the gang is gone from here
+	g["respawn"] = 0.0
+	if not story and fr.turf and fr.turf.owned(gangs.find(g)):   # Sheru's adda now: the gang is gone from here
 		for m in g["members"]:
 			m["state"] = "down"
 			m["node"].visible = false
 		return
 	g["hostile"] = false
 	for m in g["members"]:
-		m["hp"] = 2.0 if m["boss"] else 1.0
+		m["hp"] = (2.0 if m["boss"] else 1.0) * g["def"].get("hp", 1.0)
 		m["state"] = "idle"
 		m["node"].position = m["home"]
 		m["node"].rotation.y = m["yaw"]
@@ -567,6 +668,10 @@ func add_heat(amount: float, cap := MAX_HEAT) -> void:
 	if heat < cap:
 		heat = minf(cap, heat + amount)
 	_calm = 0.0
+	_unseen = 0.0   # a new crime: they know where he is
+	_seen_at = fr.car.global_position if fr.driving else fr.player.global_position
+	if cops.is_empty() and cop_cars.is_empty():
+		_alert = 5.0   # someone phoned: the first patrol is on its way
 
 
 ## Same as a punch landing at `pos` (gangs + cops in `r`). guns.gd bullets go through player.punched instead.
@@ -585,7 +690,63 @@ func _insp() -> Dictionary:
 	return {}
 
 
+const SIGHT_FOOT := 38.0
+const SIGHT_CAR := 65.0
+var _unseen := 0.0            # seconds since any police last saw Sheru
+var _seen_at := Vector3.ZERO  # where that was: that's where they go and look
+var _look_t := 0.0
+var _alert := 0.0
+var _search: Node3D = null    # the police cars' target while they are searching
+
+
+## True when no police have eyes on him (stars blink on the HUD).
+func hiding() -> bool:
+	return _unseen > 1.5
+
+
+## Is a wall / building / hill between this policeman and Sheru?
+func _sees(eye: Vector3, p: Vector3, sight: float, own: Array) -> bool:
+	var d := eye.distance_to(p)
+	if d > sight:
+		return false
+	if d < 5.0:
+		return true
+	own.append(fr.player.get_rid())
+	if fr.driving:
+		own.append(fr.car.get_rid())
+	return fr.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye + Vector3.UP * 1.7, p + Vector3.UP * 1.2, 1, own)).is_empty()
+
+
+func _watch(p: Vector3, delta: float) -> void:
+	_unseen += delta
+	_look_t -= delta
+	if _look_t > 0.0:
+		return
+	_look_t = 0.25
+	for c in cops:
+		if c["t"] <= 0.0 and _sees(c["node"].global_position, p, SIGHT_FOOT, []):
+			_unseen = 0.0
+	for cc in cop_cars:
+		if not cc["car"].wrecked and _sees(cc["car"].global_position, p, SIGHT_CAR, [cc["car"].get_rid()]):
+			_unseen = 0.0
+	if _unseen < 1.5:
+		_seen_at = p
+
+
+func lose_police() -> void:
+	heat = 0.0
+	bust = 0.0
+	_clear_cops()
+	_clear_roadblock()
+	fr.controls.notify("YOU LOST THE POLICE", 2.0)
+	Cloud.ga("police_lost")
+
+
 func _police(p: Vector3, delta: float, fighting: bool) -> void:
+	if heat > 0.0:
+		_watch(p, delta)
+	_alert -= delta
+	var fresh := _unseen < 0.6 or _alert > 0.0   # no new policemen out of thin air once he has slipped away
 	_spawn_cd -= delta
 	_blink += delta
 	var stars := int(ceil(heat))
@@ -595,7 +756,7 @@ func _police(p: Vector3, delta: float, fighting: bool) -> void:
 	if not ins.is_empty() and ins.has("node") and fr.driving and ins["node"].position.distance_to(p) > 90.0:
 		_drop_insp()   # left on foot behind us: he comes back in his car
 		ins = {}
-	if heat >= 4.0 and ins.is_empty() and _spawn_cd <= 0.0:
+	if heat >= 4.0 and ins.is_empty() and _spawn_cd <= 0.0 and fresh:
 		if fr.driving:
 			_spawn_cop_car(true)
 		else:
@@ -604,10 +765,9 @@ func _police(p: Vector3, delta: float, fighting: bool) -> void:
 	elif heat < 3.5 and not ins.is_empty():
 		_drop_insp()
 	var foot := cops.filter(func(c): return not c.get("insp", false)).size()
-	if foot < want and _spawn_cd <= 0.0:   # after the Inspector check, so he isn't starved of spawn slots
+	if foot < want and _spawn_cd <= 0.0 and fresh:   # after the Inspector check, so he isn't starved of spawn slots
 		_spawn_cop(p)
 		_spawn_cd = 1.2
-	var near := 1e9
 	var holding := 0
 	for c in cops:
 		var n: Node3D = c["node"]
@@ -616,28 +776,49 @@ func _police(p: Vector3, delta: float, fighting: bool) -> void:
 		c["t"] -= delta
 		c["cd"] -= delta
 		c["atk"] -= delta
-		var to := p - n.position
+		var to := (_seen_at if hiding() else p) - n.position
 		to.y = 0.0
 		var d := to.length()
-		near = minf(near, d)
 		c["tag"].visible = d > 8.0   # up close the name tag fills the camera and reads like HUD text
 		if c["t"] > 0.0:   # knocked down / blinded by smoke
+			if c["t"] < 1.2 and c["ap"].current_animation == "ko":
+				_play(c, "getup")
 			continue
-		if fr.driving and absf(fr.car.speed) > 8.0 and d < 2.4:   # run over a cop: very bad idea
-			_knock_cop(c)
+		c["angry"] = maxf(0.0, c.get("angry", 0.0) - delta)
+		if fr.react.under_car(n.position):   # run over a cop: very bad idea
+			_knock_cop(c, true, 6.0)
+			fr.react.throw(n, -fr.car.global_transform.basis.z, 3.0)
+			fr.car.speed *= 0.93
 			continue
-		n.position.y = lerpf(n.position.y, p.y if not fr.driving else n.position.y, minf(1.0, delta * 6.0))
+		fr.stand(n, n.position, delta)
 		_face(n, to, delta)
 		if c["atk"] > 0.0:   # mid-swing
+			continue
+		var al: Node3D = fr.sena.ally_near(n.position, d) if fr.sena and not fr.driving else null
+		if al and al.global_position.distance_to(n.position) < 2.4:   # a bodyguard in his way: lathi for him, Sheru is not held
+			_face(n, al.global_position - n.position, delta)
+			if c["cd"] <= 0.0:
+				c["cd"] = 1.0 if c["insp"] else 1.5 + randf() * 0.6
+				c["atk"] = 0.5
+				_play(c, "punch1" if randf() < 0.6 else "kick")
+				fr.sena.ally_hit(al)
+			else:
+				_play(c, "block")
+			continue
+		if hiding() and d < 3.0:   # lost him: look around where he was last seen
+			_play(c, "idle_casual")
+			n.rotation.y += sin(_blink * 1.5) * delta * 2.0
 			continue
 		if d > 1.4:
 			if d > 90.0:   # left far behind (Sheru drove off): this one gives up the chase
 				continue
-			n.position += to / d * minf((8.6 if c["insp"] else COP_SPEED) * delta, d - 1.3)
-			_play(c, "run")
+			if fr.stand(n, n.position + to / d * minf((8.6 if c["insp"] else COP_SPEED) * delta, d - 1.3), delta):
+				Beast.gait(c["ap"], 8.6 if c["insp"] else COP_SPEED)
+			else:   # deep water: he shouts from the bank
+				_play(c, "idle_casual")
 		elif not fr.driving:
 			holding += 2 if c["insp"] else 1
-			if (heat >= 3.0 or c["insp"]) and c["cd"] <= 0.0:   # 3+ stars: the lathi comes out
+			if (heat >= 3.0 or c["insp"] or c["angry"] > 0.0) and c["cd"] <= 0.0:   # 3+ stars: the lathi comes out
 				c["cd"] = 1.1 if c["insp"] else 1.6 + randf() * 0.6
 				c["atk"] = 0.5
 				_play(c, "punch1" if randf() < 0.6 else "kick")
@@ -649,7 +830,7 @@ func _police(p: Vector3, delta: float, fighting: bool) -> void:
 	# police cars: only while Sheru is driving with stars; box him in at low speed = arrest
 	var want_cars := mini(stars, 3) if fr.driving else 0
 	var n_cars := cop_cars.filter(func(cc): return not cc.get("insp", false)).size()
-	if n_cars < want_cars and _spawn_cd <= 0.0:
+	if n_cars < want_cars and _spawn_cd <= 0.0 and fresh:
 		_spawn_cop_car()
 		_spawn_cd = 2.0
 	var near_car := 1e9
@@ -672,7 +853,11 @@ func _police(p: Vector3, delta: float, fighting: bool) -> void:
 			continue
 		cc["lights"][0].visible = fmod(_blink, 0.4) < 0.2
 		cc["lights"][1].visible = not cc["lights"][0].visible
-		c.chase = fr.car if fr.driving else fr.player
+		if _search == null:
+			_search = Node3D.new()
+			add_child(_search)
+		_search.global_position = _seen_at
+		c.chase = _search if hiding() else (fr.car if fr.driving else fr.player)
 		var d := c.global_position.distance_to(p)
 		near_car = minf(near_car, d)
 		if fr.driving and d < 7.0 and absf(fr.car.speed) < 6.0:
@@ -686,14 +871,10 @@ func _police(p: Vector3, delta: float, fighting: bool) -> void:
 	elif near_car > 10.0:
 		bust = maxf(0.0, bust - delta * 0.6)
 	if heat > 0.0:
-		if near > 45.0 and near_car > 120.0 and not fighting:
-			_calm += delta
-			if _calm > 5.0:
-				heat = maxf(0.0, heat - delta * (0.35 if heat <= 3.0 else 0.18))   # 4-5 stars fade slower
-				if heat <= 0.0:
-					_clear_cops()
-					_clear_roadblock()
-					fr.controls.notify("YOU LOST THE POLICE", 2.0)
+		if _unseen > 4.0 and not fighting:   # out of sight: 1-3 stars go in ~4 s each, 4-5 in ~7 s each
+			heat = maxf(0.0, heat - delta * (0.25 if heat <= 3.0 else 0.14))
+			if heat <= 0.0:
+				lose_police()
 		else:
 			_calm = 0.0
 
@@ -726,6 +907,12 @@ func _spawn_cop(p: Vector3, insp := false) -> void:
 		n.scale = Vector3.ONE * 1.2
 	var a := randf() * TAU
 	n.position = Vector3(p.x, p.y, p.z) + Vector3(cos(a), 0, sin(a)) * (24.0 if insp else 30.0)
+	var by := Vector3.INF   # Sheru already has a lead: help comes to where the police are, not in front of his nose
+	for c in cops:
+		if by == Vector3.INF or c["node"].position.distance_to(p) < by.distance_to(p):
+			by = c["node"].position
+	if by != Vector3.INF and by.distance_to(p) > 24.0:
+		n.position = by + Vector3(cos(a), 0, sin(a)) * 3.0
 	var lights := _siren(n, 2.55 if insp else 2.5, 0.09, 0.12)
 	var tag := _label(Vector3(0, 3.0, 0), INSP if insp else "POLICE", 52 if insp else 44, Color(1, 0.3, 0.25) if insp else Color(0.5, 0.7, 1), true, n)
 	add_child(n)
@@ -811,7 +998,8 @@ func _drop_insp() -> void:
 			cop_cars.erase(cc)
 
 
-func _knock_cop(c: Dictionary) -> void:
+## mine = false: the bodyguards did it, no extra star. secs: how long he stays down.
+func _knock_cop(c: Dictionary, mine := true, secs := 2.5) -> void:
 	if c["t"] > 0.0:
 		return
 	c["atk"] = 0.0
@@ -825,10 +1013,15 @@ func _knock_cop(c: Dictionary) -> void:
 			c["t"] = 1.6
 			_insp_say(1)
 	else:
-		c["t"] = 2.5
+		c["t"] = secs
 	(c["ap"] as AnimationPlayer).play("knockdown", 0.1)
-	(c["ap"] as AnimationPlayer).queue("getup")
-	add_heat(1.0)   # hitting police: big trouble
+	if c["t"] > 4.0:
+		(c["ap"] as AnimationPlayer).queue("ko")
+	else:
+		(c["ap"] as AnimationPlayer).queue("getup")
+	if mine:
+		c["angry"] = 25.0   # and he hits back when he is up
+		add_heat(1.0)   # hitting police: big trouble
 	Audio.sfx("hit_heavy", -2.0)
 
 
@@ -1141,7 +1334,7 @@ func _friend_tick(delta: float) -> void:
 				if d > 2.6:
 					_face(n, to, delta)
 					n.position += to / d * minf((9.0 if d > 6.0 else 4.5) * delta, d - 2.4)
-					_play(friend, "run" if d > 6.0 else "walk")
+					Beast.gait(friend["ap"], 9.0 if d > 6.0 else 4.5)
 				else:
 					_play(friend, "stand")
 			if heat <= 0.0 and jail_t <= 0.0 and friend["t"] > 2.0:

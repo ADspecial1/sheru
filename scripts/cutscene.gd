@@ -3,6 +3,7 @@ extends Node3D
 
 const FighterScript := preload("res://scripts/fighter.gd")
 const S := preload("res://scripts/fighter.gd").S
+const BALCONY := Vector3(-13.58, 8.56, -18.8)   # floor of the first-floor balcony left of the portico (niwas.glb at z -37, arena.gd)
 
 var cam: Camera3D
 var overlay: Control
@@ -13,6 +14,7 @@ var cast := {}
 var vikrant: Node3D
 var shake := 0.0
 var finished := false
+var bhai := false   # the truce after the Vikrant fight (Game meta "cut" = "bhai", set by fight.gd); else the opening
 
 
 func _ready() -> void:
@@ -23,6 +25,29 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 
+	bhai = Game.get_meta("cut", "") == "bhai" or "--cut=bhai" in Game.args()
+	Game.set_meta("cut", "")
+	if bhai:
+		_bhai_cast()
+	else:
+		_opening_cast()
+
+	var ui := CanvasLayer.new()
+	add_child(ui)
+	overlay = Control.new()
+	overlay.set_script(preload("res://scripts/cutscene_overlay.gd"))
+	ui.add_child(overlay)
+	overlay.skip_pressed.connect(_finish)
+
+	if bhai:
+		_bhai_shots()
+	else:
+		_build_shots()
+	Audio.music("music_menu")
+	_next_shot()
+
+
+func _opening_cast() -> void:
 	cast["rana"] = _fighter("old_lion", Color(0.8, 0.62, 0.38), Color(0.95, 0.92, 0.85), Color(1, 0.78, 0.25), -1.5, 1)
 	cast["sheru"] = _fighter("lion", Color(0.82, 0.58, 0.28), Color(0.08, 0.08, 0.1), Color(0.85, 0.1, 0.1), 1.5, -1)
 	var hy: Dictionary = Campaign.KINDS["hyena"]
@@ -38,20 +63,69 @@ func _ready() -> void:
 		Beast.anim(vikrant).play("stand")
 	else:
 		vikrant = Beast.build("tiger", Color(0.95, 0.5, 0.12), Color(0.92, 0.92, 0.95), Color(0.1, 0.1, 0.1))
-	vikrant.position = Vector3(0.8, 5.4, -7.6)
+	vikrant.position = BALCONY
 	vikrant.rotation.y = PI
 	add_child(vikrant)
 
-	var ui := CanvasLayer.new()
-	add_child(ui)
-	overlay = Control.new()
-	overlay.set_script(preload("res://scripts/cutscene_overlay.gd"))
-	ui.add_child(overlay)
-	overlay.skip_pressed.connect(_finish)
 
-	_build_shots()
-	Audio.music("music_menu")
-	_next_shot()
+func _bhai_cast() -> void:
+	cast["sheru"] = _fighter("lion", Color(0.82, 0.58, 0.28), Color(0.08, 0.08, 0.1), Color(0.85, 0.1, 0.1), -1.3, 1)
+	var ti: Dictionary = Campaign.KINDS["tiger"]
+	cast["vik"] = _fighter("tiger", ti["fur"], ti["suit"], ti["accent"], 1.3, -1)
+	cast["vik"].state = S.KNEEL
+	var pa: Dictionary = Campaign.KINDS["panther"]
+	cast["p1"] = _fighter("panther", pa["fur"], pa["suit"], pa["accent"], -14.0, 1)
+	cast["p2"] = _fighter("panther", pa["fur"], pa["suit"], pa["accent"], 14.0, -1)
+	vikrant = Beast.glb("meera")   # on the balcony, where Vikrant once stood
+	if vikrant:
+		Beast.anim(vikrant).play("stand")
+		vikrant.position = BALCONY
+		vikrant.rotation.y = PI
+		add_child(vikrant)
+
+
+## Truce: Vikrant names the real killer, Meera sends her panthers, the brothers fight back to back. Unlocks BHAI.
+func _bhai_shots() -> void:
+	_shot(3.0, Vector3(0, 6, 15), Vector3(0, 3.4, 9.5), Vector3(0, 1.4, 0), Vector3(0, 1.3, 0), "", "", func():
+		overlay.card("SINGH MANSION", "THE FIGHT IS OVER", 3.0))
+	_shot(3.6, Vector3(0.4, 1.9, 4.2), Vector3(0.0, 1.9, 3.7), Vector3(-1.3, 1.9, 0), Vector3(-1.3, 1.9, 0), "SHERU",
+		"Get up, Vikrant. Papa's blood is on your hands.")
+	_shot(4.8, Vector3(-0.2, 1.4, 3.8), Vector3(0.2, 1.3, 3.2), Vector3(1.3, 1.1, 0), Vector3(1.3, 1.1, 0), "VIKRANT",
+		"I stood on that balcony and did nothing. That is my crime. But I never gave the order.")
+	_shot(4.2, Vector3(0.6, 1.3, 3.0), Vector3(0.8, 1.3, 2.6), Vector3(1.3, 1.1, 0), Vector3(1.3, 1.1, 0), "VIKRANT",
+		"It was Meera Devi. My own mother. She wanted Papa gone, and the two of us at war.")
+	_shot(4.0, BALCONY + Vector3(-0.6, 1.5, 3.4), BALCONY + Vector3(-0.2, 1.7, 2.7), BALCONY + Vector3(0, 1.7, 0), BALCONY + Vector3(0, 1.7, 0), "MEERA DEVI",
+		"Such foolish boys. My panthers will finish you both.", func():
+			walk_to("p1", -4.2, 3.4, 1)
+			walk_to("p2", 4.2, 3.4, -1))
+	_shot(3.4, Vector3(0, 1.8, 6.4), Vector3(0, 1.7, 5.6), Vector3(0, 1.4, 0), Vector3(0, 1.4, 0), "SHERU",
+		"Can you still fight... bhai?", func():
+			cast["vik"].state = S.IDLE
+			cast["vik"].facing = 1
+			cast["sheru"].facing = -1)
+	_shot(3.4, Vector3(0, 2.0, 8.4), Vector3(0, 1.8, 7.2), Vector3(0, 1.4, 0), Vector3(0, 1.4, 0), "VIKRANT",
+		"For you? Until my last breath.", func():
+			walk_to("p1", -2.9, 0.5, 1)
+			walk_to("p2", 2.9, 0.5, -1)
+			get_tree().create_timer(0.7).timeout.connect(func():
+				cast["sheru"].force_attack("upper")
+				cast["vik"].force_attack("kick")
+				Audio.sfx("whoosh_big"))
+			get_tree().create_timer(0.95).timeout.connect(func():
+				_knock("p1", -1, 8.0)
+				_knock("p2", 1, 8.0)
+				Audio.sfx("hit_heavy")
+				shake = 0.5))
+	_shot(4.4, Vector3(-1.6, 1.7, 5.2), Vector3(-0.8, 1.7, 4.4), Vector3(0, 1.6, 0), Vector3(0, 1.6, 0), "VIKRANT",
+		"Call me once in every round. I will come.", func():
+			cast["sheru"].facing = 1
+			cast["vik"].facing = -1)
+	_shot(3.6, Vector3(0, 1.3, 5.4), Vector3(0, 1.6, 7.4), Vector3(0, 1.6, 0), Vector3(0, 1.8, 0), "", "", func():
+		overlay.card("DO BHAI. EK KHOON.", "BHAI ATTACK UNLOCKED", 3.6)
+		cast["sheru"].force_attack("roar")
+		cast["vik"].force_attack("roar")
+		Audio.sfx("roar", 2.0, 0.0)
+		shake = 0.6)
 
 
 func _fighter(kind: String, fur: Color, suit: Color, accent: Color, x: float, face: int):
@@ -121,13 +195,14 @@ func _build_shots() -> void:
 			get_tree().create_timer(0.85).timeout.connect(func():
 				_knock("sheru", -1, 5.0)
 				shake = 0.5))
-	_shot(3.6, Vector3(0, 5.0, -1.5), Vector3(0, 5.3, -2.5), Vector3(0.6, 6.4, -7.6), Vector3(0.6, 6.4, -7.6), "",
+	_shot(3.6, BALCONY + Vector3(-0.8, -0.4, 6.1), BALCONY + Vector3(-0.8, -0.1, 5.1), BALCONY + Vector3(-0.2, 1.1, 0), BALCONY + Vector3(-0.2, 1.1, 0), "",
 		"(From the balcony... someone was watching everything.)")
 	_shot(3.6, Vector3(-3.0, 1.8, 5.6), Vector3(-2.6, 1.7, 4.9), Vector3(-2.2, 1.5, 0), Vector3(-2.0, 1.5, 0), "KARAN",
 		"You forgot to watch your back, old man.", func():
 			cast["karan"].position.x = -3.1
 			cast["karan"].facing = 1
 			cast["rana"].facing = 1
+			get_tree().create_timer(0.7).timeout.connect(func(): cast["rana"].facing = -1)   # turns to the voice, falls away from Karan
 			get_tree().create_timer(0.9).timeout.connect(func():
 				cast["karan"].force_attack("upper"))
 			get_tree().create_timer(1.1).timeout.connect(func():
@@ -136,28 +211,28 @@ func _build_shots() -> void:
 				cast["rana"].vel_x = 0.0
 				overlay.flash(Color(0.8, 0, 0), 0.6)
 				shake = 0.6))
-	_shot(5.2, Vector3(-2.4, 1.2, 3.6), Vector3(-2.6, 1.0, 3.0), Vector3(-3.1, 0.5, 0), Vector3(-3.1, 0.5, 0), "BADE SARKAR",
+	_shot(5.2, Vector3(-0.2, 1.4, 4.5), Vector3(0.0, 1.3, 4.0), Vector3(0.2, 0.6, 0), Vector3(0.3, 0.6, 0), "BADE SARKAR",
 		"Save... our home... my lion.", func():
 			for k in ["h1", "h2", "rhino", "karan"]:
 				walk_to(k, -16.0 if cast[k].position.x < 0 else 16.0, 1.5)
-			cast["sheru"].position.x = -4.3
-			cast["sheru"].facing = 1
+			cast["sheru"].position.x = 1.55
+			cast["sheru"].facing = -1
 			cast["sheru"]._apply_facing(true)
 			cast["sheru"].state = S.KNEEL)
-	_shot(3.2, Vector3(-3.2, 0.7, 4.4), Vector3(-3.3, 0.6, 4.0), Vector3(-1.5, 4.5, -6), Vector3(0.6, 5.5, -7.6), "",
+	_shot(3.2, BALCONY + Vector3(2.2, -2.6, 9.0), BALCONY + Vector3(1.9, -2.4, 8.2), BALCONY + Vector3(0, 1.0, 0), BALCONY + Vector3(0, 1.0, 0), "",
 		"(Vikrant turned away... and vanished into the dark.)", func():
 			cast["sheru"].state = S.IDLE
 			var tw := create_tween()
 			tw.tween_interval(1.2)
 			tw.tween_property(vikrant, "rotation:y", 0.0, 0.8))
-	_shot(3.0, Vector3(-3.0, 1.6, 5.6), Vector3(-3.4, 1.8, 4.2), Vector3(-4.3, 1.8, 0), Vector3(-4.3, 2.0, 0), "SHERU",
+	_shot(3.0, Vector3(2.85, 1.6, 5.6), Vector3(2.45, 1.8, 4.2), Vector3(1.55, 1.8, 0), Vector3(1.55, 2.0, 0), "SHERU",
 		"BADLAAAA!!!", func():
 			cast["sheru"].facing = 1
 			cast["sheru"].force_attack("roar")
 			get_tree().create_timer(0.35).timeout.connect(func():
 				overlay.flash(Color(1, 0.9, 0.6), 0.5)
 				shake = 0.9))
-	_shot(4.5, Vector3(-3.4, 1.8, 4.2), Vector3(-3.4, 1.8, 4.2), Vector3(-4.3, 2.0, 0), Vector3(-4.3, 2.0, 0), "", "", func():
+	_shot(4.5, Vector3(2.45, 1.8, 4.2), Vector3(2.45, 1.8, 4.2), Vector3(1.55, 2.0, 0), Vector3(1.55, 2.0, 0), "", "", func():
 		overlay.title_card(4.5))
 
 
@@ -173,6 +248,9 @@ const VO := {1: "cut_narr", 2: "cut_rana1", 3: "cut_sheru1", 4: "cut_karan1", 5:
 	6: "cut_sheru2", 8: "cut_karan2", 9: "cut_rana3", 11: "cut_sheru3"}
 
 
+const VO_BHAI := {1: "bhai_s1", 2: "bhai_v1", 3: "bhai_v2", 4: "bhai_m1", 5: "bhai_s2", 6: "bhai_v3", 7: "bhai_v4"}
+
+
 func _next_shot() -> void:
 	shot_i += 1
 	shot_t = 0.0
@@ -180,10 +258,11 @@ func _next_shot() -> void:
 		_finish()
 		return
 	var s: Dictionary = shots[shot_i]
-	if VO.has(shot_i):
-		var l := Audio.voice(VO[shot_i])
+	var vo: Dictionary = VO_BHAI if bhai else VO
+	if vo.has(shot_i):
+		var l := Audio.voice(vo[shot_i])
 		s["d"] = maxf(s["d"], l + 0.6)
-	match shot_i:
+	match -1 if bhai else shot_i:   # sound beats of the opening
 		5:
 			get_tree().create_timer(0.75).timeout.connect(func(): Audio.sfx("hit_heavy"); Audio.sfx("hit_light"))
 		6:
@@ -196,7 +275,7 @@ func _next_shot() -> void:
 		12:
 			Audio.sfx("ko", -6.0, 0.0)
 	overlay.subtitle(s["who"], s["line"])
-	var speaker: String = {"BADE SARKAR": "rana", "SHERU": "sheru", "KARAN": "karan"}.get(s["who"], "")
+	var speaker: String = {"BADE SARKAR": "rana", "SHERU": "sheru", "KARAN": "karan", "VIKRANT": "vik"}.get(s["who"], "")
 	for k in cast:
 		cast[k].talking = k == speaker
 	var act: Callable = s["act"]
@@ -208,7 +287,8 @@ func _finish() -> void:
 	if finished:
 		return
 	finished = true
-	Game.intro_seen = true
+	if not bhai:
+		Game.intro_seen = true
 	Game.save_game()
 	Game.goto("interlude")
 

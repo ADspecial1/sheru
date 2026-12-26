@@ -98,7 +98,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var s := _vs()
 	# Background: deep maroon to black with gold rays
-	draw_rect(Rect2(Vector2.ZERO, s), Color(0.06, 0.03, 0.03))
+	draw_rect(Rect2(Vector2.ZERO, s), UIKit.NIGHT)
 	for i in 10:
 		var a := TAU * i / 10.0 + _t * 0.03
 		var c := Vector2(s.x * 0.5, s.y * 1.2)

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0mt3jbxpkmpp"
-path="res://.godot/imported/rana_rana_albedo.png-60f214a0f8a59af9703cab2bcb593603.ctex"
+path.s3tc="res://.godot/imported/rana_rana_albedo.png-60f214a0f8a59af9703cab2bcb593603.s3tc.ctex"
+path.etc2="res://.godot/imported/rana_rana_albedo.png-60f214a0f8a59af9703cab2bcb593603.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3a3056997517f047e8c67505ddec2b2f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/rana/rana_rana_albedo.png"
-dest_files=["res://.godot/imported/rana_rana_albedo.png-60f214a0f8a59af9703cab2bcb593603.ctex"]
+dest_files=["res://.godot/imported/rana_rana_albedo.png-60f214a0f8a59af9703cab2bcb593603.s3tc.ctex", "res://.godot/imported/rana_rana_albedo.png-60f214a0f8a59af9703cab2bcb593603.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

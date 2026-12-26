@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bv41briq0hfcs"
-path="res://.godot/imported/panther_panther_albedo.png-66f7a3f8bc1d784383745538cb0c32cd.ctex"
+path.s3tc="res://.godot/imported/panther_panther_albedo.png-66f7a3f8bc1d784383745538cb0c32cd.s3tc.ctex"
+path.etc2="res://.godot/imported/panther_panther_albedo.png-66f7a3f8bc1d784383745538cb0c32cd.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "287e77efcb3f4e2322ae9bda4c3579cd"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/panther/panther_panther_albedo.png"
-dest_files=["res://.godot/imported/panther_panther_albedo.png-66f7a3f8bc1d784383745538cb0c32cd.ctex"]
+dest_files=["res://.godot/imported/panther_panther_albedo.png-66f7a3f8bc1d784383745538cb0c32cd.s3tc.ctex", "res://.godot/imported/panther_panther_albedo.png-66f7a3f8bc1d784383745538cb0c32cd.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpdapt55272aw"
-path="res://.godot/imported/naag_naag_metallic-naag_roughness.png-5202a67288724905fcfefd06351621f9.ctex"
+path.s3tc="res://.godot/imported/naag_naag_metallic-naag_roughness.png-5202a67288724905fcfefd06351621f9.s3tc.ctex"
+path.etc2="res://.godot/imported/naag_naag_metallic-naag_roughness.png-5202a67288724905fcfefd06351621f9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9c5a4854fd06438b8a206a09d3d3bd0c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/naag/naag_naag_metallic-naag_roughness.png"
-dest_files=["res://.godot/imported/naag_naag_metallic-naag_roughness.png-5202a67288724905fcfefd06351621f9.ctex"]
+dest_files=["res://.godot/imported/naag_naag_metallic-naag_roughness.png-5202a67288724905fcfefd06351621f9.s3tc.ctex", "res://.godot/imported/naag_naag_metallic-naag_roughness.png-5202a67288724905fcfefd06351621f9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

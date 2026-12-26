@@ -7,6 +7,17 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified
         && request.auth.token.email in ['aswanidubey496@gmail.com'];
     }
+    // player profiles (scripts/account.gd): only the signed-in owner can read, write or delete his own
+    match /players/{uid} {
+      function mine() { return request.auth != null && request.auth.uid == uid; }
+      allow read, delete: if mine();
+      allow create, update: if mine()
+        && request.resource.data.keys().hasOnly(['name', 'save', 'play', 'ver'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.save is string && request.resource.data.save.size() <= 200000
+        && request.resource.data.play is int
+        && request.resource.data.ver is string && request.resource.data.ver.size() <= 12;
+    }
     match /stories/{id} { allow read: if true; allow write: if admin(); }
     match /ads/{id} { allow read: if true; allow write: if admin(); }
     // config/ads: {enabled, first_sec, every_min, max_per_session}: ad cadence, edited in the panel

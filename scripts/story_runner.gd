@@ -268,7 +268,9 @@ func _next() -> void:
 			_next()
 		"steal", "lose", "deliver", "escort", "chase":
 			gta.begin(s)
-		"fight", "drive", "wait":
+		"fight":
+			fr.street.story_gang(gang_index(str(s.get("gang", ""))))
+		"drive", "wait":
 			pass
 		_:
 			push_warning("story: unknown step %s" % s)
@@ -393,13 +395,13 @@ func _brawl_update(delta: float) -> bool:
 		if th["t"] > 0.0:
 			continue
 		if d > 1.6:
-			n.global_position += to / d * minf(5.5 * delta, d - 1.5)
-			if ap.current_animation != "run":
-				ap.play("run", 0.15)
+			fr.stand(n, n.global_position + to / d * minf(5.5 * delta, d - 1.5), delta)
+			Beast.gait(ap, 5.5)
 		elif th["cd"] <= 0.0 and not fr.driving:
 			th["cd"] = 1.3 + randf() * 0.6
 			th["t"] = 0.5
 			ap.play("punch1", 0.1)
+			ap.speed_scale = 1.0
 			fr.street._hurt(0.04)
 		elif ap.current_animation != "stand":
 			ap.play("stand", 0.15)
@@ -418,13 +420,17 @@ func _on_brawl_punch(hit_pos: Vector3, _fwd: Vector3) -> void:
 	for th in _thugs:
 		var n: Node3D = th["node"]
 		if th["hp"] > 0 and Vector2(hit_pos.x - n.global_position.x, hit_pos.z - n.global_position.z).length() < 2.2:
-			th["hp"] -= 1
-			th["t"] = 0.4
-			fr.rig.shake = 0.15
-			Audio.sfx("hit_heavy", -2.0)
-			(th["ap"] as AnimationPlayer).play("knockdown" if th["hp"] <= 0 else "hit_heavy", 0.1)
-			if th["hp"] <= 0:
-				(th["ap"] as AnimationPlayer).queue("ko")
+			hit(th)
+
+
+func hit(th: Dictionary, n := 1) -> void:
+	th["hp"] -= n
+	th["t"] = 0.4
+	fr.rig.shake = 0.15
+	Audio.sfx("hit_heavy", -2.0)
+	(th["ap"] as AnimationPlayer).play("knockdown" if th["hp"] <= 0 else "hit_heavy", 0.1)
+	if th["hp"] <= 0:
+		(th["ap"] as AnimationPlayer).queue("ko")
 
 
 func _fireworks(at: Vector3) -> void:
@@ -492,7 +498,7 @@ func place(s: Dictionary) -> Vector3:
 			return vp[1] + Vector3(0, 0, vp[2] * 0.5)
 	var gi := gang_index(str(s.get("place", "")))
 	if gi >= 0:
-		return S.block_pos(S.GANGS[gi]["block"]) + Vector3(0, 0, 8)
+		return S.home_of(S.GANGS[gi]) + Vector3(0, 0, 8)
 	return Vector3.ZERO
 
 
@@ -525,6 +531,9 @@ func _g10_demo() -> void:
 	fr.player.global_position = Vector3(150, 1, 150)
 	fr.player.reset_physics_interpolation()
 	if "--demo=hunt" in Game.args():
+		for u in fr.guards:   # this check is Sheru alone against the squad
+			(u["node"] as Node3D).visible = false
+		fr.guards.clear()
 		rivals.war("bhalu", true)
 		ok.call(rivals.at_war("bhalu"), "bhalu at war (saved)")
 		rivals._ambush_t = 0.5

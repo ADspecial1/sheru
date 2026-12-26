@@ -1,0 +1,125 @@
+extends Node3D
+## Main menu: Sheru under a spotlight, Vikrant in the shadows, big gold title.
+
+var sheru: Node3D
+var vikrant: Node3D
+var ui: Control
+var _t := 0.0
+
+
+func _ready() -> void:
+	if Game.debug_screen != "":
+		var d := Game.debug_screen
+		Game.debug_screen = ""
+		Game.boot_intro_done = true
+		Game.goto(d)
+		return
+	if not Game.boot_intro_done:
+		Game.boot_intro_done = true
+		Game.goto("intro")
+		return
+	Arena.build(self, "mansion_night")
+	for l in find_children("*", "DirectionalLight3D", true, false):
+		l.light_energy = 0.28   # moonlight only fills; the spots do the work
+	_stage_light()
+	var cam := Camera3D.new()
+	cam.fov = 36
+	add_child(cam)
+	cam.position = Vector3(2.75, 1.25, 6.4)   # low: the hero looks big, the floor shine leads to him
+	cam.look_at(Vector3(2.75, 1.32, 0))
+	cam.current = true
+
+	sheru = _model("lion", Color(0.82, 0.58, 0.28), Color(0.08, 0.08, 0.1), Color(0.85, 0.1, 0.1), "stand")
+	sheru.position = Vector3(0.95, 0, 0.9)
+	sheru.rotation.y = PI + 0.3
+	add_child(sheru)
+	if not Beast.anim(sheru):  # arms crossed (box model)
+		sheru.get_node("ArmL").rotation = Vector3(1.3, 0, 0.8)
+		sheru.get_node("ArmR").rotation = Vector3(1.2, 0, -0.8)
+
+	vikrant = _model("tiger", Color(0.95, 0.5, 0.12), Color(0.92, 0.92, 0.95), Color(0.1, 0.1, 0.1), "stand")
+	vikrant.position = Vector3(1.35, 0, -3.6)   # behind, in the gap between Sheru and the buttons: never overlaps him
+	vikrant.rotation.y = PI + 0.25
+	add_child(vikrant)
+
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	ui = Control.new()
+	ui.set_script(preload("res://scripts/menu_ui.gd"))
+	layer.add_child(ui)
+	layer.visible = not "--noui" in Game.args()   # clean picture for artwork
+	ui.chosen.connect(_on_chosen)
+	Audio.music("music_menu")
+
+
+## One warm key on Sheru, a cool rim behind him, a red rim on Vikrant, and a polished floor that catches all three.
+func _stage_light() -> void:
+	var fl := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(40, 16)
+	fl.mesh = pm
+	fl.position = Vector3(0, 0.012, 3.0)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/world/tex/marble.jpg") if ResourceLoader.exists("res://assets/world/tex/marble.jpg") else null
+	m.albedo_color = Color(0.62, 0.52, 0.52)
+	m.uv1_scale = Vector3(14, 6, 1)
+	m.roughness = 0.12
+	m.metallic = 0.35
+	fl.material_override = m
+	add_child(fl)
+	var rp := ReflectionProbe.new()   # rendered once: the lit palace shows in the wet marble
+	rp.size = Vector3(44, 24, 60)
+	rp.position = Vector3(2, 2.0, -8)
+	rp.origin_offset = Vector3(0, -0.8, 9.5)
+	rp.intensity = 0.9
+	add_child(rp)
+	for x in [-5.0, 2.6, 8.5]:   # warm pools from the palace doors, so the walls are not one flat blue
+		Arena.lamp(self, Vector3(x, 5.2, -9.5), Color(1, 0.62, 0.28), 5.0, 13.0)
+	for l in [[Vector3(2.6, 4.6, 4.6), Vector3(0.95, 1.1, 0.9), Color(1, 0.84, 0.66), 2.6, 26.0, true],
+			[Vector3(-1.6, 3.6, -2.4), Vector3(0.95, 1.3, 0.9), Color(0.4, 0.6, 1.0), 4.0, 24.0, false],
+			[Vector3(2.9, 3.4, -6.0), Vector3(1.35, 1.2, -3.6), Color(1, 0.25, 0.14), 6.0, 24.0, false]]:
+		var sp := SpotLight3D.new()
+		add_child(sp)
+		sp.look_at_from_position(l[0], l[1])
+		sp.light_color = l[2]
+		sp.light_energy = l[3]
+		sp.spot_angle = l[4]
+		sp.spot_range = 12
+		sp.shadow_enabled = l[5]
+
+
+func _on_chosen(id: String) -> void:
+	Audio.sfx("click", 0.0, 0.0)
+	match id:
+		"story":
+			if Game.intro_seen:
+				Game.goto("interlude")
+			else:   # first time: the story trailer, then the Chapter 1 cutscene
+				Game.trailer_next = "cutscene"
+				Game.goto("trailer")
+		"freeroam":
+			Game.goto("freeroam")
+		"intro":
+			Game.trailer_next = "menu"
+			Game.goto("trailer")
+		"reset":
+			Game.reset()
+			ui.queue_redraw()
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if not Beast.anim(sheru):
+		sheru.get_node("Head").rotation.y = sin(_t * 0.6) * 0.15
+		sheru.position.y = sin(_t * 1.6) * 0.015
+		sheru.get_node("Tail").rotation.z = sin(_t * 1.2) * 0.5
+		vikrant.get_node("Head").rotation.y = sin(_t * 0.4 + 1.0) * 0.2
+
+
+## Baked GLB playing `clip` (looping), or the old box model if the GLB is missing.
+func _model(kind: String, fur: Color, suit: Color, accent: Color, clip: String) -> Node3D:
+	var m := Beast.glb(kind)
+	if not m:
+		return Beast.build(kind, fur, suit, accent)
+	Beast.anim(m).play(clip)
+	return m

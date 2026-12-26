@@ -39,6 +39,16 @@ const BHALU_LINES := ["Jai Bhalu Baba!", "Careful, the forest is deep out here."
 const WALK_SHAPUA := ["jackal", "hyena", "leopard", "karan", "zara", "old_lion", "jackal", "karan"]
 const WALK_BHALU := ["rhino", "karan", "hyena", "leopard", "zara", "rhino", "jackal", "old_lion"]
 
+## Rival bases (street.GANGS "rival", rivals.gd): the snakes' in Shapua, the bears' in Bhalu Gaon. Both open to the south, on a dirt lane.
+const HIDEOUT := {"naag": Vector3(2330, 0, 1182), "bhalu": Vector3(4150, 0, -438)}
+const RIVAL_GARAGE := {"naag": Vector3(1870, 0, 1187), "bhalu": Vector3(4750, 0, -433)}
+## SAANP MOTORS / BHALU MOTORS (freeroam._build_wing): on the main north lane of their own village, glass front to the lane.
+const DEALER := {"naag": C_SHAPUA + Vector3(41, 0, -130), "bhalu": C_BHALU + Vector3(41, 0, -130)}
+const YARD := {"naag": NAAG_CARS, "bhalu": BHALU_CARS}   # the gangs' own car sheds, bay 0..9
+const BHALU_CARS := ["shahadbrute", "kaalajanwar", "jungliveer", "bhaluwala", "barfsafari", "neelabhalu", "ranbhalu", "raatkabhalu", "sardarkitop", "jwalabhalu"]
+const NAAG_CARS := ["purananaag", "kaantakobra", "malaimamba", "rajnaag", "haradhaman", "safedsaanp", "agninaag", "peetalphan", "kaalakarait", "sonenaag"]
+const CHILDREN := ["MUNNI", "GUDDU", "CHAIWALA CHOTU"]   # no bullet touches them
+
 var fr
 var coast
 var npcs: Array = []        # see _npc()
@@ -86,6 +96,9 @@ func build(freeroam) -> void:
 	rock.rings = 4
 	_unit = {"box": bx, "prism": pr, "cyl": cy, "cone": cone, "cow": _cow_mesh(), "log": cy, "rock": rock}
 	var t0 := Time.get_ticks_msec()
+	for who: String in DEALER:   # first: nothing else is put on the dealers' plots
+		_keep.append([DEALER[who] + Vector3(-4, 0, 0), 42.0])
+		_places.append(["SAANP MOTORS" if who == "naag" else "BHALU MOTORS", DEALER[who], 34.0])
 	_shapua()
 	_bhalu()
 	var t1 := Time.get_ticks_msec()
@@ -176,6 +189,25 @@ func _dirt(a: Vector3, b: Vector3, w := 9.0) -> void:
 	var dirt := Beast.tex_mat("sand", 5.0, Color(0.72, 0.55, 0.38), 0.95)
 	coast._vis(Vector3(mid.x, coast.ROAD_X_Y if along_x else coast.ROAD_Z_Y, mid.z), Vector3(len, 0.04, w) if along_x else Vector3(w, 0.04, len), Color.WHITE).material_override = dirt
 	_lanes.append([a, b, w / 2.0])
+	if len > 220.0:   # the long village lanes are on the map too
+		coast.map_roads.append([a, b, w])
+
+
+var _plots: Array[Rect2] = []   # ploughed fields
+
+
+## Bare village ground at p: no lane, field, link road (houses and ponds are found by grass.gd's own ray).
+func meadow(p: Vector3) -> bool:
+	for l in _lanes:
+		var a: Vector3 = l[0]
+		var e: Vector3 = l[1]
+		var q := Vector2(clampf(p.x, minf(a.x, e.x), maxf(a.x, e.x)), clampf(p.z, minf(a.z, e.z), maxf(a.z, e.z)))
+		if Vector2(p.x, p.z).distance_to(q) < float(l[2]) + 1.0:
+			return false
+	for f in _plots:
+		if f.grow(1.0).has_point(Vector2(p.x, p.z)):
+			return false
+	return not coast._near_link(p, 9.0)
 
 
 func _clear(p: Vector3, r: float) -> bool:
@@ -468,6 +500,7 @@ func _field(p: Vector3, k: int, hay: bool, sx: float, sz: float) -> void:
 	var crops := [[Color(0.74, 0.62, 0.32), Color(0.68, 0.56, 0.28), 0.8], [Color(0.78, 0.7, 0.24), Color(0.4, 0.5, 0.2), 0.6],
 		[Color(0.3, 0.48, 0.2), Color(0.34, 0.54, 0.22), 0.45], [Color(0.36, 0.54, 0.24), Color(0.3, 0.46, 0.2), 1.8], []]
 	_add("box", soil, p + Vector3(0, 0.06, 0), 0.0, Vector3(sx, 0.12, sz))
+	_plots.append(Rect2(p.x - sx / 2.0, p.z - sz / 2.0, sx, sz))
 	var cr: Array = crops[k]
 	if not cr.is_empty():
 		for r in int(sz / 3.0):   # 1.7 m crop row, 1.3 m soil furrow
@@ -562,6 +595,458 @@ func _logs(at: Vector3) -> void:   # pyramid of 6 logs lying along z
 	_collider(at + Vector3(0, 1.4, 0), Vector3(3.4, 2.8, 3.6))
 
 
+# ---------------------------------------------------------------- rival bases
+## Hideout (street.gd puts the crew, fire, walls and turf flag in the yard; here: the boss's house, statue, fence, torches)
+## + the gang's garage at the other end of the same lane.
+func _rival_base(who: String, c: Vector3, lane_z: float, reach: float) -> void:
+	var snake := who == "naag"
+	var h: Vector3 = HIDEOUT[who]
+	var g: Vector3 = RIVAL_GARAGE[who]
+	var col := Color(0.16, 0.36, 0.2) if snake else Color(0.4, 0.26, 0.15)
+	var trim := Color(0.85, 0.66, 0.25)
+	_place("SAAP GANG" if snake else "BHALU SENA", h, 30.0)
+	_keep.append([h + Vector3(0, 0, -14), 38.0])
+	_place("SAAP GARAGE" if snake else "BHALU GARAGE", g, 20.0)
+	for s in [-1.0, 1.0]:
+		_dirt(c + Vector3(4.5 * s, 0, lane_z), c + Vector3(reach * s, 0, lane_z))
+	# the boss's house behind the yard
+	var den := h + Vector3(0, 0, -24)
+	var top := 6.4 if snake else 5.0
+	_add("box", col, den + Vector3(0, top / 2, 0), 0.0, Vector3(22, top, 11))
+	_collider(den + Vector3(0, top / 2, 0), Vector3(22, top, 11))
+	_add("box", trim, den + Vector3(0, top * 0.52, 0), 0.0, Vector3(22.2, 0.25, 11.2))
+	if snake:   # flat roofed haveli with a parapet and four little domes
+		_add("box", col.lightened(0.15), den + Vector3(0, top + 0.4, 0), 0.0, Vector3(22.6, 0.8, 11.6))
+		for sx in [-10.0, 10.0]:
+			for sz in [-4.6, 4.6]:
+				_add("cyl", trim, den + Vector3(sx, top + 1.5, sz), 0.0, Vector3(1.8, 1.4, 1.8))
+				_add("cone", trim, den + Vector3(sx, top + 2.9, sz), 0.0, Vector3(2.4, 1.6, 2.4))
+	else:   # log fort: steep roof, round beams along the front
+		_add("prism", Color(0.3, 0.13, 0.09), den + Vector3(0, top + 2.2, 0), 0.0, Vector3(24, 4.4, 13))
+		for k in 6:
+			_addx("log", col.lightened(0.12), Transform3D(Basis(Vector3.BACK, PI / 2) * Basis.from_scale(Vector3(0.7, 22.4, 0.7)), den + Vector3(0, 0.4 + k * 0.82, 5.5)))
+	_add("box", Color(0.12, 0.08, 0.05), den + Vector3(0, 1.6, 5.9), 0.0, Vector3(2.6, 3.2, 0.12))
+	for wx in [-8.0, -4.5, 4.5, 8.0]:
+		_add("box", Color(0.95, 0.75, 0.35), den + Vector3(wx, top * 0.72, 5.9), 0.0, Vector3(1.4, 1.1, 0.1))
+	coast._label("NAAGRAJ KI HAVELI" if snake else "SARDAR KA QILA", den + Vector3(0, top + 3.0, 6.4), 150, trim)
+	# east fence, supplies
+	for k in 14:
+		_add("cyl", Color(0.72, 0.6, 0.3) if snake else Color(0.42, 0.28, 0.17), h + Vector3(15.5, 1.5, -11.0 + k * 1.1), 0.0, Vector3(0.35, 3.0, 0.35) if snake else Vector3(0.95, 3.4, 0.95))
+	_collider(h + Vector3(15.5, 1.5, -3.9), Vector3(0.9, 3.0, 15.2))
+	for k in 5:
+		var cp := h + Vector3(-9.0 + (k % 3) * 1.3, 0.5 + (k / 3) * 1.0, -8.8)
+		_add("box", Color(0.55, 0.4, 0.22), cp, 0.1 * k, Vector3(1.1, 1.0, 1.1))
+	_collider(h + Vector3(-7.7, 1.0, -8.8), Vector3(4.0, 2.0, 1.3))
+	for k in 3:
+		_add("cyl", [Color(0.2, 0.45, 0.25), Color(0.6, 0.2, 0.12), Color(0.2, 0.3, 0.5)][k] if snake else Color(0.9, 0.6, 0.15), h + Vector3(-3.6 + k * 1.1, 0.6, -9.2), 0.0, Vector3(0.9, 1.2, 0.9))
+	if not snake:
+		_logs(h + Vector3(-20, 0, 0))
+	# torches on both sides of the way in
+	var fire := []
+	for p: Vector3 in [Vector3(-13, 0, 12.5), Vector3(-5, 0, 13), Vector3(5, 0, 13), Vector3(13, 0, 12.5)]:
+		_add("cyl", Color(0.25, 0.17, 0.1), h + p + Vector3(0, 1.3, 0), 0.0, Vector3(0.18, 2.6, 0.18))
+		fire.append(coast._xf(h + p + Vector3(0, 2.75, 0)))
+	var fm := SphereMesh.new()
+	fm.radius = 0.24
+	fm.height = 0.6
+	fm.radial_segments = 6
+	fm.rings = 3
+	coast._mm_mesh(fm, coast._glow_mat(Color(0.35, 1, 0.45) if snake else Color(1, 0.6, 0.2), 3.0), fire, VIS)
+	# the gang's animal, on a plinth beside the entrance, watching the lane
+	var st := h + Vector3(20, 0, 9)
+	_cyl_solid(st, 2.6, 1.0, Color(0.5, 0.48, 0.45), 16)
+	if snake:   # cobra: coils, neck, open hood
+		var sk := Color(0.2, 0.42, 0.22)
+		for k in 3:
+			_sphere(st + Vector3(0, 1.45 + k * 0.75, 0), 2.1 - k * 0.45, sk.darkened(0.12 * (k % 2)), Vector3(1, 0.36, 1))
+		_sphere(st + Vector3(0, 4.3, -0.2), 0.75, sk, Vector3(1, 2.6, 1))
+		_sphere(st + Vector3(0, 6.0, 0.0), 1.7, sk, Vector3(1, 1.15, 0.32))
+		_sphere(st + Vector3(0, 5.8, 0.28), 1.2, Color(0.85, 0.75, 0.4), Vector3(0.8, 1.1, 0.3))
+		_sphere(st + Vector3(0, 6.9, 0.75), 0.7, sk, Vector3(0.9, 0.7, 1.4))
+		for s in [-0.38, 0.38]:
+			_sphere(st + Vector3(s, 7.1, 1.4), 0.14, Color(1, 0.75, 0.1))
+	else:   # standing bear, arms up
+		var fur := Color(0.34, 0.21, 0.12)
+		_sphere(st + Vector3(0, 3.2, 0), 1.6, fur, Vector3(1, 1.45, 0.9))
+		_sphere(st + Vector3(0, 3.0, 0.75), 1.05, Color(0.6, 0.44, 0.28), Vector3(0.9, 1.4, 0.7))
+		_sphere(st + Vector3(0, 6.1, 0.1), 1.1, fur)
+		_sphere(st + Vector3(0, 5.9, 1.05), 0.5, Color(0.6, 0.44, 0.28))
+		_sphere(st + Vector3(0, 6.05, 1.5), 0.17, Color(0.06, 0.05, 0.04))
+		for s in [-1.0, 1.0]:
+			_sphere(st + Vector3(s * 0.8, 7.0, 0), 0.36, fur)
+			_sphere(st + Vector3(s * 0.42, 6.4, 0.98), 0.12, Color(0.05, 0.04, 0.03))
+			_sphere(st + Vector3(s * 1.75, 4.9, 0.4), 0.5, fur, Vector3(1, 2.5, 1))
+			_sphere(st + Vector3(s * 0.8, 1.5, 0.3), 0.65, fur, Vector3(1, 1, 1.4))
+	# garage, front to the lane
+	_garage(g, PI, "%s GARAGE\nREPAIR  •  NITRO" % ("SAAP" if snake else "BHALU"), col.lightened(0.1), who)
+	_khazana(who)
+	_npc("KALIYA MISTRI" if snake else "BHOLU MISTRI", "jackal" if snake else "rhino", g + Vector3(-9.0, 0, 3.5), "talk", c, {},
+		["This is the snake gang's garage. Pay first, lion.", "Naagraj's cars never leave without my touch."] if snake
+		else ["The Sardar's cars are the heaviest in the world.", "Dents? A bear does not feel dents."])
+	# homes, trees and poles across the lane
+	var was := _rng.state
+	for sd in [-1.0, 1.0]:
+		var n := int((reach - 34.0) / 14.0)
+		for i in n:
+			var at := c + Vector3(sd * (30.0 + i * 14.0), 0, lane_z)
+			_house(at + Vector3(0, 0, 17.0 + _rng.randf_range(-1, 1)), 0.0, ["kaccha", "pucca"][i % 2] if snake else "cabin")
+			_yard(at + Vector3(0, 0, 17.0), 0.0)
+			_keep.append([at + Vector3(0, 0, 16.0), 11.0])
+			if i % 3 == 1:
+				fr.flora.plant("mango" if snake else "pine", at + Vector3(7, 0, 13), i, 0.7)
+			if absf(at.x - h.x) > 34.0 and (absf(at.x - g.x) > 30.0 and not (at.x > g.x and at.x < g.x + 84.0)):   # and on the near side, away from the gang's yard
+				_house(at + Vector3(0, 0, -17.0), PI, ["pucca", "kaccha"][i % 2] if snake else "cabin")
+				_keep.append([at + Vector3(0, 0, -16.0), 11.0])
+	_rng.state = was
+	# signboards where the lane meets the main road
+	for s in [-1.0, 1.0]:
+		var bp: Vector3 = c + Vector3(s * 8.0, 0, lane_z + 7.5)
+		_add("cyl", Color(0.3, 0.2, 0.12), bp + Vector3(0, 1.2, 0), 0.0, Vector3(0.16, 2.4, 0.16))
+		_add("box", col, bp + Vector3(0, 2.3, 0), 0.0, Vector3(3.6, 1.0, 0.1))
+		var den_side: bool = signf(h.x - c.x) == s
+		var l := Label3D.new()
+		l.text = ("SAAP GANG" if snake else "BHALU SENA") + "\nKEEP OUT" if den_side else ("SAAP" if snake else "BHALU") + " GARAGE"
+		l.font_size = 48
+		l.outline_size = 8
+		l.modulate = trim
+		l.position = bp + Vector3(0, 2.3, 0.07)
+		l.visibility_range_end = 90.0
+		coast.add_child(l)
+
+
+## Bay i of a gang's car shed (car.gd "steal" cars, nose to the lane).
+static func bay(i: int, who := "naag") -> Vector3:
+	return RIVAL_GARAGE[who] + Vector3(17.0 + i * 5.8, 0, -3.5)
+
+
+## NAAGRAJ KA KHAZANA / SARDAR KA KHAZANA: ten bays under one long tin roof, right beside the garage.
+func _khazana(who: String) -> void:
+	var snake := who == "naag"
+	var mid := (bay(0, who) + bay(9, who)) / 2.0
+	var w := 60.0
+	var green := Color(0.13, 0.36, 0.22) if snake else Color(0.36, 0.2, 0.1)
+	var brass := Color(0.85, 0.66, 0.25)
+	for x in range(-24, 25, 12):
+		_keep.append([mid + Vector3(x, 0, 2), 14.0])
+	_places.append(["SAAP GARAGE" if snake else "BHALU GARAGE", mid, 32.0])
+	_add("box", Color(0.42, 0.42, 0.4), mid + Vector3(0, 0.05, 2.0), 0.0, Vector3(w, 0.1, 15))
+	_add("box", green, mid + Vector3(0, 2.3, -5.0), 0.0, Vector3(w, 4.6, 0.35))
+	_collider(mid + Vector3(0, 2.3, -5.0), Vector3(w, 4.6, 0.35))
+	_addx("box", Color(0.5, 0.56, 0.54), Transform3D(Basis(Vector3.RIGHT, -0.06) * Basis.from_scale(Vector3(w + 1.5, 0.16, 11.5)), mid + Vector3(0, 4.9, 0.3)))
+	_add("box", green.darkened(0.3), mid + Vector3(0, 5.0, 5.9), 0.0, Vector3(w + 1.5, 0.9, 0.2))
+	_add("box", brass, mid + Vector3(0, 4.5, 5.95), 0.0, Vector3(w + 1.5, 0.12, 0.22))
+	_board("NAAGRAJ KA KHAZANA" if snake else "SARDAR KA KHAZANA", mid + Vector3(0, 6.3, 5.9), 22.0, 1.9, Color(0.04, 0.16, 0.08) if snake else Color(0.2, 0.09, 0.03), Color(0.7, 1, 0.45) if snake else Color(1, 0.8, 0.3), 0.0)
+	var glow := []
+	for k in 11:
+		var px := (bay(0, who).x + bay(1, who).x) / 2.0 - 5.8 + k * 5.8
+		var post := Vector3(px, 2.35, mid.z + 5.4)
+		_add("box", brass if k % 2 == 0 else green, post, 0.0, Vector3(0.28, 4.7, 0.28))
+		_collider(post, Vector3(0.28, 4.7, 0.28))
+		_add("box", Color(0.9, 0.85, 0.4), Vector3(px, 0.12, mid.z + 0.5), 0.0, Vector3(0.12, 0.03, 9.0))   # bay lines
+		glow.append(coast._xf(Vector3(px, 4.2, mid.z + 5.6)))
+	for i in 10:
+		var nm: String = preload("res://scripts/car.gd").KINDS[YARD[who][i]]["name"]
+		_sign(nm, Vector3(bay(i, who).x, 3.5, mid.z - 4.75), 130, Color(1, 0.93, 0.7), 0.0, 60.0)
+		_add("cyl", [Color(0.08, 0.08, 0.09), Color(0.2, 0.45, 0.25), Color(0.6, 0.2, 0.12)][i % 3], Vector3(bay(i, who).x + 2.7, 0.55, mid.z - 4.2), 0.0, Vector3(0.75, 1.1, 0.75), true)
+	for x in [-20.0, 0.0, 20.0]:
+		_lamp(mid + Vector3(x, 4.2, 1.5))
+	var gm := SphereMesh.new()
+	gm.radius = 0.17
+	gm.height = 0.34
+	gm.radial_segments = 6
+	gm.rings = 3
+	coast._mm_mesh(gm, coast._glow_mat(Color(0.35, 1, 0.45) if snake else Color(1, 0.6, 0.15), 3.0), glow, VIS)
+
+
+## The bazaar lane of a rival village: the same kind of places Sheru has in his own city, all of them usable. North side: guns, clothes,
+## food, hand carts, clinic, cinema. South side: petrol, trucks, haat, and what only this village has.
+const BAZAAR := {
+	"naag": {"z": 300.0, "reach": 421.0, "name": "SHAPUA BAZAAR", "gun": "NAAG BANDOOK BHANDAR", "kapda": "NAAGIN VASTRALAYA", "khana": "SHAPUA BHOJANALAYA",
+		"clinic": "SHAPUA DAWAKHANA", "talkies": "NAAG TALKIES", "pump": "NAAG PETROL", "maidan": "SHAPUA MAIDAN",
+		"kinds": ["hyena", "jackal", "leopard", "karan", "zara", "old_lion"], "col": Color(0.2, 0.42, 0.26), "sick": "KISAN MOHAN"},
+	"bhalu": {"z": 460.0, "reach": 330.0, "name": "BHALU HAAT", "gun": "BHALU BANDOOK BHANDAR", "kapda": "BHALU VASTRALAYA", "khana": "BHALU BHOJANALAYA",
+		"clinic": "BHALU DAWAKHANA", "talkies": "BHALU TALKIES", "pump": "BHALU PETROL", "maidan": "BHALU MAIDAN",
+		"kinds": ["rhino", "karan", "hyena", "leopard", "zara", "old_lion"], "col": Color(0.46, 0.3, 0.17), "sick": "LAKADHARA BHOLA"}}
+var gun_shops: Array = []   # floor centres (guns.at_shop)
+var shops: Array = []       # [kind, Transform3D: front = local -X] (stores.at)
+
+
+func _bazaar(who: String, c: Vector3) -> void:
+	var was := _rng.state   # the rest of the world keeps its layout
+	var b: Dictionary = BAZAAR[who]
+	var snake := who == "naag"
+	var L := c + Vector3(0, 0, b["z"])
+	var col: Color = b["col"]
+	var gold := Color(1, 0.8, 0.3)
+	var kinds: Array = b["kinds"]
+	for s in [-1.0, 1.0]:
+		_dirt(L + Vector3(4.5 * s, 0, 0), L + Vector3(b["reach"] * s, 0, 0))
+	for x in range(-200, 201, 25):
+		_keep.append([L + Vector3(x, 0, 0), 52.0])
+	# --- north side, fronts to +z
+	var gs := L + Vector3(-172, 0, -17)
+	_room(gs, PI, Vector3(18, 5.2, 13), Color(0.2, 0.18, 0.16), gold, b["gun"], "GUNS  •  AMMO")
+	gun_shops.append(gs)
+	for k in 5:
+		var gm := preload("res://scripts/weapon_models.gd").make(["donali", "toofan", "baaz", "pistol", "kabaad_top"][k])
+		add_child(gm)
+		gm.position = gs + Vector3(-6.0 + k * 3.0, 2.6, -5.9)
+		gm.rotation.y = PI / 2
+		gm.scale *= 1.7
+		for mi in gm.find_children("*", "GeometryInstance3D", true, false):
+			mi.visibility_range_end = 30.0
+	for q in [["kapda", "kapda_house", -132.0, 5.45], ["khana", "dhaba", -98.0, 4.0]]:
+		var at := L + Vector3(q[2], 0, -18)
+		preload("res://scripts/desi.gd").place(fr, q[1], at, PI / 2, 300.0, false)
+		shops.append([q[0], Transform3D(Basis(Vector3.UP, PI / 2), at)])
+		_board(b[q[0]], at + Vector3(0, q[3] + 0.9, 9.9), 13.0, 1.5, Color(0.5, 0.05, 0.12) if q[0] == "kapda" else Color(0.08, 0.3, 0.16), Color(1, 0.88, 0.45), 0.0)
+		_lamp(at + Vector3(0, 5.0, 0))
+		_place(b[q[0]], at, 12.0)
+	_npc("DARZI MASTER", kinds[2], L + Vector3(-125, 0, -5.6), "talk", c, {}, ["A lion in my shop! Step in, step in.", "I stitch for the whole village, Sheru bhai."])
+	_npc("RASOIYA", kinds[0], L + Vector3(-93, 0, -8.5), "talk", c, {}, ["Come in and eat, Sheru bhai. Hot thali!", "Even our gang boys pay here. Mostly."])
+	_npc("KATTA CHACHA" if snake else "BAROOD DADA", kinds[1], gs + Vector3(5.5, 0, -4.2), "talk", c, {},
+		["Whoever pays is my friend, lion. Snake or not.", "Don't tell Naagraj you bought it here."] if snake else ["The Sardar buys here too. Big guns for big paws.", "Pay first, lion. Then shoot."])
+	var carts := [["chai", "CHAI", 20, 0.35], ["panipuri", "PANI PURI", 30, 0.15], ["fruit", "TAAZE PHAL", 40, 0.2], ["paan", "PAAN", 25, 0.1], ["paper", "AKHBAAR", 10, 0.0], ["boot", "BOOT POLISH", 50, 0.0]]
+	for i in carts.size():
+		var v: Array = carts[i]
+		var at := L + Vector3(-70 + i * 11.0, 0, -9.5)
+		preload("res://scripts/desi.gd").place(fr, v[0], at, 0.0, 150.0, false)
+		if v[0] != "boot":
+			_collider(at + Vector3(0, 0.6, 0), Vector3(2.0, 1.2, 0.9))
+		_sign(v[1], at + Vector3(0, 3.0, 0.75), 110, Color(1, 0.9, 0.5), 0.0, 70.0)
+		_npc(v[1] + " WALA", kinds[(i + 1) % kinds.size()], at + Vector3(0, 0, -1.5), "shop", c, {"item": v[1], "price": v[2], "heal": v[3]}, ["Aaiye, Sheru bhai! Best in the village."])
+	var cl := L + Vector3(42, 0, -17)
+	_room(cl, PI, Vector3(18, 4.8, 12), Color(0.94, 0.95, 0.92), Color(0.85, 0.15, 0.15), b["clinic"], "24 GHANTE  •  ILAAJ ₹500")
+	for q in [Vector3(1.8, 0.5, 0.2), Vector3(0.5, 1.8, 0.2)]:
+		_add("box", Color(0.9, 0.1, 0.1), cl + Vector3(-7.2, 5.4, 6.4), 0.0, q)
+	for k in 2:   # beds
+		_add("box", Color(0.75, 0.77, 0.8), cl + Vector3(-6.2 + k * 3.0, 0.45, -3.6), 0.0, Vector3(1.3, 0.5, 2.4))
+		_add("box", Color(0.96, 0.97, 1), cl + Vector3(-6.2 + k * 3.0, 0.75, -3.6), 0.0, Vector3(1.2, 0.14, 2.3))
+	_npc("VAID JI", "old_lion", cl + Vector3(5.5, 0, -3.8), "shop", c, {"item": "ILAAJ", "price": 500, "heal": 1.0}, ["Bitter medicine, strong lion. All healed!"])
+	_npc("COMPOUNDER", kinds[4], cl + Vector3(-2, 0, 8.5), "quest", c, [
+		{"type": "deliver", "title": "DAWAI PAHUNCHAO", "obj": "Take the medicine to " + (b["sick"] as String).capitalize(), "to": b["sick"], "reward": 300000, "time": 200.0}],
+		["He is burning with fever. Take him this medicine, fast!", "He is well again. You saved him, Sheru!"])
+	var tk := L + Vector3(92, 0, -20)
+	_block(tk, PI, Vector3(28, 9.0, 16), Color(0.62, 0.16, 0.2) if snake else Color(0.2, 0.26, 0.5), gold, b["talkies"], "AAJ: SHER KA BADLA   •   HOUSE FULL")
+	for k in 3:   # painted film posters
+		_add("box", gold, tk + Vector3(-9.5 + k * 3.4 + (8.8 if k == 2 else 0.0), 3.0, 8.12), 0.0, Vector3(2.7, 3.7, 0.1))
+		_add("box", [Color(0.85, 0.3, 0.1), Color(0.1, 0.45, 0.5), Color(0.55, 0.1, 0.4)][k], tk + Vector3(-9.5 + k * 3.4 + (8.8 if k == 2 else 0.0), 3.0, 8.18), 0.0, Vector3(2.4, 3.4, 0.1))
+	var bulbs := []
+	for k in 28:
+		bulbs.append(coast._xf(tk + Vector3(-13.5 + k, 8.7, 8.5)))
+	_npc("TICKET WALA", kinds[0], tk + Vector3(3.4, 0, 10), "shop", c, {"item": "FILM + POPCORN", "price": 150, "heal": 0.5}, ["Front row for you, Sheru bhai! The hero is a lion too."])
+	# --- south side, fronts to -z
+	var pu := L + Vector3(-172, 0, 13)
+	_pump(pu, 0.0, b["pump"])
+	_npc("PUMP WALA", kinds[3], pu + Vector3(4.4, 0, -4.5), "talk", c, {}, ["Drive in, Sheru bhai! Full tank, full nitro!"])
+	for k in 3:
+		_truck(L + Vector3(-150 + k * 5.5, 0, 14), 0.0, [Color(0.95, 0.5, 0.1), Color(0.2, 0.55, 0.85), Color(0.3, 0.6, 0.3)][k])
+	for i in 9:
+		_stall(L + Vector3(-122 + i * 13.0, 0, 11), PI, [Color(0.9, 0.15, 0.15), Color(0.98, 0.8, 0.1), Color(0.15, 0.35, 0.85), Color(0.2, 0.65, 0.25)][i % 4])
+		if i % 2 == 0:
+			_npc("", kinds[i % kinds.size()], L + Vector3(-121 + i * 13.0, 0, 13), "talk", c, {}, VENDOR_LINES)
+	if snake:
+		_sapera(L + Vector3(36, 0, 18), c)
+	else:
+		_shrine(L + Vector3(36, 0, 18), 0.0)
+		_sign("VAN DEVI MANDIR", L + Vector3(36, 3.3, 16.2), 130, Color(1, 0.6, 0.15), PI)
+		_place("VAN DEVI MANDIR", L + Vector3(36, 0, 18), 12.0)
+		_npc("PUJARI BABA", "old_lion", L + Vector3(39.5, 0, 12.5), "bless", c, {}, ["The forest goddess guards the brave, Sheru."])
+	_maidan(L + Vector3(92, 0, 42), b["maidan"], c, kinds)
+	var last := L + Vector3(168, 0, 18)
+	if snake:   # nautanki: an open stage with curtains
+		_add("box", Color(0.5, 0.33, 0.2), last + Vector3(0, 0.5, 0), 0.0, Vector3(16, 1.0, 9))
+		_collider(last + Vector3(0, 0.5, 0), Vector3(16, 1.0, 9))
+		_add("box", Color(0.7, 0.1, 0.16), last + Vector3(0, 3.6, 4.2), 0.0, Vector3(16, 5.2, 0.2))
+		_collider(last + Vector3(0, 3.6, 4.2), Vector3(16, 5.2, 0.4))
+		for s in [-7.0, 7.0]:
+			_add("box", Color(0.95, 0.65, 0.1), last + Vector3(s, 3.6, -3.6), 0.0, Vector3(1.8, 5.2, 0.25))
+			_add("cyl", Color(0.45, 0.3, 0.17), last + Vector3(s * 1.13, 3.2, -4.2), 0.0, Vector3(0.25, 6.4, 0.25))
+		_add("box", Color(0.95, 0.65, 0.1), last + Vector3(0, 6.3, -3.9), 0.0, Vector3(16.4, 1.1, 0.3))
+		_sign("SHAPUA NAUTANKI", last + Vector3(0, 6.3, -4.1), 230, Color(0.5, 0.05, 0.1), PI)
+		_place("SHAPUA NAUTANKI", last, 13.0)
+		for k in 22:
+			bulbs.append(coast._xf(last + Vector3(-8.0 + k * 0.76, 7.1, -4.1)))
+		preload("res://scripts/desi.gd").place(fr, "dhol", last + Vector3(-4, 1.0, 0), PI, 120.0, false)
+		_npc("NAUTANKI RANI", "zara", last + Vector3(2, 0, -6.5), "talk", c, {}, ["Tonight's show: the lion and the snake!", "Guess who wins, Sheru? Buy a ticket!"])
+	else:
+		_block(last, 0.0, Vector3(26, 4.6, 10), Color(0.96, 0.84, 0.45), Color(0.6, 0.25, 0.15), "BHALU GAON SCHOOL", "PADHEGA BHALU, BADHEGA BHALU")
+		_npc("MASTERNI JI", "zara", last + Vector3(3, 0, -7.5), "talk", c, {}, ["Two times two is four, even for a bear.", "The roof leaks, but the children still come."])
+	var bm := SphereMesh.new()
+	bm.radius = 0.16
+	bm.height = 0.32
+	bm.radial_segments = 6
+	bm.rings = 3
+	coast._mm_mesh(bm, coast._glow_mat(Color(1, 0.85, 0.4), 3.0), bulbs, 300.0)
+	_around(L, snake)
+	# name gate over the lane, and people walking through
+	_gate(L + Vector3(-196, 0, 0), PI / 2, b["name"], col)
+	_places.append([b["name"], L, 200.0])   # last: the shops inside it answer first
+	for i in 10:
+		var x := -190.0 + i * 38.0
+		var side := 6.0 if i % 2 else -6.0
+		_npc("", kinds[i % kinds.size()], L + Vector3(x, 0, side), "walker", c, [L + Vector3(x, 0, side), L + Vector3(minf(x + 70.0, 195.0), 0, side)], SHAPUA_LINES if snake else BHALU_LINES)
+	_rng.state = was
+
+
+## Homes behind both rows, shade trees, bunting, carts, charpais, poles: a street, not shops in a field.
+func _around(L: Vector3, snake: bool) -> void:
+	var styles := ["kaccha", "pucca", "kaccha"] if snake else ["cabin"]
+	var trees := ["neem", "mango", "peepal"] if snake else ["pine", "neem", "pine"]
+	for row in [[-34.0, PI], [-46.0, 0.0], [34.0, 0.0], [46.0, PI]]:
+		for i in 30:
+			var x := -196.0 + i * 13.2 + _rng.randf_range(-1.5, 1.5)
+			if absf(x) < 11.0 or (row[0] > 0.0 and x > 54.0 and x < 130.0):   # main road, cricket ground
+				continue
+			_house(L + Vector3(x, 0, row[0] + _rng.randf_range(-1.0, 1.0)), row[1], styles[i % styles.size()])
+	for k in 26:   # trees in the gaps along the lane and between the houses
+		var x := -190.0 + k * 15.2
+		for z in [-26.5, 27.0]:
+			if absf(x) > 12.0 and not (z > 0.0 and x > 54.0 and x < 130.0) and _rng.randf() < 0.7:
+				fr.flora.plant(trees[k % 3], L + Vector3(x, 0, z), k * 1.3, _rng.randf_range(0.6, 0.85))
+	for x in [-151.0, -113.0, -80.0, 24.0, 64.0, 128.0, 150.0]:   # and a few right by the road
+		fr.flora.plant(trees[int(absf(x)) % 3], L + Vector3(x, 0, -9.0 if x < 60.0 else -10.5), x, 0.55)
+	for k in 9:   # bunting across the lane
+		var x := -180.0 + k * 40.0 + (18.0 if absf(-180.0 + k * 40.0) < 9.0 else 0.0)
+		for z in [-7.5, 7.5]:
+			_add("cyl", Color(0.55, 0.45, 0.3), L + Vector3(x, 3.3, z), 0.0, Vector3(0.14, 6.6, 0.14))
+		for j in 15:
+			var u := (j - 7) / 7.0
+			_add("prism", [Color(0.95, 0.5, 0.1), Color(0.95, 0.95, 0.9), Color(0.15, 0.55, 0.25), Color(0.85, 0.15, 0.35), Color(0.95, 0.8, 0.15)][j % 5],
+				L + Vector3(x, 5.5 + u * u * 0.9, u * 7.3), PI / 2, Vector3(0.75, -0.7, 0.03))
+	for k in 5:
+		_thela(L + Vector3(-60 + k * 52.0, 0, -6.4 if k % 2 else 6.6), PI / 2, PRODUCE[k % PRODUCE.size()])
+	for k in 11:   # charpais by the shops, wall clutter by the houses
+		var x := -165.0 + k * 33.0
+		var at := L + Vector3(x, 0, -8.2 if k % 2 else 8.4)
+		if absf(x) < 12.0 or absf(x + 172.0) < 14.0:
+			continue
+		_add("box", Color(0.8, 0.7, 0.5), at + Vector3(0, 0.45, 0), PI / 2, Vector3(1.0, 0.07, 2.0), true)
+		for lx in [-0.9, 0.9]:
+			for lz in [-0.45, 0.45]:
+				_add("box", Color(0.35, 0.24, 0.15), at + Vector3(lx, 0.22, lz), 0.0, Vector3(0.08, 0.45, 0.08), true)
+	for k in 14:
+		_yard(L + Vector3(-190.0 + k * 16.0, 0, 30.5), 0.0)
+	for k in 32:
+		var x := -192.0 + k * 12.0
+		if absf(x) > 10.0:
+			_lane_life(L + Vector3(x, 0, 25.0 if x < 50.0 else -25.0), k)
+
+
+## A painted board with big letters.
+func _board(text: String, at: Vector3, w: float, h: float, back: Color, col: Color, yaw: float) -> void:
+	var out := Basis(Vector3.UP, yaw) * Vector3(0, 0, 1)
+	_add("box", col, at, yaw, Vector3(w + 0.3, h + 0.3, 0.16))
+	_add("box", back, at + out * 0.06, yaw, Vector3(w, h, 0.16))
+	_sign(text, at + out * 0.2, int(minf(h * 190.0, w * 430.0 / text.length())), col, yaw)
+
+
+## A sign you can read up close (coast._label is for the far view).
+func _sign(text: String, at: Vector3, size: int, col: Color, yaw: float, vis := 170.0) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font = load("res://assets/fonts/Teko.ttf")
+	l.font_size = size
+	l.outline_size = 14
+	l.modulate = col
+	l.position = at
+	l.rotation.y = yaw
+	l.visibility_range_end = vis
+	coast.add_child(l)
+
+
+func _lamp(at: Vector3) -> void:
+	var o := OmniLight3D.new()
+	o.light_color = Color(1, 0.85, 0.6)
+	o.light_energy = 1.5
+	o.omni_range = 11.0
+	o.position = at
+	o.distance_fade_enabled = true
+	o.distance_fade_begin = 60.0
+	o.distance_fade_length = 20.0
+	add_child(o)
+
+
+## Open-fronted shop you walk into: three walls, roof, counter at the back. Local -z = the road.
+func _room(p: Vector3, yaw: float, sz: Vector3, col: Color, trim: Color, title: String, sub: String) -> void:
+	var rot := Basis(Vector3.UP, yaw)
+	var hx := sz.x / 2.0
+	var hz := sz.z / 2.0
+	_add("box", Color(0.5, 0.45, 0.4), p + Vector3(0, 0.06, 0), yaw, Vector3(sz.x, 0.12, sz.z))
+	for w in [[Vector3(0, sz.y / 2, hz), Vector3(sz.x, sz.y, 0.4)], [Vector3(-hx, sz.y / 2, 0), Vector3(0.4, sz.y, sz.z)], [Vector3(hx, sz.y / 2, 0), Vector3(0.4, sz.y, sz.z)],
+			[Vector3(0, 0.6, hz - 3.4), Vector3(sz.x * 0.34, 1.1, 0.9)]]:
+		_add("box", col, p + rot * (w[0] as Vector3), yaw, w[1])
+		_collider(p + rot * (w[0] as Vector3), w[1], yaw)
+	_add("box", trim, p + rot * Vector3(0, 1.2, hz - 3.4), yaw, Vector3(sz.x * 0.35, 0.1, 1.0))
+	_add("box", col.darkened(0.25), p + Vector3(0, sz.y + 0.15, 0), yaw, Vector3(sz.x + 1.0, 0.3, sz.z + 1.4))
+	_add("box", col.darkened(0.45), p + rot * Vector3(0, sz.y + 0.4, -hz - 0.3), yaw, Vector3(sz.x, 1.7, 0.25))
+	for s in [-1.0, 1.0]:
+		_add("box", trim, p + rot * Vector3(s * hx, sz.y / 2, -hz), yaw, Vector3(0.6, sz.y, 0.6))
+	_board(title, p + rot * Vector3(0, sz.y + 0.75, -hz - 0.5), sz.x - 3.0, 1.6, trim.darkened(0.75) if trim.g > 0.5 else trim, Color(1, 0.9, 0.5), yaw + PI)
+	_sign(sub, p + rot * Vector3(0, sz.y - 0.35, -hz - 0.46), 110, Color.WHITE, yaw + PI, 80.0)
+	_lamp(p + Vector3(0, sz.y - 0.8, 0))
+	_place(title, p, 12.0)
+
+
+## A closed building: painted front, doors, windows, sign. Local -z = the road.
+func _block(p: Vector3, yaw: float, sz: Vector3, col: Color, trim: Color, title: String, sub: String) -> void:
+	var rot := Basis(Vector3.UP, yaw)
+	var f := -sz.z / 2.0
+	_add("box", col, p + Vector3(0, sz.y / 2, 0), yaw, sz)
+	_collider(p + Vector3(0, sz.y / 2, 0), sz, yaw)
+	for y in [0.35, sz.y * 0.62, sz.y]:
+		_add("box", trim, p + Vector3(0, y, 0), yaw, Vector3(sz.x + 0.3, 0.3, sz.z + 0.3))
+	for s in [-1.1, 1.1]:
+		_add("box", Color(0.3, 0.17, 0.1), p + rot * Vector3(s, 1.5, f - 0.05), yaw, Vector3(2.0, 3.0, 0.12))
+	if sz.y < 6.0:
+		for s in [-1.0, 1.0]:
+			for k in 3:
+				_add("box", Color(0.25, 0.4, 0.5), p + rot * Vector3(s * (4.6 + k * 3.2), 1.8, f - 0.04), yaw, Vector3(1.6, 1.3, 0.1))
+	_board(title, p + rot * Vector3(0, sz.y * 0.8 if sz.y > 6.0 else sz.y + 1.0, f - 0.25), sz.x * 0.62, 2.2 if sz.y > 6.0 else 1.5, trim.darkened(0.75) if trim.g > 0.5 else trim, Color(1, 0.9, 0.5), yaw + PI)
+	_sign(sub, p + rot * Vector3(0, sz.y * 0.57 if sz.y > 6.0 else sz.y * 0.8, f - 0.25), 120, Color.WHITE if sz.y > 6.0 else Color(0.4, 0.15, 0.1), yaw + PI, 90.0)
+	_place(title, p, sz.x / 2.0 + 3.0)
+
+
+## SAPERA CHOWK: the snake charmer under his tree, cobra up out of the basket.
+func _sapera(p: Vector3, c: Vector3) -> void:
+	_cyl_solid(p, 5.0, 0.5, Color(0.62, 0.55, 0.46), 20)
+	fr.flora.plant("peepal", p + Vector3(0, 0.4, 3.0), 0.7, 0.9)
+	_add("cyl", Color(0.68, 0.5, 0.26), p + Vector3(0, 0.75, -2.4), 0.0, Vector3(1.1, 0.5, 1.1))
+	var g := Color(0.16, 0.2, 0.12)
+	_sphere(p + Vector3(0, 1.5, -2.4), 0.16, g, Vector3(1, 4.0, 1))
+	_sphere(p + Vector3(0, 2.15, -2.4), 0.36, g, Vector3(1, 1.1, 0.3))
+	_sphere(p + Vector3(0, 2.12, -2.5), 0.22, Color(0.85, 0.75, 0.4), Vector3(0.9, 1.1, 0.25))
+	_sphere(p + Vector3(0, 2.5, -2.55), 0.14, g, Vector3(0.9, 0.7, 1.4))
+	for k in 3:
+		_add("cyl", [Color(0.7, 0.5, 0.25), Color(0.6, 0.42, 0.22), Color(0.75, 0.58, 0.3)][k], p + Vector3(2.4 + (k % 2) * 0.9, 0.7, -1.2 + k * 0.9), 0.0, Vector3(0.8, 0.4, 0.8))
+	_board("SAPERA CHOWK", p + Vector3(5.6, 2.6, -4.0), 4.6, 1.1, Color(0.08, 0.25, 0.1), Color(0.7, 1, 0.5), PI)
+	_add("cyl", Color(0.45, 0.3, 0.17), p + Vector3(5.6, 1.1, -3.9), 0.0, Vector3(0.18, 2.2, 0.18))
+	_place("SAPERA CHOWK", p, 12.0)
+	_npc("SAPERA BABA", "old_lion", p + Vector3(-2.2, 0, -6.2), "shop", c, {"item": "NAAG DARSHAN", "price": 100, "heal": 0.4}, ["Been bajegi, naag nachega! He likes you, lion."])
+
+
+## Cricket ground: pitch, stumps, boundary stones, scoreboard, players.
+func _maidan(p: Vector3, title: String, c: Vector3, kinds: Array) -> void:
+	_add("box", Color(0.7, 0.6, 0.38), p + Vector3(0, 0.05, 0), 0.0, Vector3(4.0, 0.06, 22))
+	for z in [-9.0, 9.0]:
+		for k in 3:
+			_add("cyl", Color(0.92, 0.82, 0.6), p + Vector3(-0.25 + k * 0.25, 0.5, z), 0.0, Vector3(0.09, 0.95, 0.09))
+		_add("box", Color(0.98, 0.98, 0.98), p + Vector3(0, 0.09, z * 0.86), 0.0, Vector3(3.4, 0.02, 0.1))
+	for k in 36:
+		var a := k * TAU / 36.0
+		_add("rock", Color(0.96, 0.95, 0.9), p + Vector3(cos(a) * 28.0, 0.15, sin(a) * 28.0), a, Vector3(0.7, 0.4, 0.5))
+	var sb := p + Vector3(0, 0, 31)
+	_add("box", Color(0.08, 0.2, 0.13), sb + Vector3(0, 3.4, 0), 0.0, Vector3(9, 3.4, 0.3))
+	for s in [-3.6, 3.6]:
+		_add("box", Color(0.4, 0.28, 0.17), sb + Vector3(s, 1.7, 0.2), 0.0, Vector3(0.3, 3.4, 0.3))
+	_collider(sb + Vector3(0, 2.5, 0), Vector3(9, 5.0, 0.5))
+	_sign("%s XI   142 / 7\nSHER CITY   98 ALL OUT" % title.get_slice(" ", 0), sb + Vector3(0, 3.4, -0.2), 200, Color(0.95, 0.95, 0.85), PI)
+	_place(title, p, 33.0)
+	_npc("KAPTAAN", kinds[0], p + Vector3(1.0, 0, 8.0), "talk", c, {}, ["We beat your city by 44 runs, lion!", "One more over before the sun goes down."])
+	for q in [Vector3(0, 0, -12), Vector3(14, 0, 6), Vector3(-15, 0, -4)]:
+		_npc("", kinds[int(absf(q.x)) % kinds.size()], p + q, "talk", c, {}, ["Howzat!", "Catch it, catch it!"])
+
+
 # ---------------------------------------------------------------- SHAPUA GAON
 func _shapua() -> void:
 	var c := C_SHAPUA
@@ -583,12 +1068,8 @@ func _shapua() -> void:
 	var chaupal := c + Vector3(34, 0, 40)
 	_place("SHAPUA CHAUPAL", chaupal, 18.0)
 	_cyl_solid(chaupal, 8.0, 0.6, Color(0.7, 0.66, 0.6), 24)
-	_cyl_solid(chaupal + Vector3(0, 0.6, 0), 1.7, 7.0, Color(0.42, 0.32, 0.22), 10)
-	for k in 6:   # banyan crown + hanging roots
-		var a := k * TAU / 6.0
-		_sphere(chaupal + Vector3(cos(a) * 5.0, 9.0 + (k % 2) * 1.5, sin(a) * 5.0), 5.5, Color(0.2, 0.42, 0.18))
-		_add("box", Color(0.4, 0.3, 0.2), chaupal + Vector3(cos(a) * 6.5, 4.0, sin(a) * 6.5), 0.0, Vector3(0.12, 6.0, 0.12))
-	_sphere(chaupal + Vector3(0, 12.0, 0), 6.5, Color(0.22, 0.45, 0.2))
+	fr.flora.plant("banyan", chaupal + Vector3(0, 0.55, 0), 0.4, 1.25)   # the old banyan with its hanging roots
+	_collider(chaupal + Vector3(0, 3.5, 0), Vector3(2.0, 6.0, 2.0))
 	var well := c + Vector3(-34, 0, 40)
 	_place("SHAPUA KUAN", well, 6.0)
 	_cyl_solid(well, 1.8, 0.9, Color(0.75, 0.72, 0.68))
@@ -702,6 +1183,8 @@ func _shapua() -> void:
 			_addx("cyl", Color(0.35, 0.22, 0.12), Transform3D(Basis(Vector3.FORWARD, PI / 2) * Basis.from_scale(Vector3(1.6, 0.15, 1.6)), cp + Vector3(s, 0.8, 0)))
 		_add("box", Color(0.4, 0.27, 0.15), cp + Vector3(0, 0.9, -2.6), 0.0, Vector3(0.15, 0.15, 2.2))
 	_keep.append([c, 40.0])
+	_rival_base("naag", c, -300.0, 260.0)
+	_bazaar("naag", c)
 	# entrance gates + jumps
 	_gate(c + Vector3(0, 0, -r + 24), 0.0, "SHAPUA GAON MEIN SWAGAT HAI", Color(0.96, 0.6, 0.2))
 	_gate(c + Vector3(-r + 24, 0, 0), PI / 2, "SHAPUA GAON", Color(0.96, 0.6, 0.2))
@@ -876,6 +1359,8 @@ func _bhalu() -> void:
 	fr._ramp(c + Vector3(700, 0, -r), PI / 2)
 	fr._ramp(c + Vector3(r, 0, -300), 0.0)
 	_keep.append([c, 60.0])
+	_rival_base("bhalu", c, -420.0, 330.0)
+	_bazaar("bhalu", c)
 	# hills round the edge (solid), then hamlets of log cabins, forest, a few fields
 	var grass := Beast.tex_mat("grass", 6.0, Color(0.45, 0.62, 0.38), 0.95)
 	for k in 10:
@@ -1025,6 +1510,9 @@ func _tag(n: Dictionary) -> void:
 func _despawn(n: Dictionary) -> void:
 	(n["node"] as Node3D).queue_free()
 	n["node"] = null
+	n["away"] = false
+	for k in ["down", "mad", "stun", "hurt"]:
+		n[k] = 0
 	n["ap"] = null
 	n["label"] = null
 	_active -= 1
@@ -1047,8 +1535,6 @@ func _process(delta: float) -> void:
 		or _hamlets.any(func(h): return Vector2(me.x - h.x, me.z - h.z).length() < 220.0)   # Singh Niwas staff + roadside stops
 	var spawned := false
 	for n in npcs:
-		if n["role"] == "walker" and float(n["say_t"]) <= 0.0:
-			n["t"] = float(n["t"]) + delta
 		if float(n["say_t"]) > 0.0:
 			n["say_t"] = float(n["say_t"]) - delta
 			if float(n["say_t"]) <= 0.0:
@@ -1065,12 +1551,15 @@ func _process(delta: float) -> void:
 		if d > DESPAWN_R:
 			_despawn(n)
 			continue
+		if _scared(n, p, delta):
+			continue
 		if n["role"] == "walker" and float(n["say_t"]) <= 0.0 and d > 3.5:
+			n["t"] = float(n["t"]) + delta   # only while walking: the clock ran on while he stood, then he jumped ahead
 			var to: Vector3 = p - (node as Node3D).position
 			if to.length() > 0.01:
 				(node as Node3D).rotation.y = atan2(-to.x, -to.z)
 			(node as Node3D).position = p
-			_play(n["ap"], ["walk"])
+			Beast.gait(n["ap"], 1.3)
 		else:
 			if d < 8.0:   # look at Sheru
 				var tm: Vector3 = me - (node as Node3D).position
@@ -1080,6 +1569,89 @@ func _process(delta: float) -> void:
 		_scan = 0.25
 	_quest_tick(delta, me)
 	_pump_tick(delta)
+	_garage_tick(delta)
+
+
+# ---------------------------------------------------------------- gunfire (same rules as the city's traffic.gd)
+## Grown-ups a bullet can touch: never the children, never his own people at Singh Niwas.
+func targets() -> Array:
+	return npcs.filter(func(n): return n["node"] != null and not n["name"] in CHILDREN and n.get("down", 0.0) <= 0.0 \
+		and (n["pos"] as Vector3).length() > 120.0).map(func(n): return n["node"])
+
+
+func panic(at: Vector3, r: float, one: Node3D = null) -> void:
+	for n in npcs:
+		var node = n["node"]
+		if node != null and n.get("mad", 0.0) <= 0.0 and (n["pos"] as Vector3).length() > 120.0 and (node == one or (node as Node3D).position.distance_to(at) < r):
+			n["from"] = at
+			n["flee"] = randf_range(5.0, 8.0)
+			n["away"] = true
+			n["turn"] = 0.0
+
+
+func knock(node: Node3D, dir: Vector3) -> bool:
+	for n in npcs:
+		if n["node"] == node:
+			if n["name"] in CHILDREN or n.get("down", 0.0) > 0.0:
+				return true
+			n["down"] = 7.0
+			n["flee"] = 6.0
+			n["away"] = true
+			n["turn"] = 0.0
+			n["from"] = node.position - dir.normalized() * 4.0
+			if n["ap"]:
+				_play(n["ap"], ["knockdown"])
+				n["ap"].queue("ko")
+			Audio.sfx("hit_heavy", -4.0)
+			return true
+	return false
+
+
+## On the ground, running from the shots, or walking back to where he belongs (home).
+func _scared(n: Dictionary, home: Vector3, delta: float) -> bool:
+	if not n.get("away", false):
+		return false
+	var node: Node3D = n["node"]
+	if fr.react.step(n, self, delta):   # hurt, or swinging back
+		return true
+	if n.get("down", 0.0) > 0.0:
+		var was: float = n["down"]
+		n["down"] = was - delta
+		if was > 1.4 and n["down"] <= 1.4:
+			_play(n["ap"], ["getup"])
+		return true
+	var go := home - node.position
+	go.y = 0.0
+	var v := 2.2
+	n["flee"] = float(n["flee"]) - delta
+	if n["flee"] > 0.0:
+		v = 5.4
+		n["turn"] = float(n["turn"]) - delta
+		if n["turn"] <= 0.0:   # a clear way, roughly straight away from the shots
+			n["turn"] = 0.5
+			var out: Vector3 = node.position - n["from"]
+			out.y = 0.0
+			out = out.normalized() if out.length() > 0.1 else Vector3.FORWARD
+			n["go"] = Vector3.ZERO
+			var space := get_viewport().world_3d.direct_space_state
+			for a in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
+				var d := out.rotated(Vector3.UP, a)
+				var chest := node.position + Vector3.UP
+				if space.intersect_ray(PhysicsRayQueryParameters3D.create(chest, chest + d * 3.6, 1)).is_empty():
+					n["go"] = d
+					break
+		go = n["go"]
+		if go == Vector3.ZERO:   # cornered: hands over the head
+			_play(n["ap"], ["block"])
+			return true
+	elif go.length() < 0.3:
+		n["away"] = false
+		return false
+	go = go.normalized()
+	node.position += go * v * delta
+	node.rotation.y = lerp_angle(node.rotation.y, atan2(-go.x, -go.z), minf(1.0, delta * 10.0))
+	Beast.gait(n["ap"], v)
+	return true
 
 
 func near_npc(p: Vector3) -> String:
@@ -1087,7 +1659,7 @@ func near_npc(p: Vector3) -> String:
 	var bd := TALK_DIST
 	for i in npcs.size():
 		var n: Dictionary = npcs[i]
-		if n["node"] == null:
+		if n["node"] == null or n.get("away", false):
 			continue
 		var d := Vector2(p.x - (n["node"] as Node3D).position.x, p.z - (n["node"] as Node3D).position.z).length()
 		if d < bd and absf(p.y - (n["node"] as Node3D).position.y) < 3.0:   # not through a floor
@@ -1142,7 +1714,7 @@ func talk(i: int) -> void:
 			if float(n["cd"]) > 0.0:
 				_say(n, lines[-1])
 				return
-			n["cd"] = 300.0
+			n["cd"] = float(n["data"].get("every", 300.0))
 			fr.money += int(n["data"]["amount"])
 			_say(n, lines[0])
 			fr.controls.notify("KHARCHA  +%s" % n["data"]["label"], 2.0)
@@ -1173,7 +1745,8 @@ func talk(i: int) -> void:
 func _start_quest(giver: int, q: Dictionary) -> void:
 	var n: Dictionary = npcs[giver]
 	var c: Vector3 = n["village"]
-	quest = {"giver": giver, "type": q["type"], "title": q["title"], "obj": q["obj"], "reward": int(q["reward"]),
+	quest = {"giver": giver, "type": q["type"], "title": q["title"], "obj": q["obj"], "reward": int(q["reward"] * 0.4 / 1000.0) * 1000,   # release economy
+		
 		"t": float(q.get("time", 0.0)), "pts": [], "idx": 0, "item": null}
 	match q["type"]:
 		"find":   # the lost animal stands somewhere in the village; reach it, then go back to the giver
@@ -1303,8 +1876,34 @@ func markers() -> Array:
 func area_at(p: Vector3) -> String:
 	for pl in _places:
 		if Vector2(p.x - pl[1].x, p.z - pl[1].z).length() < float(pl[2]):
-			return pl[0]
+			var i: int = fr.street.gangs.find_custom(func(g): return g["def"]["name"] == pl[0]) if fr.street else -1
+			return "SHERU KA ADDA" if i >= 0 and fr.turf.owned(i) else pl[0]
 	return ""
+
+
+func _shop_names() -> Array:
+	var out := []
+	for b in BAZAAR.values():
+		out.append_array([b["gun"], b["kapda"], b["khana"], b["clinic"], b["talkies"], b["maidan"]])
+	return out
+
+
+## Named places for the big map (hud.gd POI_ICONS), most important first.
+func pins() -> Array:
+	var out := []
+	var blue := Color(0.35, 0.6, 1)
+	for g in _garages:
+		out.append({"pos": g[0], "name": g[1], "color": {"naag": Color(0.3, 0.75, 0.35), "bhalu": Color(0.75, 0.5, 0.25)}.get(g[2], blue)})
+	for nm in ["SHAPUA HAAT", "SHIV MANDIR", "GRAM PANCHAYAT", "SARKARI SCHOOL", "SHAPUA TALAB", "AKHADA", "BHALU BABA", "BHALU MELA",
+			"SHAHAD GHAR", "BHALU TAAL", "MACHAAN", "JUMBO KA AKHADA", "LAKDI TAAL", "SHER DHABA", "PURANA MANDIR", "LAKE VIEW DHABA", "SHER-E-PUNJAB DHABA", "SINGH FARMHOUSE",
+			"SHAPUA BAZAAR", "BHALU HAAT", "SAPERA CHOWK", "SHAPUA NAUTANKI", "VAN DEVI MANDIR", "BHALU GAON SCHOOL"] + _shop_names():
+		for pl in _places:
+			if pl[0] == nm:
+				out.append({"pos": pl[1], "name": nm, "color": Color(1, 0.6, 0.2) if "SHAPUA" in nm or pl[1].x < 3000.0 else Color(0.75, 0.5, 0.3)})
+	for id in ["shapua", "bhalu"]:
+		var r: Dictionary = preload("res://scripts/races.gd").COURSES[id]
+		out.append({"pos": r["start"], "name": r["name"], "color": Color(0.95, 0.3, 0.3)})
+	return out
 
 
 # ---------------------------------------------------------------- roadside stops (DEHAAT countryside)
@@ -1315,6 +1914,9 @@ const CoastScript := preload("res://scripts/coast.gd")
 const PUMP_LINE := "Full tank, full nitro! Jao, Sheru bhai!"
 var _pumps: Array = []      # canopy centres
 var _pump_cd := 0.0
+var _garages: Array = []    # [drive-in spot, name, rival or ""]
+var _garage_cd := 0.0
+const GARAGE_FEE := 5000
 
 
 func _stops() -> void:
@@ -1396,7 +1998,7 @@ func _dhaba(p: Vector3, yaw: float, title: String) -> void:
 	coast._label("24 GHANTE KHULA  •  SHUDH SHAKAHARI", p + Vector3(0, 2.6, 0) + rot * Vector3(0, 0, 5.6), 60, Color(0.5, 0.15, 0.1), yaw + PI)
 
 
-func _pump(p: Vector3, yaw: float) -> void:
+func _pump(p: Vector3, yaw: float, title := "SHER PETROL") -> void:
 	var rot := Basis(Vector3.UP, yaw)
 	_add("box", Color(0.7, 0.7, 0.72), p + Vector3(0, 0.06, 0), yaw, Vector3(14, 0.12, 11))   # forecourt
 	for sx in [-5.0, 5.0]:
@@ -1411,7 +2013,7 @@ func _pump(p: Vector3, yaw: float) -> void:
 		_collider(p + rot * Vector3(sx, 0.95, 0), Vector3(0.9, 1.7, 0.6), yaw)
 	_add("box", Color(0.15, 0.15, 0.17), p + rot * Vector3(8.5, 3.0, -4.5), yaw, Vector3(0.25, 6, 0.25))   # price board
 	_add("box", Color(0.9, 0.15, 0.12), p + rot * Vector3(8.5, 5.6, -4.5), yaw, Vector3(3.2, 2.2, 0.2))
-	coast._label("SHER PETROL\nNITRO ₹500", p + Vector3(0, 5.6, 0) + rot * Vector3(8.5, 0, -4.65), 70, Color(1, 1, 1), yaw + PI)
+	coast._label(title + "\nNITRO ₹500", p + Vector3(0, 5.6, 0) + rot * Vector3(8.5, 0, -4.65), 70, Color(1, 1, 1), yaw + PI)
 	_pumps.append(p)
 
 
@@ -1439,17 +2041,19 @@ func _shrine(p: Vector3, yaw: float) -> void:
 	_collider(p + Vector3(0, 1.8, 0), Vector3(3.4, 3.6, 3.4), yaw)
 
 
-func _garage(p: Vector3, yaw: float) -> void:
+func _garage(p: Vector3, yaw: float, title := "MUNNA MOTOR WORKS\nPUNCTURE  •  SERVICE  •  NITRO", col := Color(0.3, 0.5, 0.8), who := "") -> void:
 	var rot := Basis(Vector3.UP, yaw)
+	_garages.append([p + rot * Vector3(0, 0, -5.0), title.get_slice("\n", 0), who])
 	_add("box", Color(0.62, 0.6, 0.56), p + Vector3(0, 0.06, 0), yaw, Vector3(14, 0.12, 12))
-	_add("box", Color(0.3, 0.5, 0.8), p + rot * Vector3(0, 2.2, 2.5), yaw, Vector3(12, 4.4, 7))
+	_add("box", col, p + rot * Vector3(0, 2.2, 2.5), yaw, Vector3(12, 4.4, 7))
 	_add("box", Color(0.12, 0.12, 0.13), p + rot * Vector3(-2.5, 1.7, -1.02), yaw, Vector3(5, 3.4, 0.08))   # open shutter
 	_add("box", Color(0.75, 0.75, 0.78), p + rot * Vector3(3.2, 1.7, -1.02), yaw, Vector3(3.4, 3.4, 0.08))   # closed shutter
 	_collider(p + rot * Vector3(0, 2.2, 2.5), Vector3(12, 4.4, 7), yaw)
 	for i in 3:   # tyre stacks
 		for k in 4:
 			_add("cyl", Color(0.08, 0.08, 0.09), p + rot * Vector3(-6.5 + i * 1.5, 0.22 + k * 0.42, -3.0), 0.0, Vector3(1.2, 0.4, 1.2))
-	coast._label("MUNNA MOTOR WORKS\nPUNCTURE  •  SERVICE  •  NITRO", p + Vector3(0, 5.2, 0) + rot * Vector3(0, 0, -1.1), 90, Color(1, 0.9, 0.3), yaw + PI)
+	_board(title.get_slice("\n", 0), p + Vector3(0, 5.2, 0) + rot * Vector3(0, 0, -1.1), 9.5, 1.4, col.darkened(0.65), Color(1, 0.9, 0.3), yaw + PI)
+	_sign(title.get_slice("\n", 1), p + Vector3(0, 3.95, 0) + rot * Vector3(0, 0, -1.2), 90, Color.WHITE, yaw + PI, 80.0)
 
 
 func _farm(p: Vector3, yaw: float) -> void:
@@ -1476,6 +2080,38 @@ func _farm(p: Vector3, yaw: float) -> void:
 		_field(p + rot * Vector3(-58.0 + i * 116.0, 0, 5), [0, 1][i], false, 64.0, 46.0)
 	for i in 6:
 		_add("cow", [Color(0.92, 0.9, 0.85), Color(0.55, 0.38, 0.25), Color(0.12, 0.12, 0.13)][i % 3], p + rot * Vector3(-12 + i * 3.5, 0, 14), yaw + i, Vector3.ONE)
+
+
+## Garages: stop in front of the shutter = car repaired + nitro full. A rival's garage is free once his hideout is Sheru's,
+## and serves nobody while his gang is fighting him.
+func _garage_tick(delta: float) -> void:
+	_garage_cd = maxf(0.0, _garage_cd - delta)
+	if _garage_cd > 0.0 or not fr.driving or fr.car == null or not ("nitro" in fr.car) or not fr.car.has_method("repair"):
+		return
+	var hot: bool = fr.street.heat > 0.0 and fr.street.hiding()   # nobody saw him roll in: new plates, clean slate
+	if absf(fr.car.speed) > 3.0 or fr.car.wrecked or (fr.car.hp > 0.99 and fr.car.nitro > 0.97 and not hot):
+		return
+	var cp: Vector3 = fr.car.global_position
+	for g in _garages:
+		if Vector2(cp.x - g[0].x, cp.z - g[0].z).length() > 6.0:
+			continue
+		_garage_cd = 8.0
+		var i: int = fr.street.rival_index(g[2])
+		if i >= 0 and fr.street.gangs[i]["hostile"]:
+			fr.controls.notify("%s: NO SERVICE FOR ENEMIES!" % g[1], 2.5)
+			return
+		var fee: int = 0 if i >= 0 and fr.turf.owned(i) else GARAGE_FEE
+		if fr.money < fee:
+			fr.controls.notify("%s: REPAIR COSTS ₹5,000" % g[1], 2.5)
+			return
+		fr.money -= fee
+		fr.car.repair()
+		fr.car.nitro = 1.0
+		if hot:
+			fr.street.lose_police()
+		fr.controls.notify("%s: CAR REPAIRED, NITRO FULL   %s" % [g[1], "-₹5,000" if fee > 0 else "FREE FOR THE BOSS"], 2.5)
+		Audio.sfx("coin", -6.0)
+		return
 
 
 ## Petrol pumps: drive under the canopy = nitro full (₹500).

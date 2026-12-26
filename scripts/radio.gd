@@ -150,11 +150,16 @@ func _duck(on: bool) -> void:
 		create_tween().tween_property(m, "volume_db", -60.0 if on else Audio.music_volume_db, 0.6)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and _ui:   # pause menu, garage, shops: _process sleeps, so hide the strip here
+		_ui.visible = false
+
+
 func _process(_d: float) -> void:
 	var want: bool = fr != null and (fr.driving or force) and not fr.controls.get("paused")
+	_ui.visible = want and not fr.controls.phone_open and not fr.controls.bag_open and not fr.controls.big_map   # music plays on, the strip hides
 	if want != _on:
 		_on = want
-		_ui.visible = want
 		if want:
 			_start()
 		else:

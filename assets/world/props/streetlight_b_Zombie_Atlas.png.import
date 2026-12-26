@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4f2nwx3loyou"
-path="res://.godot/imported/streetlight_b_Zombie_Atlas.png-1bc91ebea27e1ddc728dbb8b13e0ac53.ctex"
+path.s3tc="res://.godot/imported/streetlight_b_Zombie_Atlas.png-1bc91ebea27e1ddc728dbb8b13e0ac53.s3tc.ctex"
+path.etc2="res://.godot/imported/streetlight_b_Zombie_Atlas.png-1bc91ebea27e1ddc728dbb8b13e0ac53.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ae8ba728fcf7e919305cebabeacf184e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/world/props/streetlight_b_Zombie_Atlas.png"
-dest_files=["res://.godot/imported/streetlight_b_Zombie_Atlas.png-1bc91ebea27e1ddc728dbb8b13e0ac53.ctex"]
+dest_files=["res://.godot/imported/streetlight_b_Zombie_Atlas.png-1bc91ebea27e1ddc728dbb8b13e0ac53.s3tc.ctex", "res://.godot/imported/streetlight_b_Zombie_Atlas.png-1bc91ebea27e1ddc728dbb8b13e0ac53.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

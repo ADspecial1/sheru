@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c6xwb0xf3t5k6"
-path="res://.godot/imported/panther_panther_metallic-panther_roughness.png-83f56e56243b5af36b514ce81cae167d.ctex"
+path.s3tc="res://.godot/imported/panther_panther_metallic-panther_roughness.png-83f56e56243b5af36b514ce81cae167d.s3tc.ctex"
+path.etc2="res://.godot/imported/panther_panther_metallic-panther_roughness.png-83f56e56243b5af36b514ce81cae167d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e476104b9275cc8525c99e691207e090"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/panther/panther_panther_metallic-panther_roughness.png"
-dest_files=["res://.godot/imported/panther_panther_metallic-panther_roughness.png-83f56e56243b5af36b514ce81cae167d.ctex"]
+dest_files=["res://.godot/imported/panther_panther_metallic-panther_roughness.png-83f56e56243b5af36b514ce81cae167d.s3tc.ctex", "res://.godot/imported/panther_panther_metallic-panther_roughness.png-83f56e56243b5af36b514ce81cae167d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

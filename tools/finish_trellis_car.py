@@ -9,7 +9,7 @@ from mathutils import Vector, Matrix
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "art/cars_trellis")
 OUT = os.path.join(ROOT, "assets/world/cars")
-TRIS = 15000
+TRIS = 24000   # body only; Godot makes the far LODs itself
 # game length (car.gd KINDS len) + facing override (+1 auto, or force 0 / 180 degrees)
 LEN = {"racer": 4.8, "bijli": 4.6, "hyper": 4.5, "rajav12": 4.8, "sherx": 4.7, "toofansv": 4.9, "vajra": 4.75,
        "sonesher": 4.8, "bhoot": 5.0, "barfani": 4.2,
@@ -20,7 +20,7 @@ LEN = {"racer": 4.8, "bijli": 4.6, "hyper": 4.5, "rajav12": 4.8, "sherx": 4.7, "
        "purananaag": 4.6, "kaantakobra": 5.4, "malaimamba": 5.2, "rajnaag": 5.6, "haradhaman": 5.0, "safedsaanp": 5.6,
        "agninaag": 4.2, "peetalphan": 4.5, "kaalakarait": 5.0, "sonenaag": 6.2}
 AXIS = {"bhoot": "y"}   # kind -> raw length axis when the auto guess fails (jet: wingspan ≈ length)
-FLIP = {"aagbaaz": True, "kabaadi": True}   # G17: blower ended up at the back (oversight side check); kind -> True to turn 180° if the auto front/back guess is wrong (bhoot: auto is right)
+FLIP = {"aagbaaz": True, "kabaadi": True, "agninaag": True, "peetalphan": True, "safedsaanp": True}   # G17: blower ended up at the back (oversight side check); kind -> True to turn 180° if the auto front/back guess is wrong (bhoot: auto is right)
 # The low/outer vertex span around each wheel includes the arch + mudguards, so the tyre is smaller than it:
 # measured on ortho side views (sherx 0.37 vs 0.52, barfani 0.47 vs 0.66) → ~0.72. Per-kind knob below.
 # Tyre radius (m) per car, read off side renders with 0.30-0.50 m circles (tools: see docs/PLAN.md log)
@@ -162,6 +162,196 @@ def _paint_grille(me, L, band):
     print("grille faces painted", n)
 
 
+def _flatten(me, turns=25, keep=0.3, cap=0.018):
+    """Edge-preserving smoothing: dents go, creases stay. Face normals are averaged only with neighbours that
+    point almost the same way, then the vertices move onto those planes (never more than cap metres)."""
+    import numpy as np
+    n = len(me.vertices)
+    co = np.empty(n * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+    tri = np.empty(len(me.polygons) * 3, int); me.polygons.foreach_get("vertices", tri); tri = tri.reshape(-1, 3)
+    e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
+    key = e[:, 0] * n + e[:, 1]
+    order = np.argsort(key, kind="stable"); f = np.tile(np.arange(len(tri)), 3)[order]; k = key[order]
+    same = np.nonzero(k[1:] == k[:-1])[0]
+    a, b = np.concatenate([f[same], f[same + 1]]), np.concatenate([f[same + 1], f[same]])
+    raw = np.cross(co[tri[:, 1]] - co[tri[:, 0]], co[tri[:, 2]] - co[tri[:, 0]])
+    area = np.linalg.norm(raw, axis=1) + 1e-12
+    nr = raw / area[:, None]
+    for _ in range(turns):
+        w = area[b] * np.exp(-((nr[a] - nr[b]) ** 2).sum(1) / (2 * keep * keep))
+        acc = nr * area[:, None]
+        for c in range(3):
+            acc[:, c] += np.bincount(a, w * nr[b, c], len(tri))
+        nr = acc / (np.linalg.norm(acc, axis=1)[:, None] + 1e-12)
+    pos = co.copy(); flat = tri.ravel(); cnt = np.maximum(np.bincount(flat, minlength=n), 1)
+    for _ in range(turns):
+        cen = pos[tri].mean(1)
+        fi = np.repeat(np.arange(len(tri)), 3)
+        d = ((cen[fi] - pos[flat]) * nr[fi]).sum(1)
+        mv = np.stack([np.bincount(flat, d * nr[fi, c], n) for c in range(3)], 1) / cnt[:, None]
+        pos += mv
+        off = pos - co; ln = np.linalg.norm(off, axis=1)
+        pos = co + off * np.minimum(1, cap / np.maximum(ln, 1e-9))[:, None]
+    me.vertices.foreach_set("co", pos.ravel()); me.update()
+
+
+def _clean_paint(img):
+    """Edge-preserving colour smoothing (guided filter) + a little sharpening: no blotches, crisp lines."""
+    import numpy as np
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    def box(x, r):
+        for ax in (0, 1):
+            p = np.concatenate([np.repeat(x.take([0], ax), r + 1, ax), x, np.repeat(x.take([-1], ax), r, ax)], ax).cumsum(ax, dtype=np.float64)
+            m = x.shape[ax]
+            x = ((p.take(range(2 * r + 1, m + 2 * r + 1), ax) - p.take(range(0, m), ax)) / (2 * r + 1)).astype(np.float32)
+        return x
+    for c in range(3):
+        x = px[..., c]
+        m = box(x, 4); var = box(x * x, 4) - m * m
+        k = var / (var + 0.0025)
+        sm = box(k, 4) * x + box(m - k * m, 4)
+        px[..., c] = np.clip(sm + 0.5 * (sm - box(sm, 1)), 0, 1)
+    img.pixels[:] = px.ravel(); img.update()
+
+
+def _clean_body(src):
+    """Raw shell → one welded, dent-free, lighter body with its own tidy UVs and the paint baked from the raw model.
+    (Decimating the raw shell directly tore it open along its hundreds of UV seams.)"""
+    sc = bpy.context.scene
+    low = src.copy(); low.data = src.data.copy(); sc.collection.objects.link(low)
+    me = low.data
+    bm = bmesh.new(); bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0015)
+    bmesh.ops.dissolve_degenerate(bm, dist=0.0005, edges=bm.edges)
+    seen = set()   # floating scraps
+    for v0 in list(bm.verts):
+        if v0 in seen:
+            continue
+        isle, stack = [], [v0]; seen.add(v0)
+        while stack:
+            v = stack.pop(); isle.append(v)
+            for e in v.link_edges:
+                o = e.other_vert(v)
+                if o not in seen:
+                    seen.add(o); stack.append(o)
+        if len(isle) < 12:
+            for v in isle:
+                bm.verts.remove(v)
+    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=12)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    _flatten(me)
+    tris = len(me.polygons)
+    bpy.ops.object.select_all(action="DESELECT"); low.select_set(True); bpy.context.view_layer.objects.active = low
+    if tris > TRIS:
+        dm = low.modifiers.new("dec", "DECIMATE"); dm.ratio = TRIS / tris
+        bpy.ops.object.modifier_apply(modifier="dec")
+    while me.uv_layers:
+        me.uv_layers.remove(me.uv_layers[0])
+    me.uv_layers.new(name="UVMap")
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.002)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for im in bpy.data.images:
+        im.name = "raw"   # the exported picture must be called Image_0: Godot names the file after it
+    img = bpy.data.images.new("Image_0", 2048, 2048)
+    m = bpy.data.materials.new("Body"); m.use_nodes = True
+    nt = m.node_tree; tx = nt.nodes.new("ShaderNodeTexImage"); tx.image = img; nt.nodes.active = tx
+    me.materials.clear(); me.materials.append(m)
+    for hm in src.data.materials:   # raw paint as pure emission
+        t = hm.node_tree; ti = next(n for n in t.nodes if n.type == "TEX_IMAGE")
+        em = t.nodes.new("ShaderNodeEmission"); t.links.new(ti.outputs["Color"], em.inputs["Color"])
+        t.links.new(em.outputs[0], next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL").inputs["Surface"])
+    sc.render.engine = "CYCLES"; sc.cycles.samples = 4
+    src.select_set(True); bpy.context.view_layer.objects.active = low
+    bpy.ops.object.bake(type="EMIT", use_selected_to_active=True, cage_extrusion=0.03, max_ray_distance=0.09, margin=8)
+    img.scale(1024, 1024)
+    _clean_paint(img); img.pack()
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    nt.links.new(tx.outputs["Color"], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.45; b.inputs["Metallic"].default_value = 0.0
+    bpy.data.objects.remove(src)
+    bpy.context.view_layer.objects.active = low; low.select_set(True)
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(38))
+    print("CLEAN", tris, "->", len(me.polygons))
+    return low
+
+
+# cabin glass height band (share of the car's height) for the Bhalu gang editions
+GLASS = {"brute": (0.50, 0.68), "safari": (0.52, 0.74), "jungleking": (0.55, 0.80), "sonabhalu": (0.55, 0.80), "kabaadi": (0.62, 0.90),
+         "laalpatti": (0.66, 0.92), "shahadraja": (0.66, 0.92), "jamun": (0.64, 0.92), "aagbaaz": (0.64, 0.92), "harimirch": (0.64, 0.92)}
+
+
+# gang colour of the Bhalu edition (car.gd "wrap": true picks <kind>_gang.jpg)
+GANG = {'brute': (1.0, 0.62, 0.05), 'kabaadi': (0.02, 0.02, 0.025), 'laalpatti': (0.05, 0.3, 0.1), 'shahadraja': (0.5, 0.01, 0.03), 'safari': (0.85, 0.93, 1.0), 'jamun': (0.03, 0.18, 0.75), 'jungleking': (0.62, 0.45, 0.22), 'harimirch': (0.16, 0.02, 0.28), 'sonabhalu': (0.03, 0.03, 0.035), 'aagbaaz': (1.0, 0.3, 0.02)}
+
+
+def _gang_paint(car, kind):   # needs the car in game position (front +Y, on the ground)
+    """Repaint in the gang's colour, pixel by pixel: glass, black trim, lamps and bright stripes keep their own paint."""
+    import numpy as np
+    me = car.data
+    nt = me.materials[0].node_tree
+    tx = next(n for n in nt.nodes if n.type == "TEX_IMAGE")
+    img = tx.image
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    nt.links.new(tx.outputs["Color"], next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
+    H = max(v.co.z for v in me.vertices)
+    pos, nr, hit = np.zeros((h, w, 3), np.float32), np.zeros((h, w, 3), np.float32), np.zeros((h, w), bool)
+    uvl, vs = me.uv_layers.active.data, me.vertices
+    for f in me.polygons:   # where on the car is each texture pixel
+        t = np.array([(uvl[l].uv.x * w - 0.5, uvl[l].uv.y * h - 0.5) for l in f.loop_indices])
+        q = np.array([vs[v].co for v in f.vertices])
+        x0, y0 = np.maximum(np.floor(t.min(0)).astype(int) - 1, 0)
+        x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int) + 2, (w, h))
+        d = (t[1, 0] - t[0, 0]) * (t[2, 1] - t[0, 1]) - (t[2, 0] - t[0, 0]) * (t[1, 1] - t[0, 1])
+        if abs(d) < 1e-9 or x1 <= x0 or y1 <= y0:
+            continue
+        gx, gy = np.meshgrid(np.arange(x0, x1), np.arange(y0, y1))
+        b = ((gx - t[0, 0]) * (t[2, 1] - t[0, 1]) - (t[2, 0] - t[0, 0]) * (gy - t[0, 1])) / d
+        c = ((t[1, 0] - t[0, 0]) * (gy - t[0, 1]) - (gx - t[0, 0]) * (t[1, 1] - t[0, 1])) / d
+        tol = 0.7 / max(abs(d) ** 0.5, 1.0)
+        ok = (b > -tol) & (c > -tol) & (b + c < 1 + tol)
+        yy, xx = gy[ok], gx[ok]
+        pos[yy, xx] = q[0] + b[ok][:, None] * (q[1] - q[0]) + c[ok][:, None] * (q[2] - q[0])
+        nr[yy, xx] = f.normal
+        hit[yy, xx] = True
+    for _ in range(6):   # and the margin round each patch
+        for ax, sh in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            hs = np.roll(hit, sh, ax) & ~hit
+            pos[hs], nr[hs] = np.roll(pos, sh, ax)[hs], np.roll(nr, sh, ax)[hs]
+            hit |= hs
+    z = pos[..., 2] / H
+    step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    c = px[..., :3]
+    y = c @ np.array([0.3, 0.59, 0.11], np.float32)
+    sat = (c.max(-1) - c.min(-1)) / np.maximum(c.max(-1), 0.05)
+    ax = np.abs(pos[..., 0])
+    side = np.percentile(ax[(z > 0.3) & (z < 0.5) & (ax > 0.3)], 90)
+    door = ((ax > side * 0.85) & (np.abs(pos[..., 1]) < LEN[kind] * 0.18) & (np.abs(nr[..., 0]) > 0.75)
+            & (z > 0.25) & (z < GLASS[kind][0] - 0.04) & (y > 0.06))   # outer skin only: the shell has inside faces too
+    body = np.median(c[door], 0)
+    yb = max(float(body @ np.array([0.3, 0.59, 0.11])), 0.12)
+    lo, hi = GLASS[kind]
+    bs = (body.max() - body.min()) / max(body.max(), 0.05)
+    # in the window band: a bright or colourful car shows which pixels are paint; on a dark, dull one leave the whole band alone
+    cos = (c @ body) / np.maximum(np.linalg.norm(c, axis=-1) * np.linalg.norm(body), 1e-3)
+    like = (step(0.965, 0.985, cos) * step(0.45 * yb, 0.6 * yb, y) * step(0.3, 0.5, np.abs(nr[..., 0]))) if yb > 0.5 or bs > 0.4 else 0.0
+    glass = step(lo - 0.01, lo + 0.01, z) * (1 - step(hi - 0.01, hi + 0.01, z)) * (1 - step(0.88, 0.94, nr[..., 2])) * (1 - like)
+    trim = 1 - step(min(0.32 * yb, 0.09), min(0.6 * yb, 0.17), y)
+    accent = step(0.4, 0.55, sat) * step(0.25, 0.35, y) if bs < 0.25 else np.zeros_like(y)
+    m = (1 - glass) * (1 - trim) * (1 - accent) * step(0.1, 0.13, z)
+    shade = np.clip(0.4 + 0.6 * y / yb, 0.35, 1.3)[..., None]
+    out = px.copy()
+    out[..., :3] = np.clip(c * (1 - m[..., None]) + np.array(GANG[kind], np.float32) * shade * m[..., None], 0, 1)
+    g = bpy.data.images.new("gang", w, h)
+    g.pixels[:] = out.ravel(); g.update()
+    g.filepath_raw = os.path.join(os.environ.get("CAR_OUT", OUT), kind + "_gang.jpg"); g.file_format = "JPEG"
+    g.save(quality=93)
+    print("GANG", kind, "body", body.round(2), "painted %.0f %%" % (m.mean() * 100))
+
+
 def finish(kind):
     bpy.ops.wm.read_homefile(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, kind + ".glb"))
@@ -206,21 +396,12 @@ def finish(kind):
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if abs(f.calc_center_median().x) > CLIP_HALF_W[kind]], context="FACES")
         bm.to_mesh(me)
         bm.free()
-    # decimate
-    tris = sum(len(p.vertices) - 2 for p in me.polygons)
-    if tris > TRIS:
-        dm = car.modifiers.new("dec", "DECIMATE")
-        dm.ratio = TRIS / tris
-        bpy.ops.object.modifier_apply(modifier="dec")
-    # material: rename, 1024 texture
-    for m in me.materials:
-        m.name = "Body"
-        if m.use_nodes:
-            for n in m.node_tree.nodes:
-                if n.type == "TEX_IMAGE" and n.image and max(n.image.size) > 1024:
-                    n.image.scale(1024, 1024)
+    car = _clean_body(car)
+    me = car.data
     if kind in GRILLE_PAINT:
         _paint_grille(me, L, GRILLE_PAINT[kind])
+    if kind in GLASS:
+        _gang_paint(car, kind)
     # ---- wheels. TRELLIS fuses tyres, arches and mudguards into one shell, so cutting the wheel out of it
     # spun mudguard chunks and left thin tyre slivers. Instead: find each axle (Y from the contact patch), delete
     # the old tyre faces inside a tight cylinder, and build clean wheels (thick tyre + rim + spokes) that spin.
@@ -279,8 +460,8 @@ def finish(kind):
     parts = {"axles": axles, "removed": len(dead)}
     car.name = "Body"
     bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, kind + ".glb"), use_selection=True,
-                              export_image_format="JPEG", export_jpeg_quality=88)
+    bpy.ops.export_scene.gltf(filepath=os.path.join(os.environ.get("CAR_OUT", OUT), kind + ".glb"), use_selection=True,
+                              export_image_format="JPEG", export_jpeg_quality=93)
     print("FINISHED", kind, "turned" if turn else "kept", "wheels", parts, "r", r,
           "tris", sum(len(p.vertices) - 2 for p in me.polygons), "W", round(W, 2), "H", round(H, 2))
 

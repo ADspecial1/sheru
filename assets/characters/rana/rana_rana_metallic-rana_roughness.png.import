@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://0e42pyceujj"
-path="res://.godot/imported/rana_rana_metallic-rana_roughness.png-661bbd0a85976c4302eff7f9195cf84f.ctex"
+path.s3tc="res://.godot/imported/rana_rana_metallic-rana_roughness.png-661bbd0a85976c4302eff7f9195cf84f.s3tc.ctex"
+path.etc2="res://.godot/imported/rana_rana_metallic-rana_roughness.png-661bbd0a85976c4302eff7f9195cf84f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "470d239f3119a19ad1520acb0dc437e7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/rana/rana_rana_metallic-rana_roughness.png"
-dest_files=["res://.godot/imported/rana_rana_metallic-rana_roughness.png-661bbd0a85976c4302eff7f9195cf84f.ctex"]
+dest_files=["res://.godot/imported/rana_rana_metallic-rana_roughness.png-661bbd0a85976c4302eff7f9195cf84f.s3tc.ctex", "res://.godot/imported/rana_rana_metallic-rana_roughness.png-661bbd0a85976c4302eff7f9195cf84f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

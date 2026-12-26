@@ -72,6 +72,30 @@ void fragment() {
 		var jp = load("res://scripts/jitter_probe.gd").new()
 		fr.add_child(jp)
 		jp.setup(fr)
+	if "--demo=h2" in Game.args() or "--demo=chota" in Game.args() or "--demo=saver" in Game.args() or "--demo=feet" in Game.args() or "--demo=map" in Game.args() or "--demo=world" in Game.args():   # owner bug list 2026-12-23: asserts (scripts/h2_check.gd)
+		var hc = load("res://scripts/h2_check.gd").new()
+		fr.add_child(hc)
+		hc.setup(fr)
+	if "--demo=people" in Game.args():   # scripts/people_check.gd
+		var pc = load("res://scripts/people_check.gd").new()
+		pc.fr = fr
+		fr.add_child(pc)
+	if "--demo=sea" in Game.args():   # scripts/sea_check.gd
+		var sc = load("res://scripts/sea_check.gd").new()
+		sc.fr = fr
+		fr.add_child(sc)
+	if "--demo=beauty" in Game.args():   # scripts/beauty.gd
+		var lk = load("res://scripts/beauty.gd").new()
+		lk.fr = fr
+		fr.add_child(lk)
+	if "--demo=smooth" in Game.args():   # freezes + flicker (scripts/smooth_probe.gd)
+		var sp = load("res://scripts/smooth_probe.gd").new()
+		sp.fr = fr
+		fr.add_child(sp)
+	if "--demo=cpu" in Game.args():   # CPU ms per system (scripts/cpu_probe.gd)
+		var cp = load("res://scripts/cpu_probe.gd").new()
+		fr.add_child(cp)
+		cp.setup(fr)
 	if "--census" in Game.args():   # G8 draw census (scripts/draw_census.gd)
 		var dc = load("res://scripts/draw_census.gd").new()
 		fr.add_child(dc)

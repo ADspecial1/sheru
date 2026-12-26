@@ -1,51 +1,72 @@
 extends RefCounted
-## Owner's weapon designs (art/weapons_concept/<id>.png) as 3D: assets/weapons/<id>.glb (TRELLIS, like the hero cars).
-## attach(): fit the GLB into Sheru's right-hand frame (Beast.arm / guns._show_gun: long axis along −X, grip at the
-## fist). Returns false when the GLB isn't there yet, so callers keep their box weapon.
+## Owner's weapon designs (art/weapons_concept, art/weapons_ref) as 3D: assets/weapons/<id>.glb, built by tools/make_weapons.py.
+## In the GLB: metres, barrel / blade along -Z, up +Y, the right fist at the origin; empties Muzzle, Fore, Mag, Eject.
 
-## real length in metres (longest side of the model)
-const LEN := {"talwar": 0.95, "hathoda": 0.75, "kaanta": 0.85, "chhadi": 1.0, "mukke": 0.16, "bijli_gada": 0.8,
-	"brahmastra": 1.3, "dahaad": 1.25, "kabaad_top": 1.25, "kabaad_bomb": 0.16, "sone_bomb": 0.13, "bijli_gola": 0.15}
-## where the fist grips, as a fraction of the length from the back end (0 = butt/pommel)
-const GRIP := {"talwar": 0.1, "hathoda": 0.12, "kaanta": 0.1, "chhadi": 0.85, "bijli_gada": 0.1,
-	"brahmastra": 0.45, "dahaad": 0.4, "kabaad_top": 0.45}
-const TURN := {}   # id -> extra yaw (radians) if a TRELLIS mesh comes out pointing backwards
+const BIG := 1.25   # Sheru is 2.4 m: real sizes looked like toys in his paws (Beast.GLB_SCALE)
+const BIGGER := {"pistol": 1.4, "revolver": 1.3, "toofan": 1.15}   # short guns vanish in lion paws
+## surface name -> [texture, tint, metallic, roughness, glow]
+const MATS := {"gold": ["gold", Color(1, 1, 1), 0.5, 0.28, 0.0], "engraved": ["engraved", Color(1, 0.95, 0.85), 0.5, 0.33, 0.0], "black": ["black", Color(1, 1, 1), 0.4, 0.42, 0.0],
+	"marble": ["marble", Color(0.5, 0.5, 0.52), 0.3, 0.35, 0.0], "carbon": ["carbon", Color(1, 1, 1), 0.25, 0.38, 0.0], "steel": ["steel", Color(1, 1, 1), 0.5, 0.3, 0.0],
+	"rust": ["rust", Color(0.85, 0.85, 0.85), 0.2, 0.75, 0.0], "hazard": ["hazard", Color(0.9, 0.9, 0.9), 0.1, 0.7, 0.0], "wood": ["wood", Color(1, 1, 1), 0.0, 0.42, 0.0],
+	"wrap": ["wrap", Color(0.9, 0.9, 0.9), 0.0, 0.9, 0.0], "grip": ["black", Color(0.9, 0.9, 0.9), 0.0, 0.8, 0.0], "cash": ["cash", Color(1, 1, 1), 0.0, 0.85, 0.0],
+	"copper": ["", Color(0.72, 0.36, 0.2), 0.5, 0.4, 0.0], "ivory": ["", Color(0.9, 0.86, 0.76), 0.0, 0.35, 0.0], "glow": ["", Color(0.05, 0.42, 0.75), 0.0, 0.4, 0.75],
+	"ruby": ["", Color(0.6, 0.02, 0.06), 0.2, 0.2, 0.0], "glass": ["", Color(0.05, 0.09, 0.14), 0.4, 0.08, 0.0], "dial": ["", Color(0.85, 0.82, 0.74), 0.0, 0.5, 0.0]}
+static var _mats := {}
 
 
 static func path(id: String) -> String:
 	return "res://assets/weapons/%s.glb" % id
 
 
-static func attach(w: Node3D, id: String) -> bool:
+static func _mat(k: String) -> StandardMaterial3D:
+	if not _mats.has(k):
+		var d: Array = MATS[k]
+		var m := StandardMaterial3D.new()
+		m.resource_name = k
+		m.vertex_color_use_as_albedo = true   # baked shade in the corners
+		if d[0] != "":
+			m.albedo_texture = load("res://assets/weapons/tex/%s.png" % d[0])
+		m.albedo_color = d[1]
+		m.metallic = d[2]
+		m.roughness = d[3]
+		if d[4] > 0.0:
+			m.emission_enabled = true
+			m.emission = Color(0.1, 0.65, 1.0)
+			m.emission_energy_multiplier = d[4]
+		_mats[k] = m
+	return _mats[k]
+
+
+## The model at game size, null when there is none.
+static func make(id: String) -> Node3D:
 	if not ResourceLoader.exists(path(id)):
+		return null
+	var n: Node3D = load(path(id)).instantiate()
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():   # the mesh is shared: set once, right for every copy
+			var k := mi.mesh.surface_get_material(i).resource_name
+			if MATS.has(k) and mi.mesh.surface_get_material(i) != _mat(k):
+				mi.mesh.surface_set_material(i, _mat(k))
+	n.scale = Vector3.ONE * BIG * BIGGER.get(id, 1.0)
+	return n
+
+
+## A named point of a make() model, in metres from the fist.
+static func point(n: Node3D, nm: String) -> Vector3:
+	var e := n.find_child(nm, true, false) as Node3D
+	return e.position * n.scale.x if e else Vector3.ZERO
+
+
+## Melee weapon or bomb in the right fist. w: a node on the RightHand bone, in metres. The blade leaves on the thumb side (+X).
+static func attach(w: Node3D, id: String) -> bool:
+	var m := make(id)
+	if m == null:
 		return false
-	var m: Node3D = load(path(id)).instantiate()
-	var box := _aabb(m)
-	if box.size == Vector3.ZERO:
-		return false
-	# long axis → X, scaled to the real length, grip point at the origin
-	var axis := box.size.max_axis_index()
-	var holder := Node3D.new()
-	w.add_child(holder)
-	holder.add_child(m)
-	m.position = -box.get_center()
-	if axis == Vector3.AXIS_Y:
-		holder.rotation.z = PI / 2
-	elif axis == Vector3.AXIS_Z:
-		holder.rotation.y = PI / 2
-	holder.rotation.y += TURN.get(id, 0.0)
-	var s: float = LEN.get(id, 0.5) / box.size[axis]
-	holder.scale = Vector3.ONE * s
-	holder.position = Vector3((0.5 - GRIP.get(id, 0.5)) * -LEN.get(id, 0.5), 0.06, 0.0)   # blade/barrel along −X
+	w.add_child(m)
+	m.position = Vector3(0, 0.1, 0.035)
+	if id == "mukke":   # rings over the knuckles, lion outside
+		m.basis = Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, -1, 0)).scaled(Vector3.ONE * BIG * 1.5)
+		m.position = Vector3(0, 0.13, 0.0)
+	else:   # tipped towards the fingers: in the boxing guard the blade stands up in front of him, not behind his mane
+		m.basis = (Basis(Vector3.BACK, 0.95) * Basis(Vector3.UP, -PI / 2)).scaled(m.scale)
 	return true
-
-
-static func _aabb(n: Node3D) -> AABB:
-	var out := AABB()
-	var first := true
-	for mi in n.find_children("*", "MeshInstance3D", true, false):
-		var b: AABB = (mi as MeshInstance3D).get_aabb()
-		b = (mi as Node3D).transform * b
-		out = b if first else out.merge(b)
-		first = false
-	return out

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1ve60ev6g8c0"
-path="res://.godot/imported/naag_naag_normal.png-6282d9eb454b9751857dfd41abc05405.ctex"
+path.s3tc="res://.godot/imported/naag_naag_normal.png-6282d9eb454b9751857dfd41abc05405.s3tc.ctex"
+path.etc2="res://.godot/imported/naag_naag_normal.png-6282d9eb454b9751857dfd41abc05405.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2c841880051c7a0c58322237e15f192d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/naag/naag_naag_normal.png"
-dest_files=["res://.godot/imported/naag_naag_normal.png-6282d9eb454b9751857dfd41abc05405.ctex"]
+dest_files=["res://.godot/imported/naag_naag_normal.png-6282d9eb454b9751857dfd41abc05405.s3tc.ctex", "res://.godot/imported/naag_naag_normal.png-6282d9eb454b9751857dfd41abc05405.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -153,6 +153,7 @@ func call_auto() -> void:
 	a.reset_physics_interpolation()
 	fr.rig.exclude(a)
 	_auto = a
+	a.add_child(CarScript.driver("auto"))   # BHAIYA
 	_path = [me + side * 2.5]
 	_phase = "pull"
 	_fare = 0.0
@@ -356,6 +357,7 @@ class Overlay extends Control:
 						apps.post()
 					else:
 						apps.close()
+					break   # the mode (and its buttons) may be gone now
 			get_viewport().set_input_as_handled()
 
 	func _process(_d: float) -> void:
@@ -387,7 +389,7 @@ class Overlay extends Control:
 
 	func _draw_bank(s: Vector2) -> void:
 		var r := Rect2(s / 2 - Vector2(360, 240), Vector2(720, 480))
-		UIKit.panel(self, r, 24, UIKit.GOLD, Color(0.05, 0.045, 0.07, 0.97), 3)
+		UIKit.panel(self, r, 24, UIKit.GOLD, Color(UIKit.NIGHT, 0.97), 3)
 		UIKit.text(self, UIKit.bold(), r.position + Vector2(30, 56), "SHER BANK", 40, UIKit.GOLD_LIGHT)
 		UIKit.text(self, UIKit.bold(), r.position + Vector2(30, 116), "₹ " + LifeScript._fmt(int(apps.fr.money)), 52, Color.WHITE)
 		UIKit.text(self, UIKit.ui(), r.position + Vector2(30, 150), "BUSINESS INCOME  ₹%s / MIN  •  %d BUSINESSES" % [LifeScript._fmt(apps.fr.life.income_per_min()), Game.business.size()], 22, Color(0.5, 1, 0.6))
@@ -406,8 +408,8 @@ class Overlay extends Control:
 	func _draw_ride(s: Vector2) -> void:
 		if apps._phase not in ["pull", "ride"]:
 			return
-		var r := Rect2(s.x - 400, 300, 300, 92)   # under the minimap + menu column
-		UIKit.panel(self, r, 14, UIKit.GOLD, Color(0.05, 0.045, 0.07, 0.9), 2)
+		var r := Rect2(24, 268, 240, 92)   # left column, under the money pill: free of every button
+		UIKit.panel(self, r, 14, UIKit.GOLD, Color(UIKit.NIGHT, 0.9), 2)
 		UIKit.text(self, UIKit.ui(), r.position + Vector2(16, 30), "AUTO METER", 20, Color(1, 1, 1, 0.6))
 		UIKit.text(self, UIKit.bold(), r.position + Vector2(16, 76), "₹ %d" % int(apps._fare), 42, UIKit.GOLD_LIGHT)
 		if apps._phase == "ride":

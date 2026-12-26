@@ -146,13 +146,15 @@ static func key_light(root: Node3D, rot: Vector3, c: Color, energy: float) -> vo
 	root.add_child(l)
 
 
-static func lamp(root: Node3D, pos: Vector3, c: Color, energy := 2.5, rng := 9.0) -> void:
+static func lamp(root: Node3D, pos: Vector3, c: Color, energy := 2.5, rng := 9.0, show_bulb := true) -> void:
 	var o := OmniLight3D.new()
 	o.position = pos
 	o.light_color = c
 	o.light_energy = energy
 	o.omni_range = rng
 	root.add_child(o)
+	if not show_bulb:
+		return
 	var bulb := MeshInstance3D.new()
 	bulb.mesh = Beast.sphere(0.18)
 	bulb.material_override = glow(c, 4.0)
@@ -163,9 +165,13 @@ static func lamp(root: Node3D, pos: Vector3, c: Color, energy := 2.5, rng := 9.0
 static func ground(root: Node3D, c: Color, w := 60.0, d := 30.0, tex := "concrete") -> void:
 	var g := mesh(root, Beast.box(Vector3(w, 1, d)), c, Vector3(0, -0.5, -4), Vector3.ONE, Vector3.ZERO, tex, 3.0)
 	if tex == "asphalt":   # wet street sheen
-		var m: StandardMaterial3D = g.material_override.duplicate()
-		m.roughness = 0.35
-		m.metallic_specular = 0.7
+		var m: Material = g.material_override.duplicate()
+		if m is ShaderMaterial:   # the relief road (pom.gdshader)
+			m.set_shader_parameter("roughness", 0.35)
+			m.set_shader_parameter("specular", 0.7)
+		else:
+			m.roughness = 0.35
+			m.metallic_specular = 0.7
 		g.material_override = m
 
 
@@ -389,7 +395,7 @@ static func build(root: Node3D, kind: String) -> void:
 					var x := -13.0 + i * 2.0
 					mesh(root, Beast.sphere(0.12), Color(0.5, 0.3, 0.15), Vector3(x, 0.06, -2.2), Vector3(1, 0.5, 1))
 					lit_box(root, Vector3(0.06, 0.14, 0.06), Color(1, 0.6, 0.15), Vector3(x, 0.2, -2.2), 5.0)
-				lamp(root, Vector3(0, 3, -2), Color(1, 0.55, 0.2), 2.0, 10.0)
+				lamp(root, Vector3(0, 3, -2), Color(1, 0.55, 0.2), 2.0, 10.0, false)
 			else:
 				for x in [-5.0, 5.0]:
 					lamp(root, Vector3(x, 4.2, -3.5), Color(1, 0.75, 0.4), 2.5, 10.0)
@@ -405,9 +411,24 @@ static func _mansion_facade(root: Node3D, night: bool) -> void:
 			for gi in n.find_children("*", "GeometryInstance3D", true, false):
 				(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # phone: fighters keep the shadow budget
 			root.add_child(n)
-		if night:   # warm windows over the facade
-			for i in 6:
-				lamp(root, Vector3(-15 + i * 6, 6, -12), Color(1, 0.7, 0.35), 1.2, 9.0)
+			for mi in n.find_children("*", "MeshInstance3D", true, false):   # windows lit from inside
+				for i in (mi as MeshInstance3D).mesh.get_surface_count():
+					var gl := (mi as MeshInstance3D).mesh.surface_get_material(i) as StandardMaterial3D
+					if gl and gl.resource_name == "mahal_glass":
+						gl.emission = Color(1.0, 0.72, 0.35)
+						gl.emission_energy_multiplier = 1.6
+		# the house is a shell: without this the portico shows its inner back wall
+		mesh(root, Beast.box(Vector3(18.6, 13, 0.4)), cream, Vector3(0, 6.5, -20.1))
+		mesh(root, Beast.box(Vector3(5.4, 7.3, 0.2)), gold, Vector3(0, 3.65, -19.85))
+		for sx in [-1.0, 1.0]:
+			mesh(root, Beast.box(Vector3(2.35, 5.4, 0.2)), Color(0.24, 0.12, 0.06), Vector3(sx * 1.22, 2.75, -19.72))
+			for y in [1.5, 3.9]:
+				mesh(root, Beast.box(Vector3(1.6, 1.9, 0.1)), Color(0.33, 0.17, 0.08), Vector3(sx * 1.22, y, -19.6))
+			mesh(root, Beast.sphere(0.14), gold, Vector3(sx * 0.3, 2.7, -19.5))
+		lit_box(root, Vector3(4.7, 1.2, 0.2), Color(1, 0.72, 0.35), Vector3(0, 6.35, -19.72), 1.6)
+		if night:
+			for x in [-24.44, -19.0, -13.58, 13.58, 19.0, 24.44]:   # lanterns under its balconies
+				lamp(root, Vector3(x, 8.15, -18.3), Color(1, 0.7, 0.35), 1.2, 9.0)
 	else:
 		_mansion_boxes(root, night, cream, gold)
 	# Front wall + gate

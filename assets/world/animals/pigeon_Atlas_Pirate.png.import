@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://v52m6x4qgmg7"
-path="res://.godot/imported/pigeon_Atlas_Pirate.png-674582f643a4fd2a86d75727a2dfff37.ctex"
+path.s3tc="res://.godot/imported/pigeon_Atlas_Pirate.png-674582f643a4fd2a86d75727a2dfff37.s3tc.ctex"
+path.etc2="res://.godot/imported/pigeon_Atlas_Pirate.png-674582f643a4fd2a86d75727a2dfff37.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "219f43be043845c1039f47f20d5b6de4"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/world/animals/pigeon_Atlas_Pirate.png"
-dest_files=["res://.godot/imported/pigeon_Atlas_Pirate.png-674582f643a4fd2a86d75727a2dfff37.ctex"]
+dest_files=["res://.godot/imported/pigeon_Atlas_Pirate.png-674582f643a4fd2a86d75727a2dfff37.s3tc.ctex", "res://.godot/imported/pigeon_Atlas_Pirate.png-674582f643a4fd2a86d75727a2dfff37.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

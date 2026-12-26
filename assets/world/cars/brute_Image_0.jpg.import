@@ -3,22 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dt2g17m2flcmd"
-path="res://.godot/imported/brute_Image_0.jpg-983f9ac6651a8e59c8ac561c1ba5faae.ctex"
+path.s3tc="res://.godot/imported/brute_Image_0.jpg-983f9ac6651a8e59c8ac561c1ba5faae.s3tc.ctex"
+path.etc2="res://.godot/imported/brute_Image_0.jpg-983f9ac6651a8e59c8ac561c1ba5faae.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "bdb1cb79594aeefe828b4ebec87a9c96"
+"md5": "57101efacbd7dba1b9f4469fe5b23ec4"
 }
 
 [deps]
 
 source_file="res://assets/world/cars/brute_Image_0.jpg"
-dest_files=["res://.godot/imported/brute_Image_0.jpg-983f9ac6651a8e59c8ac561c1ba5faae.ctex"]
+dest_files=["res://.godot/imported/brute_Image_0.jpg-983f9ac6651a8e59c8ac561c1ba5faae.s3tc.ctex", "res://.godot/imported/brute_Image_0.jpg-983f9ac6651a8e59c8ac561c1ba5faae.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

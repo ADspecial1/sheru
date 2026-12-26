@@ -182,6 +182,9 @@ func _umbrella(i: int) -> Node3D:
 ## leader's route, a step to the side. Chowk walkers stand round the vendors when Sheru is near SHERU CHOWK.
 func _place(w: Dictionary, p: Vector3) -> void:
 	var n: Node3D = w["node"]
+	for k in ["flee", "down", "mad", "stun", "hurt"]:
+		w[k] = 0
+	w.erase("brave")
 	if w["chowk"]:
 		var k: int = walkers.find(w) - (POOL - CHOWK_N)
 		var ang := TAU * k / CHOWK_N + 0.3
@@ -271,6 +274,78 @@ func _start(w: Dictionary) -> void:
 	_play(w["ap"], "talk" if w["talk"] else "walk")
 
 
+## Grown-ups on the street a bullet can touch.
+func targets() -> Array:
+	return walkers.filter(func(w): return not w["kid"] and w["node"].visible and w.get("down", 0.0) <= 0.0).map(func(w): return w["node"])
+
+
+## Everybody within r of `at` (or just `one`) runs away from it.
+func panic(at: Vector3, r: float, one: Node3D = null) -> void:
+	for w in walkers:
+		var n: Node3D = w["node"]
+		if n.visible and w.get("mad", 0.0) <= 0.0 and (n == one or n.position.distance_to(at) < r):
+			w["from"] = at
+			if w.get("flee", 0.0) <= 0.0:
+				w["turn"] = 0.0
+			w["flee"] = rng.randf_range(6.0, 9.0)
+
+
+## Knocked out (no blood), up again after a few seconds, then off. False = not one of ours.
+func knock(n: Node3D, dir: Vector3) -> bool:
+	for w in walkers:
+		if w["node"] == n:
+			if w["kid"] or w.get("down", 0.0) > 0.0:
+				return true
+			w["down"] = 7.0
+			w["from"] = n.position - dir.normalized() * 4.0
+			w["flee"] = 7.0
+			w["turn"] = 0.0
+			_play(w["ap"], "knockdown")
+			(w["ap"] as AnimationPlayer).queue("ko")
+			Audio.sfx("hit_heavy", -4.0)
+			return true
+	return false
+
+
+## True while this one is on the ground or running for it.
+func _scared(w: Dictionary, p: Vector3, delta: float) -> bool:
+	var n: Node3D = w["node"]
+	if fr.react.step(w, self, delta):   # hurt, or swinging back
+		return true
+	if w.get("down", 0.0) > 0.0:
+		var was: float = w["down"]
+		w["down"] -= delta
+		if was > 1.4 and w["down"] <= 1.4:
+			_play(w["ap"], "getup")
+		return true
+	if w.get("flee", 0.0) <= 0.0:
+		return false
+	w["flee"] -= delta
+	w["turn"] -= delta
+	if w["turn"] <= 0.0:   # pick a clear way, roughly straight away from the shots
+		w["turn"] = 0.5
+		var away: Vector3 = n.position - w["from"]
+		away.y = 0.0
+		away = away.normalized() if away.length() > 0.1 else Vector3.FORWARD
+		w["dir"] = Vector3.ZERO
+		for a in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]:
+			var d: Vector3 = away.rotated(Vector3.UP, a + rng.randf_range(-0.15, 0.15))
+			if not _solid(n.position + d * 1.5) and not _solid(n.position + d * 3.5):
+				w["dir"] = d
+				break
+	var go: Vector3 = w["dir"]
+	if go == Vector3.ZERO:   # cornered: hands over the head
+		_play(w["ap"], "block")
+	else:
+		if not fr.stand(n, n.position + go * (4.6 if w["kid"] else 5.6) * delta, delta):
+			w["turn"] = 0.0   # the water's edge: another way
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(-go.x, -go.z), minf(1.0, delta * 10.0))
+		Beast.gait(w["ap"], 5.6)
+	if w["flee"] <= 0.0:
+		_place(w, p)   # a new face somewhere down the road
+	return true
+
+
 func _walk(w: Dictionary, p: Vector3, delta: float, in_city: bool) -> void:
 	var n: Node3D = w["node"]
 	if w["spark"]:
@@ -279,6 +354,8 @@ func _walk(w: Dictionary, p: Vector3, delta: float, in_city: bool) -> void:
 			w["spark"].scale = Vector3.ONE * rng.randf_range(0.7, 1.4)   # crackle
 	if not in_city:
 		n.visible = false
+		return
+	if n.visible and _scared(w, p, delta):
 		return
 	if w["chowk"]:
 		if n.visible != (p.distance_to(CHOWK) < FAR + 30.0):
@@ -292,7 +369,12 @@ func _walk(w: Dictionary, p: Vector3, delta: float, in_city: bool) -> void:
 		if w["dodge"] <= 0.0:
 			_play(w["ap"], "talk" if w["talk"] else "walk")
 		return
-	if fr.driving and absf(fr.car.speed) > 8.0 and n.position.distance_to(fr.car.global_position) < 6.0:
+	var near: bool = fr.driving and absf(fr.car.speed) > 8.0 and n.position.distance_to(fr.car.global_position) < 6.0
+	if not near:
+		w["froze"] = 0
+	elif w.get("froze", 0) == 0:   # half of them jump clear, the others see it too late (children always jump)
+		w["froze"] = 1 if w["kid"] or rng.randf() < 0.5 else 2
+	if near and w["froze"] == 1:
 		w["dodge"] = 0.9
 		_play(w["ap"], "dodge")
 		var away: Vector3 = n.position - fr.car.global_position
@@ -334,9 +416,11 @@ func _solid(at: Vector3) -> bool:
 
 
 func _play(ap: AnimationPlayer, nm: String) -> void:
-	if ap and ap.has_animation(nm):
+	if nm == "walk":
+		Beast.gait(ap, WALK_SPEED)
+	elif ap and ap.has_animation(nm):
 		ap.play(nm, 0.2)
-		ap.speed_scale = WALK_SPEED / 1.6 if nm == "walk" else 1.0   # the walk clip covers 1.6 m/s: feet match the 1.3 m/s stroll
+		ap.speed_scale = 1.0
 
 
 # ---------------------------------------------------------------- cows + autos

@@ -13,7 +13,7 @@ const SPOTS := {   # name: [camera, look-at]; Sheru is parked under the look-at 
 	"city_aerial": [Vector3(120, 60, 150), Vector3(120, 0, 40)],
 	"shapua_haat": [Vector3(2180, 14, 1530), Vector3(2180, 1, 1490)],
 	"airport": [Vector3(1650, 30, -880), Vector3(1900, 2, -962)],
-	"bhalu_showroom": [Vector3.INF, Vector3.INF],   # filled from StreetScript.DEALER_POS + BHALU_WING at run time
+	"bhalu_showroom": [Vector3.INF, Vector3.INF],   # filled from VillagesScript.DEALER at run time
 }
 
 
@@ -110,9 +110,9 @@ func _run() -> void:
 			continue
 		var at: Array = SPOTS[spot]
 		if spot == "bhalu_showroom":
-			if fr.has_method("_ensure_showroom"):
-				fr._ensure_showroom()
-			var w: Vector3 = fr.StreetScript.DEALER_POS + fr.BHALU_WING
+			if fr.has_method("_ensure_wing"):
+				fr._ensure_wing("bhalu")
+			var w: Vector3 = fr.VillagesScript.DEALER["bhalu"]
 			at = [w + Vector3(-40, 6, 0), w + Vector3(0, 4, 0)]
 		var p = fr.player
 		if fr.driving:

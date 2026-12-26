@@ -240,6 +240,8 @@ func ambulance(lit := true) -> Node3D:
 	var scn = load("res://assets/world/cars/traffic_ambulance.glb")
 	if scn:
 		root.add_child(scn.instantiate())
+		if lit:   # on a call, not parked
+			root.add_child(preload("res://scripts/car.gd").driver("traffic_ambulance"))
 	var lights := _lightbar(root, 2.45)
 	root.set_meta("lights", lights)
 	for k in lights.size():

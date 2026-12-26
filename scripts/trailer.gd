@@ -5,7 +5,7 @@ extends Node3D
 ## timed by its voice clip (tools/vo_trailer.py → tr_1..tr_10), so re-recording a line keeps everything in sync.
 ## Ends on the title, then Game.trailer_next (menu, or the cutscene that starts Chapter 1). Tap = skip.
 
-const GOLD := Color(1.0, 0.78, 0.22)
+const GOLD := Color(1.0, 0.702, 0.22)   # = UIKit.GOLD
 const RED := Color(0.95, 0.15, 0.1)
 const FONT := preload("res://assets/fonts/Teko.ttf")
 const R := PI         # face the camera
@@ -385,7 +385,7 @@ func _after_set(b: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
-	if beat >= BEATS.size():
+	if title == null or beat >= BEATS.size():   # no title: _ready already left for the next screen
 		return
 	var real := delta / maxf(Engine.time_scale, 0.01)
 	bt += real

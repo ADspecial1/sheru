@@ -9,10 +9,14 @@ extends Node
 ## Teen-safe: rivals are kinematic racers (no ramming, no crashes into Sheru).
 
 const COURSES := {
-	"city":  {"name": "CITY RING RACE", "start": Vector3(300, 0.6, 140), "yaw": 0.0, "pay": [1000000, 400000, 150000, 0],
+	"city":  {"name": "CITY RING RACE", "start": Vector3(300, 0.6, 140), "yaw": 0.0, "pay": [150000, 60000, 25000, 0],
 		"pts": [Vector3(300, 0, -300), Vector3(-300, 0, -300), Vector3(-300, 0, 300), Vector3(300, 0, 300), Vector3(300, 0, 150)]},   # outer road = BLOCK * 7.5
-	"coast": {"name": "COAST SPRINT", "start": Vector3(395, 0.6, 220), "yaw": 0.0, "pay": [1500000, 600000, 200000, 0],
+	"coast": {"name": "COAST SPRINT", "start": Vector3(395, 0.6, 220), "yaw": 0.0, "pay": [200000, 80000, 30000, 0],
 		"pts": [Vector3(395, 0, -100), Vector3(395, 0, -395), Vector3(100, 0, -395), Vector3(-200, 0, -395), Vector3(-390, 0, -395)]},
+	"shapua": {"name": "SHAPUA RACE", "start": Vector3(2950, 0.6, 1790), "yaw": 0.0, "pay": [250000, 100000, 40000, 0],   # village ring roads, clear of their stunt ramps
+		"pts": [Vector3(2950, 0, 1200), Vector3(2950, 0, 650), Vector3(2100, 0, 650), Vector3(1250, 0, 650), Vector3(1250, 0, 1790)]},
+	"bhalu": {"name": "BHALU RACE", "start": Vector3(5700, 0.6, 700), "yaw": PI, "pay": [300000, 120000, 50000, 0],
+		"pts": [Vector3(5700, 0, 1250), Vector3(4450, 0, 1250), Vector3(3200, 0, 1250), Vector3(3200, 0, 720)]},
 }
 const RIVALS := ["bijli", "rajav12", "aagbaaz"]
 const RIVAL_PACE := [0.84, 0.9, 0.78]   # × the player car's top speed: winnable in the limo and in a hypercar
@@ -26,9 +30,8 @@ var podium := []          # finishing order, shown for a few seconds
 var _podium_t := 0.0
 var _leaving := []        # rivals still driving after the race, freed out of sight
 ## hidden stunt ramps: [pos, yaw]
-const STUNTS := [[Vector3(20, 0, -200), 0.0], [Vector3(-60, 0, 150), PI], [Vector3(100, 0, 40), 0.0], [Vector3(-140, 0, -80), PI],
-	[Vector3(180, 0, 200), 0.0], [Vector3(-220, 0, -180), PI], [Vector3(-100, 0, 60), PI / 2], [Vector3(140, 0, -140), -PI / 2],
-	[Vector3(60, 0, 260), PI / 2], [Vector3(-180, 0, -260), -PI / 2]]   # interior city roads (±20, ±60 …), off both race courses
+const STUNTS := [[Vector3(-20, 0, -240), -PI / 2], [Vector3(-20, 0, 240), PI / 2], [Vector3(240, 0, 20), PI], [Vector3(-240, 0, -20), 0.0], [Vector3(80, 0, 20), PI],
+	[Vector3(672, 0, 0), PI], [Vector3(20, 0, -614), PI / 2], [Vector3(-614, 0, 20), PI], [Vector3(-59, 0, 1130), PI], [Vector3(1835, 0, 220), PI]]   # five on the traffic-free city roads, five out in the country
 const DRIFT_MULT := 3
 
 var fr
@@ -234,7 +237,7 @@ func _finish() -> void:
 		var record := best <= 0.0 or t < best
 		if record:
 			Game.social["best"][race["id"]] = t
-		var pay := 300000 if record else 50000
+		var pay := 60000 if record else 15000
 		fr.money += pay
 		fr.controls.banner("NEW BEST  %s!" % _clock(t) if record else "TIME  %s" % _clock(t), "BEST %s  •  +₹%s" % [_clock(Game.social["best"][race["id"]]), preload("res://scripts/life.gd")._fmt(pay)], 4.0)
 	else:
@@ -293,7 +296,7 @@ func _stunts(delta: float) -> void:
 
 
 func _landed(air: float) -> void:
-	var bonus := int(air * 60000)
+	var bonus := int(air * 8000)
 	var sub := "%.1f s AIR  •  +₹%s" % [air, preload("res://scripts/life.gd")._fmt(bonus)]
 	var p: Vector3 = fr.car.global_position
 	for i in STUNTS.size():   # a hidden ramp found for the first time
@@ -359,7 +362,7 @@ func _demo() -> void:
 	autopilot = true
 	var part2: bool = "--demo=race2" in Game.args()
 	var cash: int = fr.money
-	var cid := "coast" if part2 else "city"
+	var cid := OS.get_environment("RACE") if OS.has_environment("RACE") else ("coast" if part2 else "city")
 	start(cid, part2)
 	while not race.is_empty():
 		if race["t"] > 2.0:
@@ -407,7 +410,7 @@ class Overlay extends Control:
 				var lit := 3 - int(ceil(-r["t"]))
 				for i in 3:
 					var c := Vector2(s.x / 2 + (i - 1) * 90, s.y * 0.38)
-					draw_circle(c, 38, Color(0.05, 0.05, 0.06, 0.9))
+					draw_circle(c, 38, Color(UIKit.NIGHT, 0.9))
 					draw_circle(c, 30, Color(0.9, 0.1, 0.1) if i <= lit else Color(0.25, 0.05, 0.05))
 			elif r["t"] < 1.0:
 				for i in 3:
@@ -418,11 +421,11 @@ class Overlay extends Control:
 			if not r["trial"]:
 				line = "POS %d / %d   •   " % [races.position(), r["rivals"].size() + 1] + line
 			var box := Rect2(s.x / 2 - 260, s.y * 0.17 + 56, 520, 56)   # under the SHER FM chip (radio.gd: anchor_top 0.17, 44 px)
-			UIKit.panel(self, box, 14, UIKit.GOLD, Color(0.05, 0.045, 0.07, 0.85), 2)
+			UIKit.panel(self, box, 14, UIKit.GOLD, Color(UIKit.NIGHT, 0.85), 2)
 			UIKit.text(self, UIKit.bold(), box.position + Vector2(0, 40), line, 30, UIKit.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
 		if races._podium_t > 0.0:
 			var pb := Rect2(s.x / 2 - 210, 290, 420, 60 + 44 * races.podium.size())
-			UIKit.panel(self, pb, 16, UIKit.GOLD, Color(0.05, 0.045, 0.07, 0.92), 3)
+			UIKit.panel(self, pb, 16, UIKit.GOLD, Color(UIKit.NIGHT, 0.92), 3)
 			UIKit.text(self, UIKit.bold(), pb.position + Vector2(0, 42), "PODIUM", 32, UIKit.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, pb.size.x)
 			for i in races.podium.size():
 				UIKit.text(self, UIKit.bold(), pb.position + Vector2(40, 88 + i * 44), "%d   %s" % [i + 1, races.podium[i]], 30, UIKit.GOLD if races.podium[i] == "SHERU" else Color.WHITE)

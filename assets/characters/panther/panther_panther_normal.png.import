@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://nf07jneduhda"
-path="res://.godot/imported/panther_panther_normal.png-fbd0a3a2a400f2abf6b08534d7f3ed03.ctex"
+path.s3tc="res://.godot/imported/panther_panther_normal.png-fbd0a3a2a400f2abf6b08534d7f3ed03.s3tc.ctex"
+path.etc2="res://.godot/imported/panther_panther_normal.png-fbd0a3a2a400f2abf6b08534d7f3ed03.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "203cfda26f7521d5379ac239f0a46aec"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/panther/panther_panther_normal.png"
-dest_files=["res://.godot/imported/panther_panther_normal.png-fbd0a3a2a400f2abf6b08534d7f3ed03.ctex"]
+dest_files=["res://.godot/imported/panther_panther_normal.png-fbd0a3a2a400f2abf6b08534d7f3ed03.s3tc.ctex", "res://.godot/imported/panther_panther_normal.png-fbd0a3a2a400f2abf6b08534d7f3ed03.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cd06yo0oyp34y"
-path="res://.godot/imported/vikrant_vikrant_metallic-vikrant_roughness.png-89522a2041a6ee007f746081bf01fb51.ctex"
+path.s3tc="res://.godot/imported/vikrant_vikrant_metallic-vikrant_roughness.png-89522a2041a6ee007f746081bf01fb51.s3tc.ctex"
+path.etc2="res://.godot/imported/vikrant_vikrant_metallic-vikrant_roughness.png-89522a2041a6ee007f746081bf01fb51.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "16bf5a4feca1223f0b4edf5e40f6bcc4"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/vikrant/vikrant_vikrant_metallic-vikrant_roughness.png"
-dest_files=["res://.godot/imported/vikrant_vikrant_metallic-vikrant_roughness.png-89522a2041a6ee007f746081bf01fb51.ctex"]
+dest_files=["res://.godot/imported/vikrant_vikrant_metallic-vikrant_roughness.png-89522a2041a6ee007f746081bf01fb51.s3tc.ctex", "res://.godot/imported/vikrant_vikrant_metallic-vikrant_roughness.png-89522a2041a6ee007f746081bf01fb51.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

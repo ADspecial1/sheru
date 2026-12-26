@@ -288,14 +288,13 @@ func _follow(me: Vector3, delta: float) -> void:
 	to.y = 0.0
 	var d := to.length()
 	if d > 0.4:
-		var spd := 7.5 if d > 4.0 else 3.2
+		var spd := minf(d * 2.8, 8.5)
 		node.global_position += to / d * minf(spd * delta, d)
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(-to.x, -to.z), minf(1.0, delta * 10.0))
-		var c := "run" if spd > 5.0 else "walk"
-		if ap.current_animation != c:
-			ap.play(c, 0.2)
+		Beast.gait(ap, spd)
 	elif ap.current_animation in ["walk", "run"]:
 		ap.play("idle_casual", 0.2)
+		ap.speed_scale = 1.0
 
 
 func _go_home() -> void:

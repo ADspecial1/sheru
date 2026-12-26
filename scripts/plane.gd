@@ -39,7 +39,8 @@ const CEILING := 900.0
 const WRECK_SECS := 4.0
 
 var kind := "jet"
-var spec := {"name": "SHER-1", "speed": TOP, "len": 20.0, "wid": 19.0, "turn": 0.6, "sound": "engine_jet"}
+var title := "SHER-1"      # painted on it; LION ONE is the second one (Sone Ka Tapu)
+var spec := {"name": "SHER-1", "speed": TOP, "len": 20.0, "wid": 19.0, "hgt": 7.0, "turn": 0.6, "sound": "engine_jet"}
 var active := false
 var ai := false
 var chase = null
@@ -96,8 +97,13 @@ var _was_active := false
 var _said := {}
 
 
+func _init() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # moves in physics steps (screens default to OFF: game.gd _goto)
+
+
 func _ready() -> void:
 	home = global_transform
+	spec["name"] = title
 	floor_max_angle = deg_to_rad(20)
 	floor_snap_length = 0.6
 	var col := CollisionShape3D.new()
@@ -113,7 +119,7 @@ func _ready() -> void:
 	polish(_model)
 	for sx in [-1.0, 1.0]:   # "SHER-1" on the nose, under the cockpit windows
 		var nl := Label3D.new()
-		nl.text = "SHER-1"
+		nl.text = title
 		nl.font_size = 70
 		nl.outline_size = 0
 		nl.modulate = Color(1.0, 0.78, 0.28)
@@ -122,7 +128,7 @@ func _ready() -> void:
 		_model.add_child(nl)
 	for sx in [-1.0, 1.0]:   # name on both sides, behind the wing
 		var l := Label3D.new()
-		l.text = "SHER-1"
+		l.text = title
 		l.font_size = 140
 		l.outline_size = 0
 		l.modulate = Color(1.0, 0.78, 0.28)
@@ -309,7 +315,7 @@ func _physics_process(delta: float) -> void:
 			air = true
 			last_landing = ""
 			if controls:
-				controls.notify("SHER-1 UDD GAYA!", 1.4)
+				controls.notify(title + " UDD GAYA!", 1.4)
 			if active:
 				_atc("atc_airborne")
 	else:
@@ -433,7 +439,7 @@ func _feel(delta: float) -> void:
 		var cam0 := get_viewport().get_camera_3d()
 		if active:
 			_said.clear()
-			if cam0:
+			if cam0 and _demo:   # in the game the camera rig widens the view itself
 				_fov0 = cam0.fov
 			if not air:
 				_atc("atc_taxi")
@@ -444,7 +450,7 @@ func _feel(delta: float) -> void:
 			_wind.stop()
 		return
 	var cam := get_viewport().get_camera_3d()
-	if cam and _fov0 > 0.0 and (_demo == null or _demo_seated):
+	if cam and _fov0 > 0.0 and _demo_seated:
 		cam.fov = lerpf(cam.fov, _fov0 + 14.0 * clampf(absf(speed) / TOP, 0.0, 1.0), minf(1.0, delta * 2.0))
 	var wv := clampf((absf(speed) - 25.0) / 90.0, 0.0, 1.0)
 	if wv > 0.02:
@@ -586,7 +592,7 @@ func explode() -> void:
 	create_tween().tween_property(l, "light_energy", 0.0, 1.0).finished.connect(l.queue_free)
 	Audio.sfx("boom", 4.0, 0.1)
 	if controls and active:
-		controls.notify("SHER-1 CRASH!  WAPAS HANGAR...", WRECK_SECS)
+		controls.notify(title + " CRASH!  WAPAS HANGAR...", WRECK_SECS)
 
 
 func _wreck_tick(delta: float) -> void:

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bgb13ekcedc65"
-path="res://.godot/imported/vikrant_vikrant_albedo.png-8035967978f72e9e952edf1226fcfdb5.ctex"
+path.s3tc="res://.godot/imported/vikrant_vikrant_albedo.png-8035967978f72e9e952edf1226fcfdb5.s3tc.ctex"
+path.etc2="res://.godot/imported/vikrant_vikrant_albedo.png-8035967978f72e9e952edf1226fcfdb5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f68212aaefe7a7a04bea7328861299c6"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/vikrant/vikrant_vikrant_albedo.png"
-dest_files=["res://.godot/imported/vikrant_vikrant_albedo.png-8035967978f72e9e952edf1226fcfdb5.ctex"]
+dest_files=["res://.godot/imported/vikrant_vikrant_albedo.png-8035967978f72e9e952edf1226fcfdb5.s3tc.ctex", "res://.godot/imported/vikrant_vikrant_albedo.png-8035967978f72e9e952edf1226fcfdb5.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

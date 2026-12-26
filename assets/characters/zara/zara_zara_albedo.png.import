@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://qp7n7jimrucp"
-path="res://.godot/imported/zara_zara_albedo.png-c922c3c279618a19d855efc34c2e94ed.ctex"
+path.s3tc="res://.godot/imported/zara_zara_albedo.png-c922c3c279618a19d855efc34c2e94ed.s3tc.ctex"
+path.etc2="res://.godot/imported/zara_zara_albedo.png-c922c3c279618a19d855efc34c2e94ed.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "354adb3701d5dd077fdf8b9cfa261081"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/zara/zara_zara_albedo.png"
-dest_files=["res://.godot/imported/zara_zara_albedo.png-c922c3c279618a19d855efc34c2e94ed.ctex"]
+dest_files=["res://.godot/imported/zara_zara_albedo.png-c922c3c279618a19d855efc34c2e94ed.s3tc.ctex", "res://.godot/imported/zara_zara_albedo.png-c922c3c279618a19d855efc34c2e94ed.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

@@ -3,22 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c3wjjbb84gx3w"
-path="res://.godot/imported/kabaadi_Image_0.jpg-6fa0393134f44a6a8062a437d8ae7fb6.ctex"
+path.s3tc="res://.godot/imported/kabaadi_Image_0.jpg-6fa0393134f44a6a8062a437d8ae7fb6.s3tc.ctex"
+path.etc2="res://.godot/imported/kabaadi_Image_0.jpg-6fa0393134f44a6a8062a437d8ae7fb6.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "66747360b188d6224b3091b7ff3f3a36"
+"md5": "e0e1ac84b986651b53fcb42550c88cff"
 }
 
 [deps]
 
 source_file="res://assets/world/cars/kabaadi_Image_0.jpg"
-dest_files=["res://.godot/imported/kabaadi_Image_0.jpg-6fa0393134f44a6a8062a437d8ae7fb6.ctex"]
+dest_files=["res://.godot/imported/kabaadi_Image_0.jpg-6fa0393134f44a6a8062a437d8ae7fb6.s3tc.ctex", "res://.godot/imported/kabaadi_Image_0.jpg-6fa0393134f44a6a8062a437d8ae7fb6.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

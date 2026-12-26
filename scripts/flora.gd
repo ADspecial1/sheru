@@ -6,7 +6,7 @@ extends Node3D
 
 const DIR := "res://assets/world/nature/"
 const BIN := DIR + "flora.bin"
-const NEAR_END := 130.0
+const NEAR_END := 90.0
 const FAR_END := 1000.0
 const FAR := {"blob": "neem_far", "cone": "pine_far"}
 ## runtime plants: far shape, far scale vs neem_far, far tint (mid leaf colour); keep in step with bake_terrain.py SPECIES
@@ -51,7 +51,14 @@ func build() -> void:
 	var far := {"blob": [], "cone": []}
 	for sp in _plants:
 		var xs: Array = _plants[sp]
-		_mmi(_mesh(sp, false), xs, NEAR_END + 60.0 if not sp in NO_FAR else (80.0 if sp.begins_with("bed_") else 160.0), false, PackedFloat32Array())
+		var cells := {}   # one group per 128 m block: the range is measured from a group's middle, so one group for the whole map was never near
+		for x: Transform3D in xs:
+			var key := Vector2i((Vector2(x.origin.x, x.origin.z) / 128.0).floor())
+			if not cells.has(key):
+				cells[key] = []
+			cells[key].append(x)
+		for part in cells.values():
+			_mmi(_mesh(sp, false), part, (NEAR_END if not sp in NO_FAR else (80.0 if sp.begins_with("bed_") else 160.0)) + 91.0)   # + half a block's diagonal
 		if SPECIES.has(sp):
 			var info: Array = SPECIES[sp]
 			for x: Transform3D in xs:
@@ -60,11 +67,15 @@ func build() -> void:
 	for shape in far:
 		if far[shape].is_empty():
 			continue
-		var mm := _new_mm(_mesh(FAR[shape], true), far[shape].size(), true)
-		for i in far[shape].size():
-			mm.set_instance_transform(i, far[shape][i][0])
-			mm.set_instance_color(i, far[shape][i][1])
-		_add(mm, FAR_END, true)
+		var blocks := {}   # 512 m blocks, like the baked ones: the range counts from a block's middle
+		for f in far[shape]:
+			blocks.get_or_add(Vector2i((Vector2(f[0].origin.x, f[0].origin.z) / 512.0).floor()), []).append(f)
+		for list: Array in blocks.values():
+			var mm := _new_mm(_mesh(FAR[shape], true), list.size(), true)
+			for i in list.size():
+				mm.set_instance_transform(i, list[i][0])
+				mm.set_instance_color(i, list[i][1])
+			_add(mm, FAR_END, true)
 	print("[flora] %d trees/rocks" % trees)
 
 
@@ -91,13 +102,29 @@ func _spawn(p: Array) -> void:
 	var n: int = p[3]
 	var o: int = p[4]
 	if p[1] == "near":
-		var mm := _new_mm(_mesh(p[2], false), n, false)
-		mm.buffer = _data.slice(o, o + n * 12)
-		_add(mm, (NEAR_END if not p[2] in NO_FAR else 100.0) + 181.0, false)   # + half a 256 m cell's diagonal
+		_near_parts(p[2], o, n)
 	else:
 		var mm2 := _new_mm(_mesh(FAR[p[2]], true), n, true)
 		mm2.buffer = _data.slice(o, o + n * 16)
 		_add(mm2, FAR_END, true)
+
+
+## One MultiMesh per 128 m block of a baked 256 m one.
+func _near_parts(sp: String, o: int, n: int) -> void:
+	var rows := {}
+	for i in n:
+		var k := o + i * 12   # row-major 3 x 4: x at 3, z at 11
+		var key := Vector2i(floori(_data[k + 3] / 128.0), floori(_data[k + 11] / 128.0))
+		if not rows.has(key):
+			rows[key] = []
+		rows[key].append(k)
+	for list: Array in rows.values():
+		var buf := PackedFloat32Array()
+		for k: int in list:
+			buf.append_array(_data.slice(k, k + 12))
+		var mm := _new_mm(_mesh(sp, false), list.size(), false)
+		mm.buffer = buf
+		_add(mm, (NEAR_END if not sp in NO_FAR else 100.0) + 91.0, false)
 
 
 func _new_mm(mesh: Mesh, n: int, colors: bool) -> MultiMesh:
@@ -109,7 +136,7 @@ func _new_mm(mesh: Mesh, n: int, colors: bool) -> MultiMesh:
 	return mm
 
 
-func _mmi(mesh: Mesh, xs: Array, vis: float, _far: bool, _buf: PackedFloat32Array) -> void:
+func _mmi(mesh: Mesh, xs: Array, vis: float) -> void:
 	var mm := _new_mm(mesh, xs.size(), false)
 	for i in xs.size():
 		mm.set_instance_transform(i, xs[i])
@@ -125,6 +152,48 @@ func _add(mm: MultiMesh, vis: float, far: bool) -> void:
 	add_child(mi)
 
 
+## Trees with real leaves (tools/make_trees.py): leaf cards + bark. The tint lands every species near its far colour.
+const PALE := ["peepal", "banyan", "palm", "palm2"]
+static var _reals := {}
+
+
+static func _real(part: String, name: String, far: bool, near_end: float) -> ShaderMaterial:
+	var pale := name in PALE
+	var key := "%s %s %s %s" % [part, far, pale, near_end]
+	if not _reals.has(key):
+		var m := ShaderMaterial.new()
+		if part == "bark":
+			m.shader = load(DIR + "tree.gdshader")
+			m.set_shader_parameter("bark_tex", load(DIR + "bark.jpg"))
+			m.set_shader_parameter("barky", true)
+			m.set_shader_parameter("albedo", Color(1.25, 1.22, 1.16) if pale else Color(0.8, 0.76, 0.72))
+		else:
+			m.shader = load(DIR + "leaf.gdshader")
+			m.set_shader_parameter("tex", load(DIR + ("frond.png" if part == "frond" else "leaves.png")))
+		m.set_shader_parameter("near_end", near_end)
+		m.set_shader_parameter("far_mode", far)
+		_reals[key] = m
+	return _reals[key]
+
+
+## The old low-poly props, by the real plant that stands in for them: [file, height old / new].
+const STAND_IN := {"palm_a": ["palm", 0.38], "palm_b": ["palm2", 0.45], "tree_lo": ["neem", 0.3], "bush": ["shrub", 1.0], "bush_flowers": ["shrub_flower", 1.05]}
+static var _stand := {}
+
+
+## Mesh for a prop used in a MultiMesh: null = keep the prop's own.
+static func stand_in(prop: String) -> ArrayMesh:
+	if not STAND_IN.has(prop):
+		return null
+	if not _stand.has(prop):
+		var src: Node3D = load(DIR + STAND_IN[prop][0] + ".glb").instantiate()
+		_stand[prop] = (src.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh.duplicate()
+		src.free()
+		for i in _stand[prop].get_surface_count():
+			_stand[prop].surface_set_material(i, _real(_stand[prop].surface_get_material(i).resource_name, STAND_IN[prop][0], false, 1.0e6))
+	return _stand[prop]
+
+
 ## The kit mesh with its flat-colour materials swapped for tree.gdshader (near: per-surface colour;
 ## far: leaf shade × instance tint, bark untinted). Rocks/garden pieces never fade to a far version.
 func _mesh(name: String, far: bool) -> ArrayMesh:
@@ -137,6 +206,12 @@ func _mesh(name: String, far: bool) -> ArrayMesh:
 	src.free()
 	for i in mesh.get_surface_count():
 		var old := mesh.surface_get_material(i) as StandardMaterial3D
+		if old and old.resource_name in ["leaf", "frond", "bark"]:
+			mesh.surface_set_material(i, _real(old.resource_name, name, far, NEAR_END))
+			continue
+		if name.begins_with("rock"):
+			mesh.surface_set_material(i, Beast.tex_mat("rock", 2.6, Color(1.0, 0.97, 0.92), 0.95))
+			continue
 		var m := ShaderMaterial.new()
 		m.shader = _shader
 		m.set_shader_parameter("near_end", NEAR_END if not name in NO_FAR else 1.0e6)

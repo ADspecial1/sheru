@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cw25io0h73i4i"
-path="res://.godot/imported/goat_Atlas.png-62ce72df77f5399587379ee41eb9fc40.ctex"
+path.s3tc="res://.godot/imported/goat_Atlas.png-62ce72df77f5399587379ee41eb9fc40.s3tc.ctex"
+path.etc2="res://.godot/imported/goat_Atlas.png-62ce72df77f5399587379ee41eb9fc40.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "dac414321d33da82b685f85877ee23ee"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/world/animals/goat_Atlas.png"
-dest_files=["res://.godot/imported/goat_Atlas.png-62ce72df77f5399587379ee41eb9fc40.ctex"]
+dest_files=["res://.godot/imported/goat_Atlas.png-62ce72df77f5399587379ee41eb9fc40.s3tc.ctex", "res://.godot/imported/goat_Atlas.png-62ce72df77f5399587379ee41eb9fc40.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

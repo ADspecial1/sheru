@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bop15vv1enpqj"
-path="res://.godot/imported/k_racefuture_colormap.png-227d1f11b3c0e02f21bcbe3d696b0b5b.ctex"
+path.s3tc="res://.godot/imported/k_racefuture_colormap.png-227d1f11b3c0e02f21bcbe3d696b0b5b.s3tc.ctex"
+path.etc2="res://.godot/imported/k_racefuture_colormap.png-227d1f11b3c0e02f21bcbe3d696b0b5b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8fa2e771fb74ce0bd4942f13b0fb9a3c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/world/cars/k_racefuture_colormap.png"
-dest_files=["res://.godot/imported/k_racefuture_colormap.png-227d1f11b3c0e02f21bcbe3d696b0b5b.ctex"]
+dest_files=["res://.godot/imported/k_racefuture_colormap.png-227d1f11b3c0e02f21bcbe3d696b0b5b.s3tc.ctex", "res://.godot/imported/k_racefuture_colormap.png-227d1f11b3c0e02f21bcbe3d696b0b5b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -5,6 +5,17 @@ class_name Toon
 
 const SHADER := preload("res://assets/shaders/toon_character.gdshader")
 const OUTLINE := preload("res://assets/shaders/outline.gdshader")
+static var _hair: Shader = null
+
+
+## Same look with cut-out alpha, both sides (Sheru's mane strands). Separate shader: alpha test on every character costs fill rate.
+static func _hair_shader() -> Shader:
+	if _hair == null:
+		_hair = Shader.new()
+		_hair.code = SHADER.code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode cull_disabled, alpha_to_coverage;") \
+			.replace("	ALBEDO = t.rgb;", "	ALBEDO = t.rgb * COLOR.rgb;") \
+			.replace("	ROUGHNESS = roughness;", "	ALPHA = t.a;\n	ALPHA_SCISSOR_THRESHOLD = 0.35;\n	ALPHA_ANTIALIASING_EDGE = 0.25;\n	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));\n	ROUGHNESS = roughness;")
+	return _hair
 
 
 ## Replace every surface material under `root` with a ShaderMaterial copy of it.
@@ -26,9 +37,11 @@ static func apply(root: Node, outline_px := 0.0, rim := Color(1.0, 0.85, 0.55)) 
 		for s in mesh.get_surface_count():
 			var src = mi.get_active_material(s)
 			var m := ShaderMaterial.new()
-			m.shader = SHADER
+			m.shader = _hair_shader() if src is BaseMaterial3D and src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else SHADER
 			m.set_shader_parameter("rim_color", rim)
 			if src is BaseMaterial3D:
+				if src.resource_name.begins_with("M_Sheru"):   # cream fur: warm shadows (the default lavender turned it grey)
+					m.set_shader_parameter("shade_color", Color(0.76, 0.69, 0.62))
 				m.set_shader_parameter("albedo", src.albedo_color)
 				if src.albedo_texture:
 					m.set_shader_parameter("albedo_tex", src.albedo_texture)
@@ -40,7 +53,8 @@ static func apply(root: Node, outline_px := 0.0, rim := Color(1.0, 0.85, 0.55)) 
 				if src.normal_enabled and src.normal_texture:
 					m.set_shader_parameter("normal_tex", src.normal_texture)
 					m.set_shader_parameter("use_normal", true)
-				if src.metallic > 0.5:  # gold, chains, frames: tight bright highlight
+				if src.metallic > 0.5 and src.metallic_texture == null:  # (a baked map says itself where the metal is; suits glared like plastic)
+					# gold, chains, frames: tight bright highlight
 					m.set_shader_parameter("spec_size", 0.45)
 					m.set_shader_parameter("spec_strength", 0.9)
 			if outline:

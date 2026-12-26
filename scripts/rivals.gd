@@ -9,16 +9,16 @@ extends Node
 const CarScript := preload("res://scripts/car.gd")
 const LifeScript := preload("res://scripts/life.gd")
 const R := {
-	"naag":  {"gang": "SAAP GANG", "kind": "naag", "car": "traffic_suv", "hp": 2, "dmg": 0.04, "speed": 6.6,
-		"scale": 1.0, "ram": 0.08, "reward": 200000, "col": Color(0.45, 1, 0.35),
+	"naag":  {"gang": "SAAP GANG", "kind": "naag", "car": "traffic_suv", "hp": 3, "dmg": 0.05, "speed": 6.6,
+		"scale": 1.0, "ram": 0.08, "reward": 100000, "col": Color(0.45, 1, 0.35),
 		"yell": "NAAGRAJ'S SNAKES ARE HUNTING YOU!"},
-	"bhalu": {"gang": "BHALU SENA", "kind": "bhalu", "car": "traffic_lux", "hp": 3, "dmg": 0.06, "speed": 7.4,
-		"scale": 1.15, "ram": 0.12, "reward": 500000, "col": Color(1, 0.75, 0.25),
+	"bhalu": {"gang": "BHALU SENA", "kind": "bhalu", "car": "traffic_lux", "hp": 5, "dmg": 0.07, "speed": 7.4,
+		"scale": 1.15, "ram": 0.12, "reward": 250000, "col": Color(1, 0.75, 0.25),
 		"yell": "BHALU SARDAR SENT HIS ARMY!"},
 }
 const LOSE_DIST := 160.0
 const SAFE := 120.0          # no ambush this close to Singh Niwas (0, 0, 0)
-const MAX_HITTERS := 2       # only the 2 nearest thugs swing at once: tough, but a kid can still win
+const MAX_HITTERS := 3       # only the 3 nearest thugs swing at once: tough, but it can be won
 
 var fr
 var who := ""                # squad owner ("" = no squad)
@@ -226,7 +226,17 @@ func _update_thugs(delta: float) -> void:
 				if l < 1.1 and l > 0.001:
 					to += aw / l * (1.1 - l) * 3.0
 		var dist := to.length()
-		if attacker and dme < 1.9 and th["cd"] <= 0.0 and not fr.driving:
+		var ally: Node3D = fr.sena.ally_near(n.global_position, 3.0) if fr.sena and th["cd"] <= 0.0 and dme > 1.9 else null
+		if ally:   # a bodyguard in reach gets it
+			th["cd"] = 1.1 + randf() * 0.6
+			th["t"] = 0.5
+			var fa := ally.global_position - n.global_position
+			n.rotation.y = atan2(-fa.x, -fa.z)
+			if ap:
+				ap.play("punch1" if randf() < 0.6 else "kick", 0.1)
+			for k in (2 if who == "bhalu" else 1):
+				fr.sena.ally_hit(ally)
+		elif attacker and dme < 1.9 and th["cd"] <= 0.0 and not fr.driving:
 			th["cd"] = 1.4 + randf() * 0.7
 			th["t"] = 0.5
 			if ap:
@@ -234,13 +244,12 @@ func _update_thugs(delta: float) -> void:
 			fr.street._hurt(d["dmg"] * (1.6 if th["boss"] else 1.0))
 		elif dist > 0.3:
 			var p := n.global_position + to / dist * minf(d["speed"] * (1.0 if attacker or dme > 5.0 else 0.45) * delta, dist)
-			p.y = _ground(p)
-			n.global_position = p
-			var clip := "run" if attacker or dme > 5.0 else "walk"
-			if ap and ap.current_animation != clip:
-				ap.play(clip, 0.2)
+			fr.stand(n, p, delta)
+			n.rotation.y = atan2(-to.x, -to.z)   # look where you walk: circling while facing Sheru was a sideways / backwards glide
+			Beast.gait(ap, d["speed"] * (1.0 if attacker or dme > 5.0 else 0.45))
 		elif ap and not ap.current_animation in ["stand", "roar"]:
 			ap.play("roar" if randf() < 0.3 and ap.has_animation("roar") else "stand", 0.2)   # taunt from the ring
+			ap.speed_scale = 1.0
 		elif ap and ap.current_animation == "roar" and not ap.is_playing():
 			ap.play("stand", 0.2)
 
@@ -254,9 +263,12 @@ func _on_punch(hit_pos: Vector3, _fwd: Vector3) -> void:
 		if t["hp"] > 0 and dd < bd:
 			best = t
 			bd = dd
-	if best == null:
-		return
-	best["hp"] -= 1
+	if best != null:
+		hit(best)
+
+
+func hit(best: Dictionary, n := 1) -> void:
+	best["hp"] -= n
 	best["t"] = 0.4
 	fr.rig.shake = 0.15
 	Audio.sfx("hit_heavy", -2.0)

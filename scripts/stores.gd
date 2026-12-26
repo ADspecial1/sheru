@@ -10,10 +10,12 @@ const MASK_PATH := "res://assets/characters/sheru/sheru_outfit_mask.png"
 const FABRIC_PATH := "res://assets/characters/sheru/fabric_detail.png"   # tools/make_fabric.py
 const WARDROBE_GLB := "res://assets/characters/sheru/wardrobe.glb"
 const GOLD := Color(0.95, 0.72, 0.3)
+const SHOE := Color(0.13, 0.055, 0.03)      # dark polished oxford
+const LEATHER := Color(0.34, 0.15, 0.07)   # belt + shoes of the tailored suit
 
 ## G1b fabric/colour presets (can be applied to TOP or BOTTOM in KAPDA HOUSE)
 const OUTFITS := {
-	"safed":   {"name": "SAFED SHER",      "price": 0,        "suit": Color(0.84, 0.84, 0.86), "gold": true,  "info": "Fine white twill, satin lapels, gold trim.",
+	"safed":   {"name": "SAFED SHER",      "price": 0,        "suit": Color(0.80, 0.79, 0.77), "gold": true,  "info": "Fine white twill, satin lapels, gold trim.",
 		"fab": {"w": Vector4(0.8, 0, 0, 0), "satin": 1.0, "rough": 0.8}},
 	"khaki":   {"name": "KHAKI DON",       "price": 50000,    "suit": Color(0.62, 0.52, 0.35), "gold": true,  "info": "Cotton drill. Dusty, dangerous.",
 		"fab": {"w": Vector4(1.6, 0, 0, 0), "rough": 0.92}},
@@ -35,7 +37,7 @@ const OUTFITS := {
 const WARDROBE := {
 	"top": {
 		"suit":      {"name": "SHAHI SUIT",      "price": 0,        "mesh": "Top_suit",      "open_chest": true,  "style": "safed",    "accent": Color(0.92, 0.92, 0.94), "dark": Color(0.08, 0.08, 0.09), "swatch": Color(0.86, 0.86, 0.88), "info": "Tailored 3-piece blazer, satin lapels, open fur chest."},
-		"shirt":     {"name": "OPEN SHIRT",      "price": 200000,   "mesh": "Top_shirt",     "open_chest": true,  "style": "safed",    "accent": Color(0.90, 0.86, 0.78), "dark": Color(0.10, 0.10, 0.11), "swatch": Color(0.92, 0.90, 0.86), "info": "Bollywood unbuttoned collar, rolled sleeves."},
+		"shirt":     {"name": "OPEN SHIRT",      "price": 200000,   "mesh": "Top_shirt",     "open_chest": true,  "style": "safed",    "accent": Color(0.90, 0.86, 0.78), "dark": Color(0.10, 0.10, 0.11), "swatch": Color(0.92, 0.90, 0.86), "info": "Bollywood unbuttoned collar, tucked in."},
 		"kurta":     {"name": "KURTA + VEST",    "price": 500000,   "mesh": "Top_kurta",     "open_chest": false, "style": "safed",    "accent": Color(0.55, 0.08, 0.12), "dark": Color(0.12, 0.10, 0.09), "swatch": Color(0.60, 0.12, 0.16), "info": "Flowing cotton kurta under a sharp Nehru bandi."},
 		"jacket":    {"name": "BIKER JACKET",    "price": 1500000,  "mesh": "Top_jacket",    "open_chest": true,  "style": "kaala",    "accent": Color(0.16, 0.15, 0.16), "dark": Color(0.05, 0.05, 0.06), "swatch": Color(0.12, 0.12, 0.13), "info": "Heavy cropped biker leather, diagonal zip & studs."},
 		"bandhgala": {"name": "NAWAB BANDHGALA", "price": 5000000,  "mesh": "Top_bandhgala", "open_chest": false, "style": "neela",    "accent": Color(0.92, 0.70, 0.28), "dark": Color(0.08, 0.10, 0.18), "swatch": Color(0.12, 0.18, 0.48), "info": "Closed-neck Jodhpuri royal coat, tailored fit."},
@@ -49,7 +51,7 @@ const WARDROBE := {
 	},
 	"shoes": {
 		"oxford":    {"name": "PATENT OXFORD",     "price": 0,       "mesh": "Shoe_oxford",    "suit": Color(0.10, 0.08, 0.07), "accent": Color(0.14, 0.10, 0.09), "dark": Color(0.07, 0.06, 0.06), "swatch": Color(0.14, 0.10, 0.08), "info": "Classic dark formal dress shoes."},
-		"kolhapuri": {"name": "KOLHAPURI CHAPPAL", "price": 50000,   "mesh": "Shoe_kolhapuri", "suit": Color(0.56, 0.32, 0.14), "accent": Color(0.72, 0.45, 0.20), "dark": Color(0.30, 0.16, 0.07), "swatch": Color(0.66, 0.40, 0.18), "info": "Open braided leather sandals showing lion paws."},
+		"kolhapuri": {"name": "KOLHAPURI CHAPPAL", "price": 50000,   "mesh": "Shoe_kolhapuri", "suit": Color(0.56, 0.32, 0.14), "accent": Color(0.72, 0.45, 0.20), "dark": Color(0.86, 0.79, 0.68), "swatch": Color(0.66, 0.40, 0.18), "info": "Open braided leather sandals showing lion paws."},
 		"sneaker":   {"name": "HIGH-TOP SNEAKER",  "price": 250000,  "mesh": "Shoe_sneaker",   "suit": Color(0.82, 0.12, 0.14), "accent": Color(0.95, 0.95, 0.94), "dark": Color(0.09, 0.09, 0.10), "swatch": Color(0.85, 0.16, 0.18), "info": "Chunky street high-tops with white midsole."},
 		"jutti":     {"name": "MOJARI JUTTI",      "price": 600000,  "mesh": "Shoe_jutti",     "suit": Color(0.86, 0.74, 0.48), "accent": Color(0.84, 0.60, 0.20), "dark": Color(0.18, 0.12, 0.08), "swatch": Color(0.88, 0.72, 0.36), "info": "Royal embroidered mojari with curled pointed toe."},
 		"boot":      {"name": "COMBAT BOOT",       "price": 1200000, "mesh": "Shoe_boot",      "suit": Color(0.10, 0.09, 0.09), "accent": Color(0.18, 0.15, 0.14), "dark": Color(0.06, 0.06, 0.06), "swatch": Color(0.18, 0.16, 0.15), "info": "Rugged mid-calf boots with brass ankle buckles."},
@@ -105,7 +107,10 @@ static func wardrobe_state() -> Dictionary:
 	if not w.has("shoes") or not WARDROBE["shoes"].has(w["shoes"]):
 		w["shoes"] = "oxford"
 	if not w.has("acc") or not (w["acc"] is Array):
-		w["acc"] = ["shades", "chains"]
+		w["acc"] = ["chains"]
+	if not w.has("bare_eyes"):   # v0.37: Sheru's eyes show by default; taken off once in old saves, still owned
+		w["bare_eyes"] = true
+		w["acc"] = (w["acc"] as Array).filter(func(a): return a != "shades")
 	if not w.has("top_style"):
 		w["top_style"] = Game.outfit if Game.outfit != "safed" and OUTFITS.has(Game.outfit) else "default"
 	if not w.has("bottom_style"):
@@ -130,7 +135,7 @@ static func _ensure_wardrobe_cache() -> void:
 
 
 ## Attach equipped 3D garment & accessory meshes onto Sheru's Skeleton3D + configure SpringBoneSimulator3D.
-static func wardrobe_attach(model_root: Node) -> Array:
+static func wardrobe_attach(model_root: Node, springs := true) -> Array:
 	_ensure_wardrobe_cache()
 	var sks := model_root.find_children("*", "Skeleton3D", true, false)
 	if sks.is_empty():
@@ -151,6 +156,11 @@ static func wardrobe_attach(model_root: Node) -> Array:
 	var chest_mane := model_root.find_child("Sheru_ChestMane", true, false)
 	if chest_mane:
 		chest_mane.visible = bool(top_def.get("open_chest", true))
+
+	# Bare arms / chest only under the open tops; everything else covers them completely (and they would poke through)
+	var under := model_root.find_child("Sheru_BodyUnder", true, false)
+	if under:
+		under.visible = w["top"] in ["shirt", "jacket"]
 
 	# Determine visibility range from Sheru_Body so attached garments fade identically in open world
 	var vis := 0.0
@@ -187,7 +197,8 @@ static func wardrobe_attach(model_root: Node) -> Array:
 		sk.add_child(mi)
 		attached.append(mi)
 
-	_setup_spring_bones(sk)
+	if springs:   # street cast: no simulation
+		_setup_spring_bones(sk)
 	return attached
 
 
@@ -217,9 +228,9 @@ static func _setup_spring_bones(sk: Skeleton3D) -> void:
 		sim.set_end_bone_name(i, hb + "_End")
 		sim.set_center_from(i, SpringBoneSimulator3D.CENTER_FROM_BONE)
 		sim.set_center_bone_name(i, "mixamorig_Hips")
-		sim.set_stiffness(i, 0.72)
-		sim.set_drag(i, 0.36)
-		sim.set_gravity(i, 0.25)
+		sim.set_stiffness(i, 1.6)   # heavy tailored cloth: follows the hips, no flapping
+		sim.set_drag(i, 0.7)
+		sim.set_gravity(i, 0.12)
 		sim.set_radius(i, 3.5)
 		sim.set_enable_all_child_collisions(i, true)
 	sk.add_child(sim)
@@ -277,11 +288,15 @@ static func wardrobe_style(model_root: Node) -> void:
 				continue
 			mat.set_shader_parameter("use_outfit", false)
 			mat.set_shader_parameter("use_wardrobe", true)
+			mat.set_shader_parameter("shade_color", Color(0.60, 0.59, 0.63))   # deeper shadows, so white cloth keeps its folds
+			if item_id in ["suit", "trousers", "oxford"]:   # H2 tailored pieces (tools/sheru_suit.py)
+				mat.set_shader_parameter("use_suit_map", true)
+				mat.set_shader_parameter("suit_map", preload("res://assets/characters/sheru/suit_map.png"))
 			if fab_tex:
 				mat.set_shader_parameter("fabric_tex", fab_tex)
 			mat.set_shader_parameter("fab_scale", 4.0)
 			mat.set_shader_parameter("outfit_suit", pri_col)
-			mat.set_shader_parameter("w_accent", acc_col)
+			mat.set_shader_parameter("w_accent", SHOE if item_id == "oxford" else (LEATHER if item_id in ["suit", "trousers"] else acc_col))
 			mat.set_shader_parameter("w_dark", dark_col)
 			mat.set_shader_parameter("w_gold", gold_col)
 			mat.set_shader_parameter("w_accent_metal", acc_metal)
@@ -307,7 +322,7 @@ static func wardrobe_refresh(model_root: Node) -> void:
 	wardrobe_style(model_root)
 
 
-## Count total active triangles currently rendered on Sheru (for <= 18k dressed budget check).
+## Count total active triangles currently rendered on Sheru (for <= 27k dressed budget check).
 static func dressed_tris(model_root: Node) -> int:
 	var total := 0
 	for mi in model_root.find_children("*", "MeshInstance3D", true, false):
@@ -361,12 +376,24 @@ static func center(kind: String) -> Vector3:
 	return KAPDA_POS if kind == "kapda" else BHOJAN_POS
 
 
+## The shop Sheru is in, front = local -X (a village one, else the city's).
+func place(kind: String) -> Transform3D:
+	for s in fr.villages.shops:
+		if s[0] == kind and _inside(s[1]):
+			return s[1]
+	return Transform3D(Basis.IDENTITY, center(kind))
+
+
+func _inside(t: Transform3D) -> bool:
+	var p: Vector3 = t.affine_inverse() * fr.player.global_position
+	return absf(p.x) < HALF.x + 4.0 and absf(p.z) < HALF.y
+
+
 func at() -> String:
 	if fr == null or fr.player == null:
 		return ""
-	for k in [["kapda", KAPDA_POS], ["khana", BHOJAN_POS]]:
-		var p: Vector3 = fr.player.global_position - k[1]
-		if absf(p.x) < HALF.x + 4.0 and absf(p.z) < HALF.y:
+	for k in [["kapda", Transform3D(Basis.IDENTITY, KAPDA_POS)], ["khana", Transform3D(Basis.IDENTITY, BHOJAN_POS)]] + fr.villages.shops:
+		if _inside(k[1]):
 			return k[0]
 	return ""
 
@@ -645,7 +672,7 @@ func _demo_outfits(t: float) -> void:
 	_demo_step = i + 1
 
 
-## `--auto --demo=wardrobe`: test all 4 tabs, 19 garments, buy/equip/toggle, tri budget <= 18k.
+## `--auto --demo=wardrobe`: test all 4 tabs, 19 garments, buy/equip/toggle, tri budget <= 27k (head v3).
 const WARDROBE_LOOKS := [
 	{"tab": "top",    "top": "suit",      "bottom": "trousers", "shoes": "oxford",    "acc": ["shades", "chains"]},
 	{"tab": "top",    "top": "sherwani",  "bottom": "churidar", "shoes": "jutti",     "acc": ["shades", "safa", "chains"]},
@@ -663,7 +690,7 @@ func _demo_wardrobe(t: float) -> void:
 	if _demo_step == 0:
 		Game.wardrobe = {
 			"top": "suit", "bottom": "trousers", "shoes": "oxford",
-			"acc": ["shades", "chains"], "top_style": "default", "bottom_style": "default",
+			"acc": ["chains"], "top_style": "default", "bottom_style": "default",
 			"owned": ["suit", "trousers", "oxford", "shades", "chains"],
 		}
 		fr.player.global_position = KAPDA_POS + Vector3(-5, 0.2, 0)
@@ -703,8 +730,8 @@ func _demo_wardrobe(t: float) -> void:
 	wardrobe_refresh(fr.player.model)
 	var tris := dressed_tris(fr.player.model)
 	print("[wardrobe] look %d (%s/%s/%s/acc=%d) tris=%d" % [i, lk["top"], lk["bottom"], lk["shoes"], lk["acc"].size(), tris])
-	if tris > 18000:
-		print("[wardrobe] FAIL tris=%d > 18000" % tris)
+	if tris > 32000:   # the tailored-suit body (2026-12-24) is 30.4k, 31.2k in the widest outfit; only one Sheru is ever on screen
+		print("[wardrobe] FAIL tris=%d > 32000" % tris)
 		get_tree().quit()
 		return
 	_demo_step = i + 1

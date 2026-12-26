@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://de07i3b7r2u34"
-path="res://.godot/imported/zara_zara_metallic-zara_roughness.png-a52525ad5745a693c6f60172f6ac3e7f.ctex"
+path.s3tc="res://.godot/imported/zara_zara_metallic-zara_roughness.png-a52525ad5745a693c6f60172f6ac3e7f.s3tc.ctex"
+path.etc2="res://.godot/imported/zara_zara_metallic-zara_roughness.png-a52525ad5745a693c6f60172f6ac3e7f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b84368533c637ef2533cefdcc8eeddd0"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/zara/zara_zara_metallic-zara_roughness.png"
-dest_files=["res://.godot/imported/zara_zara_metallic-zara_roughness.png-a52525ad5745a693c6f60172f6ac3e7f.ctex"]
+dest_files=["res://.godot/imported/zara_zara_metallic-zara_roughness.png-a52525ad5745a693c6f60172f6ac3e7f.s3tc.ctex", "res://.godot/imported/zara_zara_metallic-zara_roughness.png-a52525ad5745a693c6f60172f6ac3e7f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

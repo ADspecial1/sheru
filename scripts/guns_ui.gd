@@ -50,7 +50,7 @@ func _draw() -> void:
 		return
 	_btns = {}
 	var s := get_viewport_rect().size
-	draw_rect(Rect2(Vector2.ZERO, s), Color(0.05, 0.035, 0.03, 0.97))
+	draw_rect(Rect2(Vector2.ZERO, s), Color(UIKit.NIGHT, 0.97))
 	UIKit.text(self, UIKit.bold(), Vector2(28, 62), "BANDOOK GHAR", 52, UIKit.GOLD)
 	UIKit.text(self, UIKit.ui(), Vector2(30, 92), "CASH  ₹%s   •   RANGE BEST  %d" % [LifeScript._fmt(int(guns.fr.money)), int(Game.arsenal["best"])], 24, Color(1, 1, 1, 0.7))
 	var tx := s.x * 0.4
@@ -85,44 +85,57 @@ func _row(a: Rect2, i: int, n: int, highlight: bool) -> Rect2:
 	var rh := (a.size.y - (n - 1) * 10) / float(n)
 	var k := clampf((_t - i * 0.05) / 0.25, 0.0, 1.0)
 	var r := Rect2(a.position.x, a.position.y + i * (rh + 10) + (1.0 - k) * 30, a.size.x, rh)
-	UIKit.panel(self, r, 14, UIKit.GOLD if highlight else UIKit.GOLD_DARK, Color(0.12, 0.1, 0.07, 0.95) if highlight else UIKit.PANEL, 2)
+	UIKit.panel(self, r, 14, UIKit.GOLD if highlight else UIKit.GOLD_DARK, UIKit.CARD if highlight else UIKit.PANEL, 2)
 	return r
-
-
-func _stats(g: Dictionary) -> String:
-	var dmg: int = g["hits"] * g["pellets"]
-	return "DMG %d  •  RANGE %dm  •  %s" % [dmg, int(g["range"]), "AREA BLAST" if g["splash"] > 0.0 else "%.1f SHOTS/S" % (1.0 / g["rate"])]
 
 
 func _draw_shop(a: Rect2, tip: String) -> void:
 	var ids: Array = (CATS[cat][1] as Array).filter(func(x): return GunsScript.GUNS.has(x))
+	var cols := 2 if ids.size() <= 4 else 3
+	var rows := ceili(ids.size() / float(cols))
+	var cw := (a.size.x - (cols - 1) * 14.0) / cols
+	var ch := (a.size.y - (rows - 1) * 14.0) / rows
 	for i in ids.size():
 		var id: String = ids[i]
 		var g: Dictionary = GunsScript.GUNS[id]
 		var mine: bool = Game.arsenal["owned"].has(id)
-		var r := _row(a, i, ids.size(), id == tip)
-		var cy := r.position.y + r.size.y / 2
-		var deal: bool = id == GunsScript.deal_id()
-		var tp := "res://assets/ui/weapons/%s.png" % id   # owner's weapon art
-		var tx := r.position.x + 20.0
-		if UIKit.tex(tp):
-			var sz := r.size.y - 6.0
-			draw_texture_rect(UIKit.tex(tp), Rect2(r.position.x + 10, cy - sz / 2, sz, sz), false)
-			tx += sz + 4.0
-		UIKit.text(self, UIKit.bold(), Vector2(tx, cy - 2), g["name"], 26, Color.WHITE)
-		UIKit.text(self, UIKit.ui(), Vector2(tx, cy + 20), g["info"], 18, Color(1, 1, 1, 0.55))
-		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + r.size.x * 0.42, cy + 9), _stats(g), 22, Color(0.5, 1, 0.6))
-		if deal and not mine:
-			UIKit.text(self, UIKit.bold(), Vector2(r.end.x - 470, cy + 9), "AAJ KI DEAL −30%", 24, UIKit.RED)
-		var br := Rect2(r.end.x - 290, cy - 22, 270, 44)
+		var k := clampf((_t - i * 0.05) / 0.25, 0.0, 1.0)
+		var r := Rect2(a.position.x + (i % cols) * (cw + 14), a.position.y + (i / cols) * (ch + 14) + (1.0 - k) * 30, cw, ch)
+		var glow: Color = GLOW[(i + cat * 2) % GLOW.size()]
+		UIKit.panel(self, r, 16, Color(glow, 0.9) if id == tip else UIKit.GOLD_DARK, Color(UIKit.NIGHT, 0.95), 3 if id == tip else 1)
+		var pic := Rect2(r.position + Vector2(4, 4), Vector2(r.size.x - 8, r.size.y - 112))
+		var gc := pic.get_center()
+		var fan := PackedVector2Array([gc])   # soft light behind the gun
+		var fc := PackedColorArray([Color(glow, 0.62)])
+		for q in 33:
+			fan.append(gc + Vector2.from_angle(TAU * q / 32.0) * pic.size * 0.5)
+			fc.append(Color(glow, 0.0))
+		for q in range(1, 33):
+			draw_polygon(PackedVector2Array([fan[0], fan[q], fan[q + 1]]), PackedColorArray([fc[0], fc[q], fc[q + 1]]))
+		var tx := UIKit.tex("res://assets/ui/weapons/%s.png" % id)   # owner's weapon art
+		if tx:
+			var sz := minf(pic.size.y * 1.35, pic.size.x * 0.8)   # the art has empty space around it
+			draw_texture_rect(tx, Rect2(gc - Vector2(sz, sz) / 2.0, Vector2(sz, sz)), false)
+		var y := r.end.y - 84.0
+		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + 18, y), g["name"], 32 if cols == 2 else 28, UIKit.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, -1, 4)
+		var st := "DMG %d   %dm" % [g["hits"] * g["pellets"], int(g["range"])]
+		if cols == 2:
+			st += "   BLAST" if g["splash"] > 0.0 else ("   AUTO" if g.get("auto", false) else "")
+		UIKit.text(self, UIKit.bold(), Vector2(r.position.x, y), st, 24 if cols == 2 else 22, Color(0.8, 0.86, 0.94), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 18, 4)
+		if id == GunsScript.deal_id() and not mine:
+			UIKit.text(self, UIKit.bold(), r.position + Vector2(18, 36), "AAJ KI DEAL −30%", 26, UIKit.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
+		var br := Rect2(r.position.x + 18, r.end.y - 68, r.size.x - 36, 52)
 		if mine and g["box"] == 0:
-			UIKit.text(self, UIKit.bold(), br.position + Vector2(0, 32), "OWNED  •  AMMO = CASH", 24, Color(0.5, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
+			UIKit.text(self, UIKit.bold(), br.position + Vector2(0, 36), "OWNED, AMMO = CASH", 27, Color(0.5, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
 		elif mine:
 			UIKit.rect_button(self, br, "+%d AMMO  ₹%s" % [g["box"], LifeScript._fmt(g["box_price"])], guns.fr.money >= g["box_price"])
 			_btns["ammo_" + id] = br
 		else:
 			UIKit.rect_button(self, br, "BUY  ₹%s" % LifeScript._fmt(GunsScript.price(id)), guns.fr.money >= GunsScript.price(id))
 			_btns["buy_" + id] = br
+
+
+const GLOW := [Color(0.88, 0.54, 0.17), Color(1.0, 0.18, 0.49), Color(0.13, 0.79, 0.55), Color(0.18, 0.71, 1.0), Color(0.56, 0.42, 1.0)]
 
 
 func _draw_inv(a: Rect2) -> void:
@@ -137,13 +150,13 @@ func _draw_inv(a: Rect2) -> void:
 		var on: bool = guns.gun() == id
 		var r := _row(a, i, n, on)
 		var cy := r.position.y + r.size.y / 2
-		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + 24, cy + 10), ("> " if on else "") + g["name"], 32, UIKit.GOLD if on else Color.WHITE)
+		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + 24, cy + 10), ("> " if on else "") + g["name"], 28, UIKit.GOLD if on else Color.WHITE)
 		var am: int = guns.ammo(id)
 		var cash: bool = g["box"] == 0
-		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + r.size.x * 0.32, cy + 10), "AMMO = CASH" if cash else "AMMO  %d" % am, 28, Color(0.5, 1, 0.6) if am > 0 or cash else UIKit.RED)
+		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + r.size.x * 0.29, cy + 10), "USES CASH" if cash else "AMMO  %d" % am, 28, Color(0.5, 1, 0.6) if am > 0 or cash else UIKit.RED)
 		var lv: int = guns.level(id)
 		var nxt: String = "MAX" if lv >= GunsScript.MASTERY.size() else "%d/%d" % [guns.xp(id), GunsScript.MASTERY[lv]]
-		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + r.size.x * 0.46, cy + 10), "MK %s  %s" % [["I", "II", "III", "IV"][lv], nxt], 26, UIKit.GOLD_LIGHT)
+		UIKit.text(self, UIKit.bold(), Vector2(r.position.x + r.size.x * 0.29 + 135, cy + 10), "MK %s  %s" % [["I", "II", "III", "IV"][lv], nxt], 26, UIKit.GOLD_LIGHT)
 		if not cash:
 			var ar := Rect2(r.end.x - 600, cy - 26, 290, 52)
 			UIKit.rect_button(self, ar, "+%d  ₹%s" % [g["box"], LifeScript._fmt(g["box_price"])], false)

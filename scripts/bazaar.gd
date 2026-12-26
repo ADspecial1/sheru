@@ -489,7 +489,7 @@ func _process(delta: float) -> void:
 	for k: Dictionary in _keepers:
 		var m: Node3D = k["node"]
 		var d := m.global_position.distance_to(me)
-		if d > 30.0:
+		if d > 30.0 or k.get("out", 0.0) > 0.0:   # react.gd has him
 			continue
 		k["t"] = float(k["t"]) - delta
 		if k["t"] <= 0.0:   # next call-out every 5 s
@@ -499,7 +499,7 @@ func _process(delta: float) -> void:
 			if k["ap"] and k["ap"].has_animation("talk"):
 				k["ap"].play("talk", 0.2)
 		var to: Vector3 = me - m.global_position
-		var want: float = atan2(to.x, to.z) if d < 10.0 else float(k["yaw"])   # turn to Sheru when he is close
+		var want: float = atan2(-to.x, -to.z) if d < 10.0 else float(k["yaw"])   # turn to Sheru when he is close
 		m.rotation.y = lerp_angle(m.rotation.y, want, minf(1.0, delta * 4.0))
 	# mandir bell: rings when Sheru walks under it (on foot), swings and settles
 	_bell_cd -= delta

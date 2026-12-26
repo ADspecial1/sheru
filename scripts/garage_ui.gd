@@ -73,7 +73,7 @@ func _ready() -> void:
 	disc.radial_segments = 48
 	var stage := Node3D.new()
 	_vp.add_child(stage)
-	Beast.part(stage, disc, Color(1, 0.78, 0.25), Vector3(0, -0.06, 0), Vector3.ONE, Vector3.ZERO, 0.25, 0.7)
+	Beast.part(stage, disc, Color(0.05, 0.3, 0.36), Vector3(0, -0.06, 0), Vector3.ONE, Vector3.ZERO, 0.25, 0.7)
 	visible = false
 
 
@@ -94,7 +94,7 @@ func _refresh() -> void:
 	kinds = []
 	for k in CarScript.KINDS:
 		var sp: Dictionary = CarScript.KINDS[k]
-		if sp["name"] == "" or k.begins_with("traffic"):
+		if sp["name"] == "" or k.begins_with("traffic") or sp.has("steal") and not ResourceLoader.exists(CarScript.glb(k)):
 			continue
 		var mine := _owned(k)
 		var show: bool = [true, mine, k in forsale or mine and sp.has("price"), sp.get("hidden", false)][tab]
@@ -118,7 +118,8 @@ func _select(k: String) -> void:
 	_paint_mats = []
 	if k == "":
 		return
-	_model = load("res://assets/world/cars/%s.glb" % k).instantiate()
+	_model = load(CarScript.glb(k)).instantiate()
+	CarScript.wrap_model(_model, k)
 	_pivot.add_child(_model)
 	var locked_hidden: bool = CarScript.KINDS[k].get("hidden", false) and not _owned(k) and not k in forsale   # on sale in the showroom = shown
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
@@ -126,13 +127,16 @@ func _select(k: String) -> void:
 		for si in mesh.get_surface_count():
 			var sm := mesh.surface_get_material(si)
 			if locked_hidden:   # silhouette until found
+				(mi as MeshInstance3D).material_overlay = null
 				var dark := StandardMaterial3D.new()
 				dark.albedo_color = Color(0.02, 0.02, 0.025)
 				(mi as MeshInstance3D).set_surface_override_material(si, dark)
 			elif sm and sm.resource_name == "Paint":
-				var own: StandardMaterial3D = sm.duplicate()
+				var own: StandardMaterial3D = CarScript.lacquer(sm)
 				(mi as MeshInstance3D).set_surface_override_material(si, own)
 				_paint_mats.append(own)
+			else:
+				(mi as MeshInstance3D).set_surface_override_material(si, CarScript.showroom(sm))
 	if Game.paint.has(k):
 		_preview_paint(int(Game.paint[k]))
 
@@ -171,7 +175,7 @@ func _draw() -> void:
 		return
 	_btns = {}
 	var s := _vs()
-	draw_rect(Rect2(Vector2.ZERO, s), Color(0.04, 0.035, 0.05, 0.97))
+	draw_rect(Rect2(Vector2.ZERO, s), Color(UIKit.NIGHT, 0.97))
 	UIKit.text(self, UIKit.bold(), Vector2(28, 62), "MY GARAGE", 52, UIKit.GOLD)
 	UIKit.text(self, UIKit.ui(), Vector2(30, 92), "%d cars owned" % Game.garage.size(), 24, Color(1, 1, 1, 0.6))
 	# tabs
@@ -206,7 +210,7 @@ func _draw_list(r: Rect2) -> void:
 		var card := Rect2(r.position.x + 8, y, r.size.x - 16, row_h)
 		var mine := _owned(k)
 		var hidden_locked: bool = sp.get("hidden", false) and not mine and not k in forsale
-		UIKit.panel(self, card, 12, UIKit.GOLD if k == sel else UIKit.GOLD_DARK, Color(0.12, 0.1, 0.08, 0.95) if k == sel else UIKit.PANEL, 2 if k == sel else 1)
+		UIKit.panel(self, card, 12, UIKit.GOLD if k == sel else UIKit.GOLD_DARK, UIKit.CARD if k == sel else UIKit.PANEL, 2 if k == sel else 1)
 		var th := Rect2(card.position + Vector2(6, 6), Vector2(122, 76))   # studio thumbnail (tools/car_thumbs.gd)
 		draw_rect(th, Color(1, 1, 1, 0.04))
 		var tp := "res://assets/ui/cars/%s.png" % k
@@ -257,7 +261,7 @@ func _draw_stage(r: Rect2) -> void:
 			_btns["paint_%d" % i] = Rect2(c - Vector2(size, size) / 2, Vector2(size, size))
 		UIKit.text(self, UIKit.ui(), Vector2(r.position.x, y + size + 30), "PAINT: " + CarScript.paint_name(cur) + "   •   lock = watch one ad, unlocked forever", 24, UIKit.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	elif sp.get("hidden", false) and not _owned(sel):
-		UIKit.text(self, UIKit.bold(), Vector2(r.position.x, img.end.y + 40), "HINT: " + HINTS.get(sel, ""), 28, PINK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		UIKit.text(self, UIKit.bold(), Vector2(r.position.x, img.end.y + 40), "HINT: " + HINTS.get(sel, "%s Take it and lose his gang." % ("Bhalu Sardar keeps it in the shed beside BHALU GARAGE, Bhalu Gaon." if sp.has("wrap") else "Naagraj keeps it in the shed beside SAAP GARAGE, Shapua.")), 28, PINK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	else:
 		UIKit.text(self, UIKit.ui(), Vector2(r.position.x, img.end.y + 40), "Buy it or take a TEST DRIVE  •  drag to spin the car", 24, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
@@ -271,7 +275,7 @@ func _draw_info(r: Rect2) -> void:
 	var y := r.position.y + 52
 	UIKit.text(self, UIKit.bold(), Vector2(x, y), "???" if hidden_locked else sp["name"], 44, UIKit.GOLD, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 40)
 	y += 40
-	UIKit.text(self, UIKit.ui(), Vector2(x, y), "OWNED" if mine else ("Hidden somewhere in the city" if hidden_locked else CarScript.price_text(sp.get("price", 0))), 28, Color(0.5, 1, 0.6) if mine else UIKit.GOLD_LIGHT)
+	UIKit.text(self, UIKit.ui(), Vector2(x, y), "OWNED" if mine else ((("Steal it from BHALU GARAGE" if sp.has("wrap") else "Steal it from SAAP GARAGE") if sp.has("steal") else "Hidden somewhere in the city") if hidden_locked else CarScript.price_text(sp.get("price", 0))), 28, Color(0.5, 1, 0.6) if mine else UIKit.GOLD_LIGHT)
 	y += 28
 	var stats := [["TOP SPEED", sp["speed"] / 70.0, "%d KM/H" % int(sp["speed"] * 3.6)],
 		["ACCELERATION", clampf((sp["speed"] - 20.0) / 50.0, 0.1, 1.0), ""],
@@ -289,7 +293,7 @@ func _draw_info(r: Rect2) -> void:
 	if mine:
 		acts.append(["drive", "DRIVE", true])
 	elif not hidden_locked and sel in forsale:
-		acts.append(["buy", "BUY  ₹%d CR" % (sp.get("price", 0) / 10000000), true])
+		acts.append(["buy", "BUY  " + CarScript.price_text(sp.get("price", 0)).replace("CRORE", "CR"), true])
 		acts.append(["test", "TEST DRIVE (AD)", false])
 		if Game.cards > 0:   # car card (starter pack): this car free
 			acts.append(["card", "USE CAR CARD  •  %d LEFT" % Game.cards, true])

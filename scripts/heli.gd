@@ -13,7 +13,7 @@ const CEILING := 300.0
 const SEA_MIN := 3.0     # hover floor over the sea (no landing in the water)
 
 var kind := "heli"
-var spec := {"name": "SHERU ONE", "speed": 62.0, "len": 11.0, "wid": 3.0, "turn": 1.3}
+var spec := {"name": "SHERU ONE", "speed": 62.0, "len": 11.0, "wid": 3.0, "hgt": 4.0, "turn": 1.3}
 var active := false
 var ai := false
 var chase = null
@@ -31,6 +31,10 @@ var _disc: MeshInstance3D
 var _tail: Node3D
 var _crash_cd := 0.0
 var _steer := 0.0
+
+
+func _init() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # moves in physics steps (screens default to OFF: game.gd _goto)
 
 
 func _ready() -> void:

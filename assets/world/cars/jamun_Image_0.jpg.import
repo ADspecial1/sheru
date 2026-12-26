@@ -3,22 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://deyscljeg8mq6"
-path="res://.godot/imported/jamun_Image_0.jpg-ff9e5b0161d4d028d3bc6b0ae9e9dad1.ctex"
+path.s3tc="res://.godot/imported/jamun_Image_0.jpg-ff9e5b0161d4d028d3bc6b0ae9e9dad1.s3tc.ctex"
+path.etc2="res://.godot/imported/jamun_Image_0.jpg-ff9e5b0161d4d028d3bc6b0ae9e9dad1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "ccab90a0bb808e6b4ca3e498d2a55295"
+"md5": "e33b6c900c5c5a7bd8a7d890e5f08341"
 }
 
 [deps]
 
 source_file="res://assets/world/cars/jamun_Image_0.jpg"
-dest_files=["res://.godot/imported/jamun_Image_0.jpg-ff9e5b0161d4d028d3bc6b0ae9e9dad1.ctex"]
+dest_files=["res://.godot/imported/jamun_Image_0.jpg-ff9e5b0161d4d028d3bc6b0ae9e9dad1.s3tc.ctex", "res://.godot/imported/jamun_Image_0.jpg-ff9e5b0161d4d028d3bc6b0ae9e9dad1.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

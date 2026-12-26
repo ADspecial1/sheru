@@ -1,0 +1,27 @@
+# Hindi voices for H2: Chota Sheru at home (scripts/chota.gd), the truce scene (scripts/cutscene.gd), the BHAI call (scripts/fight.gd).
+#   ~/Tools/parler-venv/bin/python tools/gen_voices_parler.py bhai_s1 papa_phone …
+H2 = {
+    "bhai_s1": ("sheru", "उठ, विक्रांत। पापा का खून तेरे हाथों पर है।"),
+    "bhai_v1": ("vikrant", "मैं उस बालकनी पर खड़ा रहा और कुछ नहीं किया। यही मेरा गुनाह है। लेकिन हुक्म मैंने नहीं दिया था।"),
+    "bhai_v2": ("vikrant", "वो मीरा देवी थी। मेरी अपनी माँ। वो चाहती थी पापा मर जाएँ, और हम दोनों आपस में लड़ते रहें।"),
+    "bhai_m1": ("meera", "कितने नादान बच्चे हैं। मेरे पैंथर तुम दोनों को ख़त्म कर देंगे।"),
+    "bhai_s2": ("sheru", "अब भी लड़ सकता है... भाई?"),
+    "bhai_v3": ("vikrant", "तेरे लिए? आख़िरी साँस तक।"),
+    "bhai_v4": ("vikrant", "हर राउंड में एक बार मुझे बुलाना। मैं आऊँगा।"),
+    "bhai_call": ("vikrant", "भाई! मैं आ गया!"),
+    "papa_phone": ("sheru", "फ़ोन बंद करो, बेटा। अभी के अभी।"),
+    "papa_study": ("sheru", "पहले पढ़ाई। शेर का दिमाग़ भी तेज़ होना चाहिए।"),
+    "papa_play": ("sheru", "चलो, पापा को दिखाओ कितना तेज़ भागते हो!"),
+    "papa_proud": ("sheru", "ये हुई ना बात! पापा को तुम पर गर्व है।"),
+    "papa_caught": ("sheru", "फिर से फ़ोन? मैंने देख लिया!"),
+    "papa_sleep": ("sheru", "सो जा, मेरे छोटे शेर।"),
+    "chota_hi": ("chota", "पापा! आप आ गए!"),
+    "chota_5min": ("chota", "बस पाँच मिनट और, पापा! प्लीज़!"),
+    "chota_ok": ("chota", "ठीक है, ठीक है... पढ़ रहा हूँ।"),
+    "chota_caught": ("chota", "नहीं पापा! मैं तो... होमवर्क देख रहा था!"),
+    "chota_yay": ("chota", "मज़ा आ गया! मुझे पकड़ो, पापा!"),
+    "chota_right": ("chota", "सही जवाब! मैं सबसे होशियार शेर हूँ!"),
+    "chota_wrong": ("chota", "अरे... ग़लत हो गया। फिर से पूछो!"),
+    "chota_money": ("chota", "थैंक यू, पापा! अब आइसक्रीम खाऊँगा!"),
+    "chota_top": ("chota", "पापा! मैं क्लास में फ़र्स्ट आया!"),
+}

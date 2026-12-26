@@ -1,7 +1,7 @@
 # Launch splash (splash.png 1920x1080) + app icon (icon.png 512, docs/store/icon_512.png) from the Sheru renders.
 # Look: purple → maroon burst with gold rays, raining cash notes + coins + sparkles, gold title (Teko).
 #   python3 tools/make_splash_icon.py
-import math, os, random
+import math, os, random, sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -173,5 +173,6 @@ def icon():
 
 
 splash()
-icon()
-print("splash.png + icon.png written")
+if "icon" in sys.argv:   # old icon: the owner's art replaced it (make_icon_from_art.py)
+    icon()
+print("splash.png written")

@@ -6,9 +6,9 @@ signal pressed(id: String)
 signal released(id: String)
 
 const K := preload("res://scripts/ui_kit.gd")
-const BLOOD := Color(0.62, 0.04, 0.04)
-const BAR_FILL_TOP := Color(1.0, 0.86, 0.3)
-const BAR_FILL_BOT := Color(0.85, 0.55, 0.05)
+const BLOOD := Color(0.72, 0.05, 0.3)
+const BAR_FILL_TOP := Color(0.35, 0.95, 0.95)
+const BAR_FILL_BOT := Color(0.04, 0.5, 0.6)
 
 # ---- display state (set by fight.gd)
 var doubled := false   # rewarded ad already used on this win screen
@@ -16,6 +16,7 @@ var p_name := "SHERU"
 var p_kind := "lion"
 var p_hp := 1.0
 var p_rage := 0.0
+var bhai := -1          # Vikrant assist: -1 not yet (chapter 1), 0 used this round, 1 ready
 var e_name := ""
 var e_kind := "hyena"
 var e_hp := 1.0
@@ -111,6 +112,7 @@ func _fight_buttons() -> Dictionary:
 	var b := {
 		"left":  {"p": Vector2(120, s.y - 135), "r": 70.0, "ic": K.IC_LEFT, "lbl": "", "st": "dark"},
 		"right": {"p": Vector2(290, s.y - 135), "r": 70.0, "ic": K.IC_RIGHT, "lbl": "", "st": "dark"},
+		"jump":  {"p": Vector2(205, s.y - 275), "r": 58.0, "ic": preload("res://scripts/hud.gd").IC_JUMP, "lbl": "JUMP", "st": "dark"},
 		"punch": {"p": Vector2(s.x - 150, s.y - 140), "r": 86.0, "ic": K.IC_FIST, "lbl": "PUNCH", "st": "dark"},
 		"kick":  {"p": Vector2(s.x - 340, s.y - 105), "r": 64.0, "ic": K.IC_KICK, "lbl": "KICK", "st": "dark"},
 		"block": {"p": Vector2(s.x - 150, s.y - 345), "r": 60.0, "ic": K.IC_SHIELD, "lbl": "BLOCK", "st": "dark"},
@@ -119,6 +121,8 @@ func _fight_buttons() -> Dictionary:
 		"paisa": {"p": Vector2(s.x - 490, s.y - 250), "r": 60.0, "ic": K.IC_MONEY, "lbl": "CASH", "st": "gold"},
 		"pause": {"p": Vector2(s.x - 70, 150), "r": 24.0, "ic": K.IC_PAUSE, "lbl": "", "st": "dark"},
 	}
+	if bhai >= 0:
+		b["bhai"] = {"p": Vector2(s.x - 625, s.y - 165), "r": 54.0, "ic": "", "lbl": "BHAI", "st": "dark"}
 	if finisher_ready:
 		b["roar"]["p"] = Vector2(s.x / 2.0, s.y - 150)
 		b["roar"]["r"] = 96.0
@@ -331,7 +335,7 @@ func _draw_bars() -> void:
 	# Timer shield
 	var c := Vector2(s.x / 2.0, 66)
 	var shield := PackedVector2Array([c + Vector2(-58, -48), c + Vector2(58, -48), c + Vector2(64, 0), c + Vector2(0, 56), c + Vector2(-64, 0)])
-	draw_colored_polygon(shield, Color(0.05, 0.03, 0.03, 0.92 * a))
+	draw_colored_polygon(shield, Color(UIKit.NIGHT, 0.92 * a))
 	draw_polyline(shield + PackedVector2Array([shield[0]]), Color(K.GOLD, a), 4.0, true)
 	var tcol := Color.WHITE if timer > 10 else Color(1, 0.3 + sin(_time * 12) * 0.2, 0.2)
 	if mode == "fight" or mode == "cinematic":
@@ -362,6 +366,10 @@ func _draw_controls() -> void:
 			st = "gold"
 		var empty := clampf(1.0 - p_rage / need, 0.0, 1.0) if (id == "roar" or id == "paisa") and disabled else 0.0
 		K.round_button(self, p, r, d["ic"], d["lbl"], st, _down.has(id), disabled, empty)
+		if id == "bhai":
+			K.portrait(self, p, r - 5.0, "tiger", K.GOLD if bhai == 1 else Color(0.4, 0.4, 0.4))
+			if bhai == 0:
+				draw_circle(p, r, Color(0, 0, 0, 0.6))
 
 
 func _draw_combo() -> void:
@@ -396,12 +404,12 @@ func _draw_announcer() -> void:
 		var hw := s.x * 0.5 * grow
 		var cx := s.x / 2.0
 		var band := PackedVector2Array([Vector2(cx - hw, cy - 70), Vector2(cx + hw, cy - 92), Vector2(cx + hw, cy + 50), Vector2(cx - hw, cy + 72)])
-		draw_polygon(band, PackedColorArray([Color(BLOOD, 0.85 * a), Color(BLOOD, 0.85 * a), Color(0.25, 0.0, 0.0, 0.85 * a), Color(0.25, 0.0, 0.0, 0.85 * a)]))
+		draw_polygon(band, PackedColorArray([Color(BLOOD, 0.85 * a), Color(BLOOD, 0.85 * a), Color(0.3, 0.0, 0.16, 0.85 * a), Color(0.3, 0.0, 0.16, 0.85 * a)]))
 		draw_line(band[0], band[1], Color(K.GOLD, a), 4.0, true)
 		draw_line(band[3], band[2], Color(K.GOLD, a), 4.0, true)
 	var pop := 1.0 + maxf(0.0, 0.18 - t) * 3.0
 	var fs := int(118 * pop)
-	K.text(self, K.bold(), Vector2(0, cy + 30), _ann, fs, Color(_ann_col, a), HORIZONTAL_ALIGNMENT_CENTER, s.x, 12)
+	K.text(self, K.bold(), Vector2(0, cy + 30), _ann, fs, Color(K.GOLD_LIGHT if _ann_col.g < 0.6 and _ann_col.r > 0.7 else _ann_col, a), HORIZONTAL_ALIGNMENT_CENTER, s.x, 12)
 	if _ann_sub != "":
 		K.text(self, K.ui(), Vector2(0, cy + 112), _ann_sub, 38, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, s.x, 6)
 
@@ -414,10 +422,10 @@ func _draw_result() -> void:
 		return
 	var r := _panel_rect()
 	var lose := mode == "defeat"
-	K.panel(self, r, 18, K.RED if lose else K.GOLD, Color(0.05, 0.03, 0.03, 0.96), 3)
+	K.panel(self, r, 18, K.RED if lose else K.GOLD, Color(UIKit.NIGHT, 0.96), 3)
 	# slanted header band
 	var hb := PackedVector2Array([r.position + Vector2(0, 30), r.position + Vector2(r.size.x, 14), r.position + Vector2(r.size.x, 118), r.position + Vector2(0, 134)])
-	draw_colored_polygon(hb, Color(BLOOD, 0.9) if lose or mode == "paused" else Color(0.45, 0.3, 0.02, 0.9))
+	draw_colored_polygon(hb, Color(BLOOD, 0.9) if lose or mode == "paused" else Color(UIKit.TEAL, 0.95))
 	draw_line(hb[0], hb[1], K.GOLD, 3, true)
 	draw_line(hb[3], hb[2], K.GOLD, 3, true)
 	var cx := r.position.x

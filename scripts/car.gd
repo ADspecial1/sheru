@@ -15,35 +15,57 @@ const KINDS := {
 	"bus":      {"name": "", "len": 10.6, "wid": 2.6, "speed": 7.0, "turn": 1.3, "drive": 18.0, "accel": 0.45},   # G2 street vehicles (traffic.gd): SHER NAGAR city bus
 	"scooter":  {"name": "", "len": 1.9, "wid": 0.8, "speed": 12.0, "turn": 3.2, "sound": "engine_rattle", "drive": 24.0, "accel": 1.3},
 	"cycle_rickshaw": {"name": "", "len": 2.7, "wid": 1.3, "speed": 4.0, "turn": 2.0, "drive": 8.0, "accel": 0.5},
-	"limo":     {"name": "SHAHI LIMO", "len": 7.0, "wid": 1.8, "speed": 27.0, "turn": 1.5, "sound": "engine_loop"},
-	"supercar": {"name": "SONE KI BIJLI", "len": 3.9, "wid": 1.9, "speed": 44.0, "turn": 2.4, "sound": "engine_super"},
-	"suv":      {"name": "KAALA BAADAL", "len": 4.2, "wid": 2.1, "speed": 31.0, "turn": 1.9, "sound": "engine_v8"},
-	"redsport": {"name": "LAAL TOOFAN", "len": 4.0, "wid": 1.8, "speed": 38.0, "turn": 2.2, "sound": "engine_loop"},
+	"limo":     {"name": "SHAHI LIMO", "len": 7.0, "wid": 1.8, "speed": 30.6, "turn": 1.5, "sound": "engine_loop"},
+	"supercar": {"name": "SONE KI BIJLI", "len": 3.9, "wid": 1.9, "speed": 45.0, "turn": 2.4, "sound": "engine_super"},
+	"suv":      {"name": "KAALA BAADAL", "len": 4.2, "wid": 2.1, "speed": 32.0, "turn": 1.9, "sound": "engine_v8"},
+	"redsport": {"name": "LAAL TOOFAN", "len": 4.0, "wid": 1.8, "speed": 40.0, "turn": 2.2, "sound": "engine_loop"},
 	"hyper":    {"name": "VAYU X", "len": 4.5, "wid": 2.0, "speed": 58.0, "turn": 2.5, "price": 250000000, "sound": "engine_super"},
 	"racer":    {"name": "KABAADI KING", "len": 4.8, "wid": 2.1, "speed": 46.0, "turn": 2.6, "price": 120000000, "sound": "engine_rattle"},
 	# owner concept cars (art/cars_concept/, built by tools/make_hypercar.py): body paint material "Paint"
 	"sherx":    {"name": "SHER-X", "len": 4.7, "wid": 2.05, "speed": 62.0, "turn": 2.6, "price": 400000000, "sound": "engine_super"},
-	"bijli":    {"name": "BIJLI GT", "len": 4.6, "wid": 2.1, "speed": 56.0, "turn": 3.0, "price": 180000000, "sound": "engine_super"},
+	"bijli":    {"name": "BIJLI GT", "len": 4.6, "wid": 2.1, "speed": 54.0, "turn": 3.0, "price": 180000000, "sound": "engine_super"},
 	"rajav12":  {"name": "RAJA V12", "len": 4.8, "wid": 2.08, "speed": 60.0, "turn": 2.5, "price": 300000000, "sound": "engine_v8"},
 	"vajra":    {"name": "VAJRA SV", "len": 4.75, "wid": 2.12, "speed": 66.0, "turn": 2.9, "price": 500000000, "sound": "engine_super"},
 	"toofansv": {"name": "TOOFAN SV", "len": 4.9, "wid": 2.1, "speed": 64.0, "turn": 2.8, "price": 450000000, "sound": "engine_v8"},
 	# hidden: free when found under covers around the city, or bought in the showroom
 	"sonesher": {"name": "SONE KA SHER", "len": 4.8, "wid": 2.12, "speed": 70.0, "turn": 2.9, "price": 600000000, "hidden": true, "sound": "engine_super"},
 	"bhoot":    {"name": "BHOOT", "len": 5.0, "wid": 2.0, "speed": 67.0, "turn": 3.1, "price": 550000000, "hidden": true, "jet": true, "sound": "engine_jet"},
-	"barfani":  {"name": "REGISTAN RAIDER", "len": 4.2, "wid": 2.3, "speed": 44.0, "turn": 2.7, "price": 100000000, "hidden": true, "sound": "engine_rattle"},
+	"barfani":  {"name": "REGISTAN RAIDER", "len": 4.2, "wid": 2.3, "speed": 36.0, "turn": 2.7, "price": 100000000, "hidden": true, "sound": "engine_rattle"},
 	# G17 BHALU MOTORS: Bhalu gang's cars (owner concepts art/cars_concept/bhalu/, TRELLIS). Badge-free, bear names.
 	# Each entry goes in only once its GLB is finished (the free TRELLIS quota is ~3 cars a day).
 	# "exhaust" / "glow": model-space points (nose -Z, rear +Z) for G18 nitro flames + neon FX.
-	"aagbaaz":  {"name": "AAG BAAZ", "len": 5.0, "wid": 2.2, "speed": 63.0, "turn": 2.3, "price": 80000000, "exhaust": [Vector3(-1.05, 0.55, -0.4), Vector3(1.05, 0.55, -0.4)], "sound": "engine_v8"},
-	"brute":    {"name": "BHALU BRUTE", "len": 4.6, "wid": 2.2, "speed": 38.0, "turn": 2.1, "price": 4000000, "exhaust": [Vector3(0.7, 0.35, 2.3)], "sound": "engine_rattle"},
-	"kabaadi":  {"name": "JUGAADU JANWAR", "len": 5.1, "wid": 2.0, "speed": 44.0, "turn": 2.2, "price": 6000000, "exhaust": [Vector3(-1.0, 0.3, 0.2), Vector3(1.0, 0.3, 0.2)], "sound": "engine_rattle"},
-	"laalpatti": {"name": "LAAL PATTI", "len": 5.0, "wid": 2.0, "speed": 48.0, "turn": 2.3, "price": 12000000, "exhaust": [Vector3(-0.55, 0.3, 2.5), Vector3(0.55, 0.3, 2.5)], "sound": "engine_v8"},
-	"shahadraja": {"name": "SHAHAD RAJA", "len": 4.8, "wid": 2.1, "speed": 54.0, "turn": 2.6, "price": 25000000, "exhaust": [Vector3(-0.5, 0.3, 2.4), Vector3(0.5, 0.3, 2.4)], "sound": "engine_v8"},
-	"safari":   {"name": "KAALA SHIKARI", "len": 4.9, "wid": 2.3, "speed": 42.0, "turn": 2.2, "price": 30000000, "exhaust": [Vector3(0.75, 0.4, 2.45)], "sound": "engine_v8"},
-	"jamun":    {"name": "JAMUN DRIFT", "len": 4.8, "wid": 2.1, "speed": 57.0, "turn": 3.2, "price": 50000000, "exhaust": [Vector3(-0.3, 0.35, 2.4), Vector3(0.3, 0.35, 2.4)], "glow": [Vector3(0, 0.15, 0), Vector3(-0.6, 0.6, -2.3), Vector3(0.6, 0.6, -2.3)], "sound": "engine_super"},
-	"jungleking": {"name": "JUNGLE KING 6x6", "len": 6.0, "wid": 2.6, "speed": 40.0, "turn": 1.8, "price": 120000000, "exhaust": [Vector3(-1.2, 0.5, 2.6), Vector3(1.2, 0.5, 2.6)], "sound": "engine_v8"},
+	"aagbaaz":  {"name": "AAG BAAZ", "len": 5.0, "wid": 2.2, "speed": 57.0, "turn": 2.3, "price": 80000000, "exhaust": [Vector3(-1.05, 0.55, -0.4), Vector3(1.05, 0.55, -0.4)], "sound": "engine_v8"},
+	"brute":    {"name": "BHALU BRUTE", "len": 4.6, "wid": 2.2, "speed": 32.0, "turn": 2.1, "price": 4000000, "exhaust": [Vector3(0.7, 0.35, 2.3)], "sound": "engine_rattle"},
+	"kabaadi":  {"name": "JUGAADU JANWAR", "len": 5.1, "wid": 2.0, "speed": 32.0, "turn": 2.2, "price": 6000000, "exhaust": [Vector3(-1.0, 0.3, 0.2), Vector3(1.0, 0.3, 0.2)], "sound": "engine_rattle"},
+	"laalpatti": {"name": "LAAL PATTI", "len": 5.0, "wid": 2.0, "speed": 42.0, "turn": 2.3, "price": 12000000, "exhaust": [Vector3(-0.55, 0.3, 2.5), Vector3(0.55, 0.3, 2.5)], "sound": "engine_v8"},
+	"shahadraja": {"name": "SHAHAD RAJA", "len": 4.8, "wid": 2.1, "speed": 48.0, "turn": 2.6, "price": 25000000, "exhaust": [Vector3(-0.5, 0.3, 2.4), Vector3(0.5, 0.3, 2.4)], "sound": "engine_v8"},
+	"safari":   {"name": "KAALA SHIKARI", "len": 4.9, "wid": 2.3, "speed": 35.0, "turn": 2.2, "price": 30000000, "exhaust": [Vector3(0.75, 0.4, 2.45)], "sound": "engine_v8"},
+	"jamun":    {"name": "JAMUN DRIFT", "len": 4.8, "wid": 2.1, "speed": 52.0, "turn": 3.2, "price": 50000000, "exhaust": [Vector3(-0.3, 0.35, 2.4), Vector3(0.3, 0.35, 2.4)], "glow": [Vector3(0, 0.15, 0), Vector3(-0.6, 0.6, -2.3), Vector3(0.6, 0.6, -2.3)], "sound": "engine_super"},
+	"jungleking": {"name": "JUNGLE KING 6x6", "len": 6.0, "wid": 2.6, "speed": 33.0, "turn": 1.8, "price": 120000000, "exhaust": [Vector3(-1.2, 0.5, 2.6), Vector3(1.2, 0.5, 2.6)], "sound": "engine_v8"},
 	"harimirch": {"name": "HARI MIRCH", "len": 4.8, "wid": 2.15, "speed": 64.0, "turn": 2.8, "price": 150000000, "exhaust": [Vector3(-0.45, 0.35, 2.4), Vector3(0.45, 0.35, 2.4)], "glow": [Vector3(0, 0.15, 0), Vector3(-0.6, 0.65, -2.3), Vector3(0.6, 0.65, -2.3)], "sound": "engine_super"},
-	"sonabhalu": {"name": "SONA BHALU", "len": 4.9, "wid": 2.45, "speed": 50.0, "turn": 2.3, "price": 300000000, "exhaust": [Vector3(-1.15, 0.45, 0.6), Vector3(1.15, 0.45, 0.6)], "glow": [Vector3(0, 0.3, 0), Vector3(-0.75, 1.1, -2.4), Vector3(0.75, 1.1, -2.4)], "sound": "engine_v8"},
+	"sonabhalu": {"name": "SONA BHALU", "len": 4.9, "wid": 2.45, "speed": 46.0, "turn": 2.3, "price": 300000000, "exhaust": [Vector3(-1.15, 0.45, 0.6), Vector3(1.15, 0.45, 0.6)], "glow": [Vector3(0, 0.3, 0), Vector3(-0.75, 1.1, -2.4), Vector3(0.75, 1.1, -2.4)], "sound": "engine_v8"},
+	# G17b Naagraj's own cars (owner concepts art/cars_concept/saanp/, TRELLIS): stolen from SAAP GARAGE (freeroam._saap_yard); SAANP MOTORS also sells five (freeroam.SAANP_ROOM)
+	"purananaag": {"name": "PURANA NAAG", "len": 4.6, "wid": 1.95, "speed": 30.0, "turn": 2.0, "price": 3000000, "hidden": true, "steal": true, "sound": "engine_rattle"},
+	"kaantakobra": {"name": "KAANTA KOBRA", "len": 5.4, "wid": 2.3, "speed": 34.0, "turn": 2.1, "price": 9000000, "hidden": true, "steal": true, "sound": "engine_rattle"},
+	"malaimamba": {"name": "MALAI MAMBA", "len": 5.2, "wid": 2.0, "speed": 40.0, "turn": 2.1, "price": 15000000, "hidden": true, "steal": true, "sound": "engine_v8"},
+	"rajnaag": {"name": "RAJ NAAG", "len": 5.6, "wid": 2.0, "speed": 42.0, "turn": 2.0, "price": 40000000, "hidden": true, "steal": true, "sound": "engine_v8"},
+	"haradhaman": {"name": "HARA DHAMAN", "len": 5.0, "wid": 2.0, "speed": 41.0, "turn": 2.2, "price": 60000000, "hidden": true, "steal": true, "sound": "engine_v8"},
+	"safedsaanp": {"name": "SAFED SAANP", "len": 5.6, "wid": 2.1, "speed": 47.0, "turn": 2.2, "price": 80000000, "hidden": true, "steal": true, "sound": "engine_v8"},
+	"agninaag": {"name": "AGNI NAAG", "len": 4.2, "wid": 2.1, "speed": 60.0, "turn": 2.6, "price": 110000000, "hidden": true, "steal": true, "sound": "engine_v8"},
+	"peetalphan": {"name": "PEETAL PHAN", "len": 4.5, "wid": 2.0, "speed": 50.0, "turn": 2.7, "price": 140000000, "hidden": true, "steal": true, "sound": "engine_rattle"},
+	"kaalakarait": {"name": "KAALA KARAIT", "len": 5.0, "wid": 2.1, "speed": 63.0, "turn": 2.9, "price": 220000000, "hidden": true, "steal": true, "sound": "engine_super"},
+	"sonenaag": {"name": "SONE KA NAAG", "len": 6.2, "wid": 2.6, "speed": 36.0, "turn": 2.0, "price": 350000000, "hidden": true, "steal": true, "sound": "engine_v8"},
+	# Bhalu Sardar's gang editions: an existing model (glb) in the gang's own wrap; never sold, only stolen from BHALU GARAGE
+	"shahadbrute": {"name": "SHAHAD BRUTE", "len": 4.6, "wid": 2.2, "speed": 35.0, "turn": 2.1, "price": 6000000, "exhaust": [Vector3(0.7, 0.35, 2.3)], "sound": "engine_rattle", "hidden": true, "steal": true, "glb": "brute", "wrap": true},
+	"kaalajanwar": {"name": "KAALA JANWAR", "len": 5.1, "wid": 2.0, "speed": 36.0, "turn": 2.2, "price": 9000000, "exhaust": [Vector3(-1.0, 0.3, 0.2), Vector3(1.0, 0.3, 0.2)], "sound": "engine_rattle", "hidden": true, "steal": true, "glb": "kabaadi", "wrap": true},
+	"jungliveer": {"name": "JUNGLI VEER", "len": 5.0, "wid": 2.0, "speed": 46.0, "turn": 2.3, "price": 20000000, "exhaust": [Vector3(-0.55, 0.3, 2.5), Vector3(0.55, 0.3, 2.5)], "sound": "engine_v8", "hidden": true, "steal": true, "glb": "laalpatti", "wrap": true},
+	"bhaluwala": {"name": "LAAL SARDAR", "len": 4.8, "wid": 2.1, "speed": 51.0, "turn": 2.6, "price": 45000000, "exhaust": [Vector3(-0.5, 0.3, 2.4), Vector3(0.5, 0.3, 2.4)], "sound": "engine_v8", "hidden": true, "steal": true, "glb": "shahadraja", "wrap": true},
+	"barfsafari": {"name": "BARF KA BHALU", "len": 4.9, "wid": 2.3, "speed": 39.0, "turn": 2.2, "price": 55000000, "exhaust": [Vector3(0.75, 0.4, 2.45)], "sound": "engine_v8", "hidden": true, "steal": true, "glb": "safari", "wrap": true},
+	"neelabhalu": {"name": "NEELAM DRIFT", "len": 4.8, "wid": 2.1, "speed": 56.0, "turn": 3.2, "price": 90000000, "exhaust": [Vector3(-0.3, 0.35, 2.4), Vector3(0.3, 0.35, 2.4)], "glow": [Vector3(0, 0.15, 0), Vector3(-0.6, 0.6, -2.3), Vector3(0.6, 0.6, -2.3)], "sound": "engine_super", "hidden": true, "steal": true, "glb": "jamun", "wrap": true},
+	"ranbhalu": {"name": "RAN BHALU 6x6", "len": 6.0, "wid": 2.6, "speed": 37.0, "turn": 1.8, "price": 180000000, "exhaust": [Vector3(-1.2, 0.5, 2.6), Vector3(1.2, 0.5, 2.6)], "sound": "engine_v8", "hidden": true, "steal": true, "glb": "jungleking", "wrap": true},
+	"raatkabhalu": {"name": "RAAT KA BHALU", "len": 4.8, "wid": 2.15, "speed": 66.0, "turn": 2.8, "price": 240000000, "exhaust": [Vector3(-0.45, 0.35, 2.4), Vector3(0.45, 0.35, 2.4)], "glow": [Vector3(0, 0.15, 0), Vector3(-0.6, 0.65, -2.3), Vector3(0.6, 0.65, -2.3)], "sound": "engine_super", "hidden": true, "steal": true, "glb": "harimirch", "wrap": true},
+	"sardarkitop": {"name": "SARDAR KI SAWAARI", "len": 4.9, "wid": 2.45, "speed": 50.0, "turn": 2.3, "price": 420000000, "exhaust": [Vector3(-1.15, 0.45, 0.6), Vector3(1.15, 0.45, 0.6)], "glow": [Vector3(0, 0.3, 0), Vector3(-0.75, 1.1, -2.4), Vector3(0.75, 1.1, -2.4)], "sound": "engine_v8", "hidden": true, "steal": true, "glb": "sonabhalu", "wrap": true},
+	"jwalabhalu": {"name": "JWALA BHALU", "len": 5.0, "wid": 2.2, "speed": 61.0, "turn": 2.3, "price": 130000000, "exhaust": [Vector3(-1.05, 0.55, -0.4), Vector3(1.05, 0.55, -0.4)], "sound": "engine_v8", "hidden": true, "steal": true, "glb": "aagbaaz", "wrap": true},
 	# traffic: Kenney Car Kit 3.1 (CC0, tools/import_kenney_cars.py)
 	"traffic_sedan":  {"name": "", "len": 4.5, "wid": 2.0, "speed": 11.0, "turn": 1.8},
 	"traffic_hatch":  {"name": "", "len": 4.0, "wid": 1.9, "speed": 12.0, "turn": 1.8},
@@ -58,6 +80,25 @@ const KINDS := {
 	"traffic_fire":   {"name": "", "len": 8.0, "wid": 2.5, "speed": 8.0, "turn": 1.8},
 	"traffic_garbage": {"name": "", "len": 7.5, "wid": 2.5, "speed": 7.0, "turn": 1.8},
 }
+static func glb(k: String) -> String:
+	return "res://assets/world/cars/%s.glb" % KINDS[k].get("glb", k)
+
+
+## Gang edition: the same body with its own repainted texture (tools/finish_trellis_car.py _gang_paint).
+static func wrap_model(m: Node3D, k: String) -> void:
+	if not KINDS[k].has("wrap"):
+		return
+	var tex: Texture2D = load("res://assets/world/cars/%s_gang.jpg" % KINDS[k]["glb"])
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		for si in mesh.get_surface_count():
+			var sm := mesh.surface_get_material(si)
+			if sm and sm.resource_name == "Body":
+				var own: StandardMaterial3D = sm.duplicate()
+				own.albedo_texture = tex
+				(mi as MeshInstance3D).set_surface_override_material(si, own)
+
+
 ## "₹40 LAKH" / "₹1.5 CRORE" / "₹30 CRORE" (Bhalu Motors starts under a crore; "₹%d CRORE" printed ₹0).
 static func price_text(p: int) -> String:
 	if p < 10000000:
@@ -66,6 +107,59 @@ static func price_text(p: int) -> String:
 	return ("₹%d CRORE" % int(cr)) if is_equal_approx(cr, roundf(cr)) else ("₹%.1f CRORE" % cr)
 
 
+## Who drives: kind -> [seated mesh in drivers.glb (tools/make_heads.py), his hip joint in the car, size]. India: the wheel is on the right.
+const SEATS := {
+	"auto": ["auto", Vector3(0, 0.78, -0.22), 0.8], "scooter": ["scooter", Vector3(0, 1.0, 0.04), 0.9], "cycle_rickshaw": ["cycle", Vector3(0, 1.13, -0.1), 1.0],
+	"bus": ["car2", Vector3(0.65, 1.8, -4.25), 1.1],
+	"traffic_sedan": ["car", Vector3(0.38, 0.6, 0.0), 0.76], "traffic_hatch": ["car2", Vector3(0.38, 0.64, 0.12), 0.78], "traffic_taxi": ["auto", Vector3(0.36, 0.64, -0.12), 0.78],
+	"traffic_lux": ["car2", Vector3(0.38, 0.7, -0.15), 0.82], "traffic_pickup": ["car", Vector3(0.42, 0.83, -1.3), 0.9], "traffic_delivery": ["auto", Vector3(0.5, 1.3, -2.1), 0.95],
+	"traffic_police": ["cop", Vector3(0.36, 0.76, -0.12), 0.85], "traffic_suv": ["car", Vector3(0.48, 0.98, -0.2), 0.95], "traffic_van": ["car2", Vector3(0.45, 1.15, -0.35), 0.98],
+	"traffic_ambulance": ["car2", Vector3(0.45, 1.3, -1.2), 0.98], "traffic_fire": ["car", Vector3(0.6, 1.9, -2.6), 1.15], "traffic_garbage": ["auto", Vector3(0.5, 1.5, -1.9), 1.05]}
+static var _people := {}   # name -> Mesh
+static var _skin_mat: StandardMaterial3D
+var _driver: MeshInstance3D
+
+
+## The driver of a vehicle of this kind, seated, front to -Z (null = tinted glass or no seat).
+static func driver(k: String) -> MeshInstance3D:
+	if not SEATS.has(k):
+		return null
+	if _people.is_empty():
+		var inst: Node = load("res://assets/characters/drivers.glb").instantiate()
+		for m in inst.find_children("Drive_*", "MeshInstance3D", true, false):
+			_people[str(m.name).trim_prefix("Drive_")] = m.mesh
+		inst.free()
+		_skin_mat = StandardMaterial3D.new()
+		_skin_mat.vertex_color_use_as_albedo = true
+		_skin_mat.roughness = 0.9
+	var d := MeshInstance3D.new()
+	d.name = "Driver"
+	d.mesh = _people[SEATS[k][0]]
+	d.material_override = _skin_mat
+	d.position = SEATS[k][1]
+	d.scale = Vector3.ONE * float(SEATS[k][2])
+	d.visibility_range_end = 90.0
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k in ["auto", "scooter", "cycle_rickshaw"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return d
+
+
+## Nobody-driven cars look broken: whoever is not Sheru gets a driver. He is gone while it is a wreck or Sheru has it.
+func _crew() -> void:
+	if _driver == null:
+		if (ai or chase) and not active and not wrecked:
+			_driver = driver(kind)
+			if _driver:
+				add_child(_driver)
+	elif _driver.visible == (active or wrecked):
+		_driver.visible = not (active or wrecked)
+
+
+const STREET_TOP := 30.6   # 110 km/h: ordinary traffic cars when Sheru drives them (`speed` is their AI cruise, ~40 km/h)
+static var focus := Vector3.INF   # Sheru's position (freeroam sets it): cars far from it run on the cheap path
+const FAR := 120.0
+const FAR_CRUISE := 10.0   # every far car at the same speed: gaps in a lane never close, so nothing overlaps on wake-up
+var _good := Transform3D.IDENTITY   # last sane place (see the NaN guard)
+var _rest := Vector3.INF   # parked here, on the ground, nothing going on: no physics until something changes
 static var weather_mul := 1.0   # G20: AI traffic slows on wet roads (weather.gd)
 var wrap := 175.0   # traffic loops back at the city edge (freeroam sets it from the city size)
 
@@ -97,6 +191,7 @@ var spec: Dictionary
 var home: Transform3D   # respawn here if it falls off the world
 var _front: Array[Node3D] = []
 var _wheels: Array[Node3D] = []
+var _wheel_r: Array[float] = []   # radius of each: big tyres turn slower
 var _floor_n := Vector3.UP
 var _slope_t := 0.0
 # traffic: look-ahead brake + knocked-aside state, then drift back into its lane
@@ -120,6 +215,7 @@ var _smoke: CPUParticles3D
 const WRECK_SECS := 20.0
 var hp := 1.0
 var wrecked := false
+var panic := 0.0        # shots fired: an AI driver steps on it (guns.gd)
 var _model: Node3D
 var _dmg_smoke: CPUParticles3D
 var _fire: CPUParticles3D
@@ -128,6 +224,10 @@ var _pop := 0.0
 static var _char_mat: StandardMaterial3D
 const DamageScript := preload("res://scripts/car_damage.gd")
 var dmg   # car_damage.gd: per-zone damage, decals, smoke, fire countdown
+
+
+func _init() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # moves in physics steps (screens default to OFF: game.gd _goto)
 
 
 func _ready() -> void:
@@ -141,7 +241,8 @@ func _ready() -> void:
 	col.shape = shape
 	col.position.y = 0.55
 	add_child(col)
-	var m: Node3D = load("res://assets/world/cars/%s.glb" % kind).instantiate()
+	var m: Node3D = load(glb(kind)).instantiate()
+	wrap_model(m, kind)
 	add_child(m)
 	_model = m
 	add_to_group("cars")
@@ -150,13 +251,12 @@ func _ready() -> void:
 		for si in mesh.get_surface_count():
 			var sm := mesh.surface_get_material(si)
 			if sm and sm.resource_name == "Paint":
-				var own: StandardMaterial3D = sm.duplicate()
-				own.clearcoat_enabled = true   # glossy lacquer by default (paint shop can change it)
-				own.clearcoat = 1.0
-				own.clearcoat_roughness = 0.05
-				own.roughness = minf(own.roughness, 0.25)
+				var own: StandardMaterial3D = lacquer(sm)
 				(mi as MeshInstance3D).set_surface_override_material(si, own)
 				_paint_mats.append(own)
+			else:
+				(mi as MeshInstance3D).set_surface_override_material(si, showroom(sm))
+		(mi as MeshInstance3D).layers |= 1 << 11   # gfx.gd: takes the live reflections
 	if Game.paint.has(kind):
 		set_paint(int(Game.paint[kind]))
 	if ai:
@@ -172,37 +272,29 @@ func _ready() -> void:
 		_ray.collision_mask = 1   # cars, Sheru, crates, buildings (ramps are layer 2)
 		add_child(_ray)
 	if not ai:   # drift tyre smoke at the rear axle
-		_smoke = CPUParticles3D.new()
-		_smoke.amount = 40
-		_smoke.lifetime = 0.9
-		_smoke.emitting = false
-		_smoke.position = Vector3(0, 0.25, spec["len"] / 2.0 - 0.4)
-		_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		_smoke.emission_box_extents = Vector3(spec["wid"] / 2.0, 0.05, 0.2)
-		_smoke.direction = Vector3(0, 1, 0.5)
-		_smoke.spread = 35.0
-		_smoke.initial_velocity_min = 0.8
-		_smoke.initial_velocity_max = 2.0
-		_smoke.gravity = Vector3(0, 0.6, 0)
-		_smoke.scale_amount_min = 0.6
-		_smoke.scale_amount_max = 1.4
-		var puff := SphereMesh.new()
-		puff.radius = 0.35
-		puff.height = 0.7
-		var pm := StandardMaterial3D.new()
-		pm.albedo_color = Color(0.9, 0.9, 0.9, 0.45)
-		pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		puff.material = pm
-		_smoke.mesh = puff
+		_smoke = tyre_smoke(spec["wid"], spec["len"])
 		add_child(_smoke)
 	for n in m.find_children("Wheel*", "Node3D", true, false):
 		_wheels.append(n)
+		var wm: Array = [n] if n is MeshInstance3D else n.find_children("*", "MeshInstance3D", true, false)
+		_wheel_r.append(maxf(0.15, (wm[0] as MeshInstance3D).get_aabb().size.y / 2.0) if wm else 0.35)
 		if n.name.begins_with("WheelF"):
 			_front.append(n)
+	if not ai:
+		_spin_blur()
 	dmg = DamageScript.new()
 	add_child(dmg)
 	dmg.setup(self)
+
+
+## Top speed (m/s) with Sheru at the wheel.
+func drive_top() -> float:
+	return spec.get("drive", STREET_TOP if kind.begins_with("traffic_") else float(spec["speed"]))
+
+
+## 0-100 km/h: ~4 s in a street car, under 2 s in the best one.
+func drive_accel() -> float:
+	return spec.get("accel", clampf(remap(drive_top(), STREET_TOP, 70.0, 0.45, 1.0), 0.45, 1.0))
 
 
 ## Mass stand-in for hit energy (footprint).
@@ -210,7 +302,28 @@ func mass() -> float:
 	return spec["len"] * spec["wid"]
 
 
+## True when this tick needs no real physics (85 cars were 80 % of all physics script time).
+func _asleep(delta: float) -> bool:
+	if active or chase or wrecked or stun > 0.0 or _pop > 0.0:
+		return false
+	if ai:
+		var far := focus != Vector3.INF and global_position.distance_squared_to(focus) > FAR * FAR
+		if _ray.enabled == far:
+			_ray.enabled = not far
+		if not far:
+			return false
+		speed = minf(FAR_CRUISE, spec["speed"])
+		rotation.y = _lane_yaw
+		global_position += _lane_dir * FAR_CRUISE * delta
+		_wrap_lane()
+		return true
+	return speed == 0.0 and global_position == _rest
+
+
 func _physics_process(delta: float) -> void:
+	if _asleep(delta):
+		return
+	_crew()
 	var thr := 0.0
 	var steer := 0.0
 	_crash_cd -= delta
@@ -273,13 +386,14 @@ func _physics_process(delta: float) -> void:
 	var prev_speed := speed
 	if absf(thr) > 0.1:
 		var opposing := signf(thr) != signf(speed) and absf(speed) > 0.5
-		speed += thr * (BRAKE if opposing else ACCEL * spec.get("accel", 1.0) * (2.2 if boosting else 1.0)) * delta
+		speed += thr * (BRAKE if opposing else ACCEL * (drive_accel() if active else spec.get("accel", 1.0)) * (2.2 if boosting else 1.0)) * delta
 	else:
 		speed = move_toward(speed, 0.0, 7.0 * delta)
-	var top: float = (chase_top + clampf((_chase_d - 30.0) / 4.0, 0.0, 18.0) if chase else spec["speed"] if ai else spec.get("drive", spec["speed"])) * (1.45 if boosting else 1.0)   # police catch up when far
+	var top: float = (chase_top + clampf((_chase_d - 30.0) / 4.0, 0.0, 18.0) if chase else spec["speed"] if ai else drive_top()) * (1.45 if boosting else 1.0)   # police catch up when far
 	top *= 0.6 + 0.4 * clampf(hp / 0.4, 0.0, 1.0)   # badly damaged: limps
 	if ai:
-		top *= weather_mul
+		top *= weather_mul * (1.7 if panic > 0.0 else 1.0)
+		panic = maxf(0.0, panic - delta)
 	# above the cap (boost just ended) only ever slows down, at 12 m/s²
 	speed = clampf(speed, 0.0 if ai else -MAX_REVERSE, maxf(top, prev_speed - 12.0 * delta))
 	if drifting:
@@ -293,7 +407,10 @@ func _physics_process(delta: float) -> void:
 
 	var fwd := -global_transform.basis.z
 	# travel direction trails the nose while drifting (slide), snaps back when gripping
-	_move_dir = _move_dir.slerp(fwd, minf(1.0, delta * (2.6 if drifting else 14.0))).normalized()
+	# (lerp, not slerp: on two nearly equal directions slerp's axis rounds off and errors every tick)
+	_move_dir = _move_dir.lerp(fwd, minf(1.0, delta * (2.6 if drifting else 14.0))).normalized()
+	if not _move_dir.is_finite() or _move_dir == Vector3.ZERO:
+		_move_dir = fwd
 	velocity.x = _move_dir.x * speed
 	velocity.z = _move_dir.z * speed
 	if _smoke:
@@ -331,6 +448,17 @@ func _physics_process(delta: float) -> void:
 		elif not was_floor:
 			velocity.y += GRAVITY * 0.75 * delta
 	move_and_slide()
+	if global_transform.is_finite() and velocity.is_finite():
+		_good = global_transform
+	else:   # seen twice in ~15 test runs, cause unknown: a NaN here sticks for ever (car gone, errors every tick)
+		push_warning("[car] NaN: %s ai=%s active=%s v=%s speed=%s knock=%s spin=%s steer=%s move=%s floor=%s, back to %s" % [kind, ai, active, velocity, speed, knock, spin, steer, _move_dir, _floor_n, _good.origin])
+		global_transform = _good
+		velocity = Vector3.ZERO
+		knock = Vector3.ZERO
+		speed = 0.0
+		spin = 0.0
+		_move_dir = -_good.basis.z
+		reset_physics_interpolation()
 	if was_floor and not is_on_floor() and _slope_t > 0.0 and absf(speed) > 6.0:
 		# leaving a slope: keep its climb so ramps launch (move_and_slide drops it at the lip)
 		velocity.y = maxf(velocity.y, absf(speed) * sqrt(1.0 - _floor_n.y * _floor_n.y) / _floor_n.y * 1.15)
@@ -366,19 +494,144 @@ func _physics_process(delta: float) -> void:
 					dmg.scratch(c.get_position(), fwd)
 				speed *= 0.6
 
-	for w in _wheels:   # spin; front wheels also steer
-		w.rotation = Vector3(w.rotation.x - speed * delta / 0.27, -steer * 0.4 if _front.has(w) else 0.0, dmg.wobble(w))   # bent side wobbles
+	for i in _wheels.size():   # spin; front wheels also steer
+		var w := _wheels[i]
+		w.rotation = Vector3(wrapf(w.rotation.x - speed * delta / _wheel_r[i], -PI, PI), -steer * 0.4 if _front.has(w) else 0.0, dmg.wobble(w))   # bent side wobbles
+	for i in _discs.size():
+		var turn := minf(absf(speed) / _wheel_r[i] * 0.02, 1.3) if Game.saver == 0 and absf(speed) > 6.0 else 0.0
+		_discs[i].visible = turn > 0.0
+		if turn > 0.0:
+			_discs[i].rotation.y = _wheels[i].rotation.y
+			((_discs[i].get_child(0) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("turn", turn)
 	if ai:
-		var f := -global_transform.basis.z
-		var along := global_position.dot(Vector3(absf(f.x), 0, absf(f.z)))
-		if absf(along) > wrap and signf(along) == signf(f.x + f.z):
-			global_position -= Vector3(absf(f.x), 0, absf(f.z)) * signf(along) * wrap * 2.0
-			reset_physics_interpolation()
+		_wrap_lane()
+	_rest = global_position if speed == 0.0 and is_on_floor() else Vector3.INF
 
 	if global_position.y < -20:
 		global_transform = home
 		speed = 0
 		reset_physics_interpolation()
+
+
+func _wrap_lane() -> void:
+	var f := -global_transform.basis.z
+	var along := global_position.dot(Vector3(absf(f.x), 0, absf(f.z)))
+	if absf(along) > wrap and signf(along) == signf(f.x + f.z):
+		global_position -= Vector3(absf(f.x), 0, absf(f.z)) * signf(along) * wrap * 2.0
+		reset_physics_interpolation()
+
+
+## Rolling clouds off the two rear tyres (fx/smoke.gdshader): born small and thick, they swell, drift and thin out.
+static func tyre_smoke(wid: float, length: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 56
+	p.lifetime = 2.0
+	p.lifetime_randomness = 0.35
+	p.emitting = false
+	p.local_coords = false
+	p.position = Vector3(0, 0.3, length * 0.32)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	p.emission_points = PackedVector3Array([Vector3(-wid * 0.42, 0, 0), Vector3(wid * 0.42, 0, 0), Vector3(-wid * 0.38, 0, 0.35), Vector3(wid * 0.38, 0, 0.35)])
+	p.direction = Vector3(0, 0.45, 1)
+	p.spread = 28.0
+	p.initial_velocity_min = 0.8
+	p.initial_velocity_max = 2.6
+	p.damping_min = 0.8
+	p.damping_max = 1.6
+	p.gravity = Vector3(0.25, 0.55, 0.1)
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.25
+	var grow := Curve.new()
+	grow.max_value = 4.0
+	grow.add_point(Vector2(0, 0.55))
+	grow.add_point(Vector2(0.25, 1.7))
+	grow.add_point(Vector2(1, 3.6))
+	p.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.08, 0.4, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.95), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.0)])
+	p.color_ramp = fade
+	if _puff == null:
+		_puff = QuadMesh.new()
+		var m := ShaderMaterial.new()
+		m.shader = load("res://assets/world/fx/smoke.gdshader")
+		m.set_shader_parameter("puff", load("res://assets/world/fx/puff.png"))
+		_puff.material = m
+	p.mesh = _puff
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+static var _puff: QuadMesh
+static var _finish := {}   # source material -> finished one, shared by every car that uses it
+
+
+## Body paint: colour under a thick, clean clear coat.
+static func lacquer(sm: Material) -> StandardMaterial3D:
+	var own: StandardMaterial3D = sm.duplicate()
+	own.clearcoat_enabled = true
+	own.clearcoat = 1.0
+	own.clearcoat_roughness = 0.04
+	own.roughness = minf(own.roughness, 0.25)
+	return own
+
+
+## Discs just outside the tyres that smear the spokes round the hub at speed (fx/spin.gdshader); one pivot per wheel node.
+var _discs: Array[Node3D] = []
+func _spin_blur() -> void:
+	for i in _wheels.size():
+		var w := _wheels[i]
+		var meshes: Array = [w] if w is MeshInstance3D else w.find_children("*", "MeshInstance3D", true, false)
+		if meshes.is_empty():
+			_discs.clear()
+			return
+		var box: AABB = (meshes[0] as MeshInstance3D).get_aabb()
+		var pivot := Node3D.new()
+		w.get_parent().add_child(pivot)
+		pivot.position = w.position
+		pivot.visible = false
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://assets/world/fx/spin.gdshader")
+		for side in [-1.0, 1.0]:
+			var d := MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2.ONE * box.size.y
+			d.mesh = q
+			d.material_override = mat
+			d.rotation.y = side * PI / 2
+			d.position = box.get_center() + Vector3(side * (box.size.x / 2.0 + 0.012), 0, 0)
+			d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pivot.add_child(d)
+		_discs.append(pivot)
+
+
+## Everything else on a car, by the names the models use: scanned bodies get clear coat, glass gets glassy, rims shine.
+static func showroom(sm: Material) -> Material:
+	if not sm is StandardMaterial3D:
+		return sm
+	if _finish.has(sm):
+		return _finish[sm]
+	var n: String = sm.resource_name
+	var m: StandardMaterial3D = sm.duplicate()
+	if n in ["Body", "White", "Blue", "Orange", "DarkOrange"]:
+		m = lacquer(sm)
+		m.metallic = 0.3   # some paint in the reflection, or white cars go flat
+		m.roughness = 0.32
+	elif n.begins_with("colormap"):
+		m.roughness = 0.5
+		m.clearcoat_enabled = true
+		m.clearcoat = 0.6
+		m.clearcoat_roughness = 0.12
+	elif n in ["Windows", "VGlass"]:
+		m.roughness = 0.04
+		m.metallic_specular = 0.8
+		m.clearcoat_enabled = true
+		m.clearcoat_roughness = 0.02
+	elif n in ["Rim", "RimDark"]:
+		m.metallic = 0.6   # full metal went black in the shade
+		m.roughness = 0.26 if n == "Rim" else 0.36
+	_finish[sm] = m
+	return m
 
 
 func can_paint() -> bool:

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bqt4tm8bmrvki"
-path="res://.godot/imported/rhino_rhino_normal.png-99d9556bd0981fc71beb864f62ec027f.ctex"
+path.s3tc="res://.godot/imported/rhino_rhino_normal.png-99d9556bd0981fc71beb864f62ec027f.s3tc.ctex"
+path.etc2="res://.godot/imported/rhino_rhino_normal.png-99d9556bd0981fc71beb864f62ec027f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d4991c903e3fb3e6c220b6580ec2740a"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/rhino/rhino_rhino_normal.png"
-dest_files=["res://.godot/imported/rhino_rhino_normal.png-99d9556bd0981fc71beb864f62ec027f.ctex"]
+dest_files=["res://.godot/imported/rhino_rhino_normal.png-99d9556bd0981fc71beb864f62ec027f.s3tc.ctex", "res://.godot/imported/rhino_rhino_normal.png-99d9556bd0981fc71beb864f62ec027f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

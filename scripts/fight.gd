@@ -24,6 +24,8 @@ var took_damage := false
 var finisher_bonus := 0
 var finishers := 0
 var _orbit := 0.0
+var bhai               # Vikrant while he is in the ring (chapter 2 assist)
+var _bhai_used := false
 var _launched := false
 ## PAISA BARSAAT punchlines: [Hindi voice clip, Hinglish subtitle] (tools/vo_paisa.py)
 const PAISA_LINES := [["sheru_paisa", "Noton ki baarish dekh! Dab ja... crore crore ke neeche!"],
@@ -152,6 +154,7 @@ func _start_round() -> void:
 	hud.p_wins = p_wins
 	hud.e_wins = e_wins
 	hud.finisher_ready = false
+	_bhai_used = false
 	_set_phase("intro")
 	var e: Dictionary = stage["enemies"][enemy_i]
 	if rounds_needed > 1:
@@ -194,10 +197,59 @@ func _on_attack(f, mv: String) -> void:
 			shake = 0.5
 			if Game.debug_auto:
 				print("[fight] paisa frame=%d" % Engine.get_frames_drawn())
-		"kick", "upper":
+		"kick", "upper", "hook", "knee", "side", "sweep", "round", "air_kick", "air_spin":
 			Audio.sfx("whoosh_big", -3.0)
 		_:
 			Audio.sfx("whoosh", -6.0, 0.15)
+
+
+func has_bhai() -> bool:
+	return stage.get("chapter", 1) >= 2
+
+
+## BHAI: once per round Vikrant leaps in behind the enemy, claw - claw - kick, and leaps out (owner 2026-12-24).
+const BHAI_BEATS := [[0.32, "punch"], [0.62, "punch2"], [0.98, "kick"]]
+
+func _bhai() -> void:
+	if phase != "fight" or not has_bhai() or _bhai_used or bhai != null or enemy.hp <= 0.0:
+		return
+	_bhai_used = true
+	var c: Dictionary = Campaign.KINDS["tiger"]
+	bhai = _make_fighter("tiger", c["fur"], c["suit"], c["accent"], "tiger")
+	bhai.cinematic = true     # no AI, no bounds, no pushing: the beats below do the hitting
+	bhai.dmg_mult = 1.3
+	var b = bhai
+	var side: int = player.facing
+	b.facing = -side   # lands behind the enemy: sandwiched between the brothers, and never hidden behind Sheru
+	b._apply_facing(true)
+	b.position = Vector3(enemy.position.x + side * 7.0, 2.6, 0.0)
+	b.reset_physics_interpolation()
+	Audio.sfx("whoosh_big", 0.0)
+	Audio.voice("bhai_call")
+	hud.announce("BHAI!", "VIKRANT IS HERE", 0.55, Color(1, 0.55, 0.15), false)
+	shake = maxf(shake, 0.25)
+	var tw: Tween = b.create_tween().set_parallel()
+	tw.tween_property(b, "position:x", enemy.position.x + side * 1.5, 0.3)
+	tw.tween_property(b, "position:y", 0.0, 0.3).set_ease(Tween.EASE_IN)
+	for e in BHAI_BEATS:
+		get_tree().create_timer(e[0]).timeout.connect(func():
+			if not is_instance_valid(b) or not is_instance_valid(enemy) or phase != "fight":
+				return
+			b.position.x = enemy.position.x + side * 1.5
+			b.force_attack(e[1])
+			enemy.invuln = 0.0
+			enemy.receive_hit(b, e[1]))
+	get_tree().create_timer(1.55).timeout.connect(func():
+		if not is_instance_valid(b):
+			return
+		Audio.sfx("whoosh", -2.0)
+		b.facing = side
+		var out: Tween = b.create_tween().set_parallel()
+		out.tween_property(b, "position:x", b.position.x + side * 9.0, 0.45)
+		out.tween_property(b, "position:y", 3.2, 0.45).set_ease(Tween.EASE_OUT)
+		out.chain().tween_callback(func():
+			b.queue_free()
+			bhai = null))
 
 
 func _set_phase(p: String) -> void:
@@ -220,11 +272,16 @@ func _on_pressed(id: String) -> void:
 		"dodge":
 			if phase == "fight":
 				player.dodge()
+		"jump":
+			if phase == "fight":
+				player.jump()
 		"roar":
 			if phase == "finish":
 				_do_finisher()
 			elif phase == "fight":
 				player.special(FighterScript.DAHAAD_COST)
+		"bhai":
+			_bhai()
 		"paisa":
 			if phase == "fight":
 				player.paisa()
@@ -242,7 +299,11 @@ func _on_pressed(id: String) -> void:
 			Game.goto("fight")
 		"next":
 			Ads.fight_break()
-			Game.goto("interlude")
+			if stage.get("chapter_end", false):   # Vikrant beaten: the truce scene, then chapter 2
+				Game.set_meta("cut", "bhai")
+				Game.goto("cutscene")
+			else:
+				Game.goto("interlude")
 		"double":   # opt-in rewarded ad: double this win's money
 			Ads.show_rewarded(func() -> void:
 				Game.coins += hud.reward
@@ -263,8 +324,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_J: _on_pressed("punch")
 		KEY_K: _on_pressed("kick")
 		KEY_SPACE: _on_pressed("dodge")
+		KEY_W, KEY_UP: _on_pressed("jump")
 		KEY_U: _on_pressed("roar")
 		KEY_I: _on_pressed("paisa")
+		KEY_O: _on_pressed("bhai")
 		KEY_ESCAPE: _on_pressed("pause")
 
 
@@ -280,7 +343,7 @@ func _on_hit(attacker, target, dmg: float, heavy: bool, blocked: bool) -> void:
 		shake = maxf(shake, 0.06)
 		return
 	Audio.sfx("hit_heavy" if heavy else "hit_light", 0.0 if heavy else -2.0)
-	if attacker == player:
+	if attacker == player or attacker == bhai:
 		hud.combo_hit()
 	else:
 		hud.combo_break()
@@ -496,6 +559,8 @@ func _process(delta: float) -> void:
 				if Input.is_physical_key_pressed(KEY_L):
 					player.input_block = true
 			_check_rage_phase()
+			if Game.debug_auto and phase_t > 2.5:
+				_bhai()
 			if "--demo=finisher" in Game.args() and phase_t > 0.2:   # G21 check: straight to this stage's finisher
 				p_wins = rounds_needed - 1
 				enemy.can_be_finished = true
@@ -539,6 +604,7 @@ func _process(delta: float) -> void:
 func return_hud() -> void:
 	hud.p_hp = player.hp / player.max_hp
 	hud.p_rage = player.rage
+	hud.bhai = -1 if not has_bhai() else (0 if _bhai_used else 1)
 	hud.e_hp = enemy.hp / enemy.max_hp if is_instance_valid(enemy) else 0.0
 	hud.e_rage = enemy.rage if is_instance_valid(enemy) else 0.0
 	hud.timer = int(ceil(round_time))
@@ -583,6 +649,15 @@ func _win() -> void:
 	else:
 		Audio.announce("ann_sheru_jeeta")
 	get_tree().create_timer(2.2).timeout.connect(func(): Audio.voice("sheru_win"))
+	if stage.has("after"):   # the loser's last words carry the story to the next stage; then the result panel
+		await get_tree().create_timer(2.6).timeout
+		if not is_inside_tree():
+			return
+		var af: Array = stage["after"]
+		hud.announce(af[0], af[1], 3.8, UIKit.GOLD)
+		await get_tree().create_timer(3.8).timeout
+		if not is_inside_tree():
+			return
 	hud.set_mode("final" if stage.get("final", false) else ("chapter_end" if stage.get("chapter_end", false) else "victory"))
 
 

@@ -3,22 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://djkgbuqlie31i"
-path="res://.godot/imported/harimirch_Image_0.jpg-30cf3c8bde1927407ca07d11e4549dbe.ctex"
+path.s3tc="res://.godot/imported/harimirch_Image_0.jpg-30cf3c8bde1927407ca07d11e4549dbe.s3tc.ctex"
+path.etc2="res://.godot/imported/harimirch_Image_0.jpg-30cf3c8bde1927407ca07d11e4549dbe.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "f447e6c6389897ba20d31659f28604ed"
+"md5": "16a7d1455da5908ce261307af6135458"
 }
 
 [deps]
 
 source_file="res://assets/world/cars/harimirch_Image_0.jpg"
-dest_files=["res://.godot/imported/harimirch_Image_0.jpg-30cf3c8bde1927407ca07d11e4549dbe.ctex"]
+dest_files=["res://.godot/imported/harimirch_Image_0.jpg-30cf3c8bde1927407ca07d11e4549dbe.s3tc.ctex", "res://.godot/imported/harimirch_Image_0.jpg-30cf3c8bde1927407ca07d11e4549dbe.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

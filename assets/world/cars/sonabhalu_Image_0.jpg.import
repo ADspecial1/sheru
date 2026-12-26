@@ -3,22 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://8ityku5oppom"
-path="res://.godot/imported/sonabhalu_Image_0.jpg-6f5f69ce16f60dd067001087471eca19.ctex"
+path.s3tc="res://.godot/imported/sonabhalu_Image_0.jpg-6f5f69ce16f60dd067001087471eca19.s3tc.ctex"
+path.etc2="res://.godot/imported/sonabhalu_Image_0.jpg-6f5f69ce16f60dd067001087471eca19.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "17f61d8432509dbf6a90200ab987a361"
+"md5": "50b00d9c29b816cacdc02aca90e11896"
 }
 
 [deps]
 
 source_file="res://assets/world/cars/sonabhalu_Image_0.jpg"
-dest_files=["res://.godot/imported/sonabhalu_Image_0.jpg-6f5f69ce16f60dd067001087471eca19.ctex"]
+dest_files=["res://.godot/imported/sonabhalu_Image_0.jpg-6f5f69ce16f60dd067001087471eca19.s3tc.ctex", "res://.godot/imported/sonabhalu_Image_0.jpg-6f5f69ce16f60dd067001087471eca19.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

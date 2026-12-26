@@ -44,7 +44,7 @@ func _draw() -> void:
 		return
 	_btns = {}
 	var s := get_viewport_rect().size
-	draw_rect(Rect2(Vector2.ZERO, s), Color(0.04, 0.035, 0.05, 0.97))
+	draw_rect(Rect2(Vector2.ZERO, s), Color(UIKit.NIGHT, 0.97))
 	UIKit.text(self, UIKit.bold(), Vector2(28, 62), "EMPIRE", 52, UIKit.GOLD)
 	UIKit.text(self, UIKit.ui(), Vector2(30, 92), "NET WORTH  ₹%s   •   INCOME  ₹%s / MIN" % [LifeScript._fmt(life.net_worth()), LifeScript._fmt(life.income_per_min())], 24, Color(1, 1, 1, 0.7))
 	var tx := s.x * 0.36
@@ -67,7 +67,7 @@ func _draw() -> void:
 func _card(r: Rect2, i: int, highlight := false) -> Rect2:   # slide-up entrance
 	var k := clampf((_t - i * 0.05) / 0.25, 0.0, 1.0)
 	var rr := Rect2(r.position + Vector2(0, (1.0 - k) * 30), r.size)
-	UIKit.panel(self, rr, 16, UIKit.GOLD if highlight else UIKit.GOLD_DARK, Color(0.12, 0.1, 0.07, 0.95) if highlight else UIKit.PANEL, 2)
+	UIKit.panel(self, rr, 16, UIKit.GOLD if highlight else UIKit.GOLD_DARK, UIKit.CARD if highlight else UIKit.PANEL, 2)
 	return rr
 
 

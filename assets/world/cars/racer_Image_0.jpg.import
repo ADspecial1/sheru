@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bjqxwf4uwlch4"
-path="res://.godot/imported/racer_Image_0.jpg-ba5caa65bc4152d580c402cb772040d7.ctex"
+path.s3tc="res://.godot/imported/racer_Image_0.jpg-ba5caa65bc4152d580c402cb772040d7.s3tc.ctex"
+path.etc2="res://.godot/imported/racer_Image_0.jpg-ba5caa65bc4152d580c402cb772040d7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4c3fc2f8102eea81e46f7b2a1f8c349b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/world/cars/racer_Image_0.jpg"
-dest_files=["res://.godot/imported/racer_Image_0.jpg-ba5caa65bc4152d580c402cb772040d7.ctex"]
+dest_files=["res://.godot/imported/racer_Image_0.jpg-ba5caa65bc4152d580c402cb772040d7.s3tc.ctex", "res://.godot/imported/racer_Image_0.jpg-ba5caa65bc4152d580c402cb772040d7.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

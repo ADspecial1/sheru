@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://byy550wbfgvht"
-path="res://.godot/imported/chandelier_House_Props_Diffuse.png-a79c7241915376ed04b8943bcd00ccc8.ctex"
+path.s3tc="res://.godot/imported/chandelier_House_Props_Diffuse.png-a79c7241915376ed04b8943bcd00ccc8.s3tc.ctex"
+path.etc2="res://.godot/imported/chandelier_House_Props_Diffuse.png-a79c7241915376ed04b8943bcd00ccc8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "86f397ace68d6e758810bd2471c3c8f3"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/world/interior/chandelier_House_Props_Diffuse.png"
-dest_files=["res://.godot/imported/chandelier_House_Props_Diffuse.png-a79c7241915376ed04b8943bcd00ccc8.ctex"]
+dest_files=["res://.godot/imported/chandelier_House_Props_Diffuse.png-a79c7241915376ed04b8943bcd00ccc8.s3tc.ctex", "res://.godot/imported/chandelier_House_Props_Diffuse.png-a79c7241915376ed04b8943bcd00ccc8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://3ijlaer1b5vx"
-path="res://.godot/imported/trophy_House_Props_Diffuse.png-dff15260787f2ff6f7efc2c37d6dc00f.ctex"
+path.s3tc="res://.godot/imported/trophy_House_Props_Diffuse.png-dff15260787f2ff6f7efc2c37d6dc00f.s3tc.ctex"
+path.etc2="res://.godot/imported/trophy_House_Props_Diffuse.png-dff15260787f2ff6f7efc2c37d6dc00f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "86f397ace68d6e758810bd2471c3c8f3"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/world/interior/trophy_House_Props_Diffuse.png"
-dest_files=["res://.godot/imported/trophy_House_Props_Diffuse.png-dff15260787f2ff6f7efc2c37d6dc00f.ctex"]
+dest_files=["res://.godot/imported/trophy_House_Props_Diffuse.png-dff15260787f2ff6f7efc2c37d6dc00f.s3tc.ctex", "res://.godot/imported/trophy_House_Props_Diffuse.png-dff15260787f2ff6f7efc2c37d6dc00f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

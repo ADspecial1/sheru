@@ -5,6 +5,8 @@ Reads art/models/sheru_fighter.blend (read-only) and produces:
   - assets/characters/sheru/sheru.glb (runtime base character: 25 Mixamo bones + 4 hem spring chains + 25 NLA clips)
   - art/wardrobe/split_report.txt
 
+NOTE: head v3 (tools/sheru_head.py) replaces the head exported here: always run it after this script.
+
 Run:
   /Applications/Blender.app/Contents/MacOS/Blender -b art/models/sheru_fighter.blend -P tools/split_sheru.py -- .
 """

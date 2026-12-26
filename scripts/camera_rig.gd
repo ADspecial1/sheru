@@ -9,6 +9,12 @@ var dist := 6.0
 var height := 1.7
 var follow_heading := false   # auto-swing behind vehicle
 var shake := 0.0
+var swim := false      # player.gd: he floats low, the camera stays over the water
+var _lift := 0.0
+var aim := false       # guns.gd: over his right shoulder
+var scope := false     # sniper: through the glass
+var _k := 0.0          # 0 = normal, 1 = aiming
+var wide := 0.0        # degrees added at speed (freeroam.gd). Only this script writes cam.fov: with three writers the picture pulsed
 
 var arm: SpringArm3D
 var cam: Camera3D
@@ -40,16 +46,29 @@ func _process(delta: float) -> void:
 		controls.look_delta = Vector2.ZERO
 		if ld != Vector2.ZERO:
 			dragging = true
-		yaw -= ld.x * 0.006
-		pitch = clampf(pitch - ld.y * 0.004, -1.2, 0.25)
+		var fine := cam.fov / 70.0 if _k > 0.0 else 1.0   # zoomed in = finer thumbs
+		yaw -= ld.x * 0.006 * fine
+		pitch = clampf(pitch - ld.y * 0.004 * fine, -1.2, 0.6 if aim else 0.25)
 	if target:
 		var tt := target.get_global_transform_interpolated()   # where it's DRAWN this frame, not the last physics tick
-		var goal := tt.origin + Vector3(0, height, 0)
+		_lift = lerpf(_lift, 1.3 if swim else 0.0, minf(1.0, delta * 4.0))
+		var goal := tt.origin + Vector3(0, height + _lift, 0)
 		global_position = goal   # no lerp: the interpolated target is already smooth, and lerp(delta*k) wobbles with uneven frame times
 		if follow_heading and not dragging:
 			yaw = lerp_angle(yaw, tt.basis.get_euler().y, delta * 2.5)
 	rotation = Vector3(pitch, yaw, 0)
-	arm.spring_length = lerpf(arm.spring_length, dist, delta * 3.0)
+	_k = move_toward(_k, 1.0 if aim else 0.0, delta * 6.0)
+	var open := 70.0 + wide
+	if not aim and absf(cam.fov - open) < 0.5:
+		cam.fov = open
+	else:
+		cam.fov = lerpf(cam.fov, 14.0 if scope else (52.0 if aim else open), minf(1.0, delta * 14.0))
+	if _k > 0.0:
+		var side := right_flat() * 0.95 * _k + Vector3.UP * (0.5 if scope else 0.28) * _k
+		var q := PhysicsRayQueryParameters3D.create(global_position, global_position + side * 1.4, 1, [target.get_rid()] if target is CollisionObject3D else [])
+		var h := get_world_3d().direct_space_state.intersect_ray(q)
+		global_position += side if h.is_empty() else side.limit_length(maxf(0.0, global_position.distance_to(h["position"]) - 0.3))
+	arm.spring_length = lerpf(arm.spring_length, dist, delta * 3.0) if not aim else lerpf(arm.spring_length, 0.0 if scope else 2.3, minf(1.0, delta * 10.0))
 	if shake > 0.0:
 		cam.h_offset = randf_range(-1, 1) * shake
 		cam.v_offset = randf_range(-1, 1) * shake

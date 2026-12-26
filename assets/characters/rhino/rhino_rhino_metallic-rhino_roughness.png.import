@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dx67l7gcf1ev8"
-path="res://.godot/imported/rhino_rhino_metallic-rhino_roughness.png-cca54281ed1f9082e714521fd326697a.ctex"
+path.s3tc="res://.godot/imported/rhino_rhino_metallic-rhino_roughness.png-cca54281ed1f9082e714521fd326697a.s3tc.ctex"
+path.etc2="res://.godot/imported/rhino_rhino_metallic-rhino_roughness.png-cca54281ed1f9082e714521fd326697a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9a43e03a2f4ef7fd5747ddda1d923259"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/rhino/rhino_rhino_metallic-rhino_roughness.png"
-dest_files=["res://.godot/imported/rhino_rhino_metallic-rhino_roughness.png-cca54281ed1f9082e714521fd326697a.ctex"]
+dest_files=["res://.godot/imported/rhino_rhino_metallic-rhino_roughness.png-cca54281ed1f9082e714521fd326697a.s3tc.ctex", "res://.godot/imported/rhino_rhino_metallic-rhino_roughness.png-cca54281ed1f9082e714521fd326697a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

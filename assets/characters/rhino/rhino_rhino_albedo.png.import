@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://duonsouhtg1ek"
-path="res://.godot/imported/rhino_rhino_albedo.png-8a304ae781bc3ae14d9135c3a8865cfb.ctex"
+path.s3tc="res://.godot/imported/rhino_rhino_albedo.png-8a304ae781bc3ae14d9135c3a8865cfb.s3tc.ctex"
+path.etc2="res://.godot/imported/rhino_rhino_albedo.png-8a304ae781bc3ae14d9135c3a8865cfb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0adc5f1e8b02731786d02665581b73b7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/rhino/rhino_rhino_albedo.png"
-dest_files=["res://.godot/imported/rhino_rhino_albedo.png-8a304ae781bc3ae14d9135c3a8865cfb.ctex"]
+dest_files=["res://.godot/imported/rhino_rhino_albedo.png-8a304ae781bc3ae14d9135c3a8865cfb.s3tc.ctex", "res://.godot/imported/rhino_rhino_albedo.png-8a304ae781bc3ae14d9135c3a8865cfb.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

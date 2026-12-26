@@ -2,13 +2,20 @@ class_name UIKit
 ## Shared drawing helpers for every screen (menu, fight, interlude, cutscene).
 ## All funcs take the CanvasItem to draw on.
 
-const GOLD := Color(1.0, 0.78, 0.25)
-const GOLD_LIGHT := Color(1.0, 0.9, 0.55)
-const GOLD_DARK := Color(0.6, 0.42, 0.08)
-const PANEL := Color(0.04, 0.04, 0.06, 0.8)
-const RED := Color(0.9, 0.15, 0.15)
-const RED_DARK := Color(0.55, 0.06, 0.05)
-const INK := Color(0.1, 0.07, 0.02)
+## MONSOON NIGHT look (owner OK 2026-12-25): night blue glass, warm orange actions, ivory text, hot pink + neon teal.
+## The names are older than the colours: GOLD = action orange, GOLD_LIGHT = ivory text, GOLD_DARK = quiet glass edge.
+const GOLD := Color(1.0, 0.702, 0.22)
+const GOLD_LIGHT := Color(1.0, 0.965, 0.914)
+const GOLD_DARK := Color(0.27, 0.42, 0.58)
+const PANEL := Color(0.035, 0.06, 0.133, 0.82)
+const RED := Color(0.98, 0.2, 0.32)
+const RED_DARK := Color(0.52, 0.04, 0.2)
+const INK := Color(0.17, 0.07, 0.0)
+const PINK := Color(0.89, 0.13, 0.42)
+const TEAL := Color(0.055, 0.486, 0.549)
+const CYAN := Color(0.23, 0.89, 0.91)
+const NIGHT := Color(0.027, 0.043, 0.102)      # full-screen backgrounds
+const CARD := Color(0.085, 0.13, 0.25, 0.96)   # chosen row / card
 
 const IC_LEFT := ""
 const IC_RIGHT := ""
@@ -79,10 +86,50 @@ static func sb(bg: Color, border: Color, bw: int, radius: int) -> StyleBoxFlat:
 	s.bg_color = bg
 	s.border_color = border
 	s.set_border_width_all(bw)
-	s.set_corner_radius_all(radius)
+	shape(s, radius)
 	s.anti_aliasing = true
 	_sb[key] = s
 	return s
+
+
+## House shape: top-left and bottom-right corners cut straight. Big radii (the phone) stay round.
+static func shape(s: StyleBoxFlat, radius: int) -> void:
+	if radius >= 34:
+		s.set_corner_radius_all(radius)
+		return
+	s.corner_detail = 1
+	s.corner_radius_top_left = mini(radius, 16)
+	s.corner_radius_bottom_right = mini(radius, 16)
+
+
+## Cut-corner picture plate with a colour wash from the left, gloss, neon edge and glow (the two big lobby buttons).
+static func plate(ci: CanvasItem, r: Rect2, img: Texture2D, col: Color, pressed := false) -> void:
+	if pressed:
+		r = r.grow(-3)
+	var g := sb(col, col, 0, 17).duplicate() as StyleBoxFlat
+	g.corner_radius_top_left = 20
+	g.corner_radius_bottom_right = 20
+	g.shadow_color = Color(col, 0.45)
+	g.shadow_size = 14
+	g.draw(ci.get_canvas_item(), r)
+	var q := r.grow(-3)
+	var c := 19.0
+	var pts := func(b: Rect2, tl: float, br: float) -> PackedVector2Array:
+		return PackedVector2Array([b.position + Vector2(tl, 0), Vector2(b.end.x, b.position.y), b.end - Vector2(0, br), b.end - Vector2(br, 0), Vector2(b.position.x, b.end.y), b.position + Vector2(0, tl)])
+	var ir := Rect2(q.position + Vector2(q.size.x * 0.3, 0), Vector2(q.size.x * 0.7, q.size.y))
+	if img:
+		var p: PackedVector2Array = pts.call(ir, 0.0, c)
+		var vis := ir.size.y / (ir.size.x * img.get_height() / img.get_width())   # cover: crop top and bottom
+		var uv := PackedVector2Array()
+		for v in p:
+			uv.append(Vector2((v.x - ir.position.x) / ir.size.x, 0.42 + ((v.y - ir.position.y) / ir.size.y - 0.42) * vis))
+		ci.draw_colored_polygon(p, Color.WHITE, uv, img)
+		var x0 := ir.position.x
+		var x1 := q.position.x + q.size.x * 0.78
+		ci.draw_polygon(PackedVector2Array([Vector2(x0, q.position.y), Vector2(x1, q.position.y), Vector2(x1, q.end.y), Vector2(x0, q.end.y)]), PackedColorArray([col, Color(col, 0), Color(col, 0), col]))
+	var gl := Color(1, 1, 1, 0.24)
+	ci.draw_polygon(PackedVector2Array([q.position + Vector2(c, 0), Vector2(q.end.x, q.position.y), Vector2(q.end.x, q.position.y + q.size.y * 0.45), q.position + Vector2(0, q.size.y * 0.45), q.position + Vector2(0, c)]),
+		PackedColorArray([gl, gl, Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.15)]))
 
 
 static func panel(ci: CanvasItem, r: Rect2, radius := 16, border := GOLD_DARK, bg := PANEL, bw := 2) -> void:
@@ -159,11 +206,11 @@ static func round_button(ci: CanvasItem, p: Vector2, r: float, code: String, lab
 		ci.draw_circle(p + Vector2(0, -r * 0.25), r * 0.7, Color(1, 1, 1, 0.18))
 	elif style == "red":
 		ci.draw_circle(p, r, RED_DARK)
-		ci.draw_circle(p + Vector2(0, -r * 0.25), r * 0.7, Color(0.8, 0.15, 0.1, 0.55))
+		ci.draw_circle(p + Vector2(0, -r * 0.25), r * 0.7, Color(PINK, 0.55))
 	else:
 		ci.draw_circle(p, r, PANEL)
 		ci.draw_circle(p + Vector2(0, -r * 0.2), r * 0.75, Color(1, 1, 1, 0.05))
-	ci.draw_arc(p, r, 0, TAU, 48, GOLD if not disabled else Color(0.5, 0.5, 0.5), 3.0, true)
+	ci.draw_arc(p, r, 0, TAU, 48, Color(0.5, 0.5, 0.5) if disabled else (GOLD if gold_fill else (PINK if style == "red" else CYAN)), 3.0, true)
 	var icol := INK if gold_fill else (Color.WHITE if style == "red" else GOLD_LIGHT)
 	if disabled:
 		icol = Color(1, 1, 1, 0.3)
@@ -182,7 +229,7 @@ static func rect_button(ci: CanvasItem, r: Rect2, label: String, primary := true
 		panel(ci, rr, 14, GOLD_LIGHT, GOLD, 3)
 		sb(Color(1, 1, 1, 0.18), Color(0, 0, 0, 0), 0, 12).draw(ci.get_canvas_item(), Rect2(rr.position + Vector2(4, 4), Vector2(rr.size.x - 8, rr.size.y * 0.42)))
 	else:
-		panel(ci, rr, 14, GOLD, PANEL, 2)
+		panel(ci, rr, 14, Color(CYAN, 0.55), PANEL, 2)
 	var col := INK if primary else GOLD_LIGHT
 	var fs := int(minf(rr.size.y * 0.55, 46))
 	var cy := rr.position.y + rr.size.y / 2.0
@@ -192,6 +239,9 @@ static func rect_button(ci: CanvasItem, r: Rect2, label: String, primary := true
 		icon(ci, code, Vector2(rr.position.x + 36, cy), int(fs * 1.0), col)
 		tx += 50
 		tw -= 60
+	var lw := bold().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if lw > tw - 16.0:   # long label: shrink to fit instead of cutting it
+		fs = int(fs * (tw - 16.0) / lw)
 	if sub != "":
 		text(ci, bold(), Vector2(tx, cy + 2), label, fs, col, HORIZONTAL_ALIGNMENT_CENTER, tw)
 		text(ci, ui(), Vector2(tx, cy + fs * 0.62), sub, int(fs * 0.5), Color(col, 0.75), HORIZONTAL_ALIGNMENT_CENTER, tw)
@@ -279,3 +329,60 @@ static func portrait(ci: CanvasItem, c: Vector2, r: float, kind: String, ring :=
 		for sx in [-1, 1]:
 			ci.draw_circle(c + Vector2(11 * sx, -4) * s, 4.5 * s, Color(1, 0.85, 0.2) if kind != "old_lion" else Color(0.2, 0.15, 0.1))
 			ci.draw_circle(c + Vector2(11 * sx, -4) * s, 2 * s, Color.BLACK)
+
+
+## Full-screen picture that always covers `s`; `zoom` ≥ 1 pushes in from the left centre.
+static func cover(ci: CanvasItem, t: Texture2D, s: Vector2, zoom: float) -> void:
+	if t == null:
+		return
+	var k := maxf(s.x / t.get_width(), s.y / t.get_height()) * zoom
+	var z := t.get_size() * k
+	ci.draw_texture_rect(t, Rect2(Vector2((s.x - z.x) * 0.2, (s.y - z.y) * 0.35), z), false)
+
+
+## Smooth colour fade over a rectangle, top to bottom (or left to right).
+static func fade(ci: CanvasItem, r: Rect2, a: Color, b: Color, sideways := false) -> void:
+	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
+		PackedColorArray([a, b, b, a] if sideways else [a, a, b, b]))
+
+
+## Thin slanted rain, one draw call.
+static func rain(ci: CanvasItem, s: Vector2, t: float) -> void:
+	var pts := PackedVector2Array()
+	for i in 46:
+		var sp := 900.0 + (i * 37 % 7) * 130.0
+		var p := Vector2(fposmod(i * 0.6180339, 1.0) * (s.x + 200.0), fposmod(i * 0.37 * s.y + t * sp, s.y + 120.0) - 60.0)
+		p.x -= p.y * 0.18
+		pts.append(p)
+		pts.append(p + Vector2(-7, 40 + i % 5 * 9))
+	ci.draw_multiline(pts, Color(0.75, 0.93, 1.0, 0.17), 1.5)
+
+
+## Slanted progress bar, teal to pink to orange, with a glow.
+static func neon_bar(ci: CanvasItem, r: Rect2, f: float) -> void:
+	var sl := r.size.y * 0.45
+	var quad := func(x0: float, x1: float, g: float) -> PackedVector2Array:
+		return PackedVector2Array([Vector2(x0 + sl, r.position.y - g), Vector2(x1 + sl, r.position.y - g), Vector2(x1, r.end.y + g), Vector2(x0, r.end.y + g)])
+	ci.draw_colored_polygon(quad.call(r.position.x, r.end.x, 0.0), Color(1, 1, 1, 0.17))
+	if f <= 0.002:
+		return
+	var x := r.position.x + r.size.x * f
+	var m := r.position.x + r.size.x * f * 0.7
+	for g: float in [7.0, 4.0]:
+		ci.draw_colored_polygon(quad.call(r.position.x, x, g), Color(PINK, 0.16))
+	var hot := Color(1.0, 0.18, 0.49)
+	ci.draw_polygon(quad.call(r.position.x, m, 0.0), PackedColorArray([Color(0.06, 0.62, 0.69), hot, hot, Color(0.06, 0.62, 0.69)]))
+	ci.draw_polygon(quad.call(m, x, 0.0), PackedColorArray([hot, GOLD, GOLD, hot]))
+
+
+## Phone-style app icon: rounded, own colour, lit from above.
+static func app_icon(ci: CanvasItem, c: Vector2, half: float, code: String, col: Color, on := true) -> void:
+	var r := Rect2(c - Vector2(half, half), Vector2(half, half) * 2.0)
+	var rad := int(half * 0.55)
+	for l in [[r.grow(1).size.y, Color(col.darkened(0.45), 1.0), 5.0], [0.0, col if on else col.darkened(0.55), 0.0]]:
+		var b := StyleBoxFlat.new()
+		b.bg_color = l[1]
+		b.set_corner_radius_all(rad)
+		b.draw(ci.get_canvas_item(), Rect2(r.position + Vector2(0, l[2]), r.size))
+	sb(Color(1, 1, 1, 0.2 if on else 0.06), Color(0, 0, 0, 0), 0, 40 + rad).draw(ci.get_canvas_item(), Rect2(r.position + Vector2(3, 3), Vector2(r.size.x - 6, half * 0.9)))
+	icon(ci, code, c, int(half * 1.1), Color(1, 1, 1, 1.0 if on else 0.45))

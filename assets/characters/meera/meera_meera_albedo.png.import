@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buawx1l7wb1v"
-path="res://.godot/imported/meera_meera_albedo.png-193356c9caf98ce57c2b5ed9f7315356.ctex"
+path.s3tc="res://.godot/imported/meera_meera_albedo.png-193356c9caf98ce57c2b5ed9f7315356.s3tc.ctex"
+path.etc2="res://.godot/imported/meera_meera_albedo.png-193356c9caf98ce57c2b5ed9f7315356.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e18e2f7b881e3a1ed43f29039a79fbc8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/meera/meera_meera_albedo.png"
-dest_files=["res://.godot/imported/meera_meera_albedo.png-193356c9caf98ce57c2b5ed9f7315356.ctex"]
+dest_files=["res://.godot/imported/meera_meera_albedo.png-193356c9caf98ce57c2b5ed9f7315356.s3tc.ctex", "res://.godot/imported/meera_meera_albedo.png-193356c9caf98ce57c2b5ed9f7315356.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

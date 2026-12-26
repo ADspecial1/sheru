@@ -1,0 +1,39 @@
+{
+ "project_info": {
+  "project_number": "900280725358",
+  "project_id": "sheru-d1f30",
+  "storage_bucket": "sheru-d1f30.firebasestorage.app"
+ },
+ "client": [
+  {
+   "client_info": {
+    "mobilesdk_app_id": "1:900280725358:android:0df4f63b4983fe55c19b7f",
+    "android_client_info": {
+     "package_name": "com.sherugame.khoonkataaj"
+    }
+   },
+   "oauth_client": [
+    {
+     "client_id": "900280725358-l4bm6tbrg1v5hh3qdpdg2f6pvjm1cuvt.apps.googleusercontent.com",
+     "client_type": 3
+    }
+   ],
+   "api_key": [
+    {
+     "current_key": "AIzaSyDjctZqjZ8PnZj_k9epiNk9lO7-vVlUGJQ"
+    }
+   ],
+   "services": {
+    "appinvite_service": {
+     "other_platform_oauth_client": [
+      {
+       "client_id": "900280725358-l4bm6tbrg1v5hh3qdpdg2f6pvjm1cuvt.apps.googleusercontent.com",
+       "client_type": 3
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "configuration_version": "1"
+}
